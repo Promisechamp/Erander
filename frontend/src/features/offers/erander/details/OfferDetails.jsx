@@ -160,7 +160,7 @@ function SkeletonCircle({ className = "" }) {
 
 function PageSkeleton() {
   return (
-    <div className="space-y-5" role="status" aria-label="Loading offer details">
+    <div className="space-y-5 p-3" role="status" aria-label="Loading offer details">
       {/* Header */}
       <section className={`${CARD} p-5 sm:p-6`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1198,7 +1198,7 @@ export default function OfferDetails({ onRaiseTicket }) {
 
   return (
     <ErrandPage>
-      <div className="space-y-5">
+      <div className="space-y-5 p-3">
         {/* Header */}
         <motion.div {...sectionReveal(0)}>
           <OfferHeader

@@ -214,16 +214,99 @@ export async function openErrandChat(req, res) {
     if (!erand) fail(404, "This errand could not be found.");
     if (erand.requested_by === eranderId) fail(400, "A customer cannot start a chat with themselves.");
 
-    const offerResult = await client.query(
-      `SELECT status FROM public.erand_offers WHERE erand_id = $1 AND offered_by = $2`,
-      [errandId, eranderId]
-    );
-    const offer = offerResult.rows[0];
-    if (!offer) fail(403, "Chat is available only with an erander who has submitted an offer for this errand.");
-
     const isCustomer = userId === erand.requested_by;
     const isErander = userId === eranderId;
     if (!isCustomer && !isErander) fail(403, "You are not a party to this errand conversation.");
+
+    const offerResult = await client.query(
+      `SELECT status FROM public.erand_offers WHERE erand_id = $1 AND offered_by = $2 LIMIT 1`,
+      [errandId, eranderId]
+    );
+    const offer = offerResult.rows[0] || null;
+
+    // A customer may initiate a first conversation from Available Erranders
+    // without requiring an offer first. The erander must have explicitly
+    // configured the errand category, destination city and working hours.
+    // Erander-initiated conversations retain the existing offer/preference rules.
+    if (!offer && isCustomer) {
+      const requestedServiceLocation = req.body?.serviceLocation && typeof req.body.serviceLocation === "object"
+        ? req.body.serviceLocation
+        : {};
+      const serviceCountry = String(requestedServiceLocation.country || "").trim();
+      const serviceState = String(requestedServiceLocation.state || "").trim();
+      const serviceCity = String(requestedServiceLocation.city || "").trim();
+      const serviceLatitude = requestedServiceLocation.latitude == null || requestedServiceLocation.latitude === "" ? null : Number(requestedServiceLocation.latitude);
+      const serviceLongitude = requestedServiceLocation.longitude == null || requestedServiceLocation.longitude === "" ? null : Number(requestedServiceLocation.longitude);
+      if ((serviceLatitude === null) !== (serviceLongitude === null) || (serviceLatitude !== null && (!Number.isFinite(serviceLatitude) || serviceLatitude < -90 || serviceLatitude > 90 || !Number.isFinite(serviceLongitude) || serviceLongitude < -180 || serviceLongitude > 180))) {
+        fail(400, "The selected discovery location is invalid.");
+      }
+      const discoveryMatch = await client.query(
+        `SELECT 1
+           FROM public.erands e
+           JOIN public.profiles p ON p.id = $2 AND p.account_status = 'active'
+           JOIN public.erander_discovery_profiles dp ON dp.erander_id = p.id
+          WHERE dp.timezone_confirmed = true
+            AND e.id = $1
+            AND e.status = 'open'
+            AND EXISTS (
+              SELECT 1 FROM public.erander_service_categories sc
+               WHERE sc.erander_id = p.id AND sc.category = e.category
+            )
+            AND EXISTS (
+              SELECT 1 FROM public.erander_service_areas sa
+               WHERE sa.erander_id = p.id AND sa.is_active = true
+                 AND (
+                   (
+                     lower(sa.country) = lower(COALESCE(NULLIF($3, ''), e.location_snapshot->>'country'))
+                     AND lower(sa.state) = lower(COALESCE(NULLIF($4, ''), e.location_snapshot->>'state'))
+                     AND lower(sa.city) = lower(COALESCE(NULLIF($5, ''), e.location_snapshot->>'city'))
+                   )
+                   OR (
+                     sa.latitude IS NOT NULL AND sa.longitude IS NOT NULL
+                     AND $6::numeric IS NOT NULL AND $7::numeric IS NOT NULL
+                     AND (6371 * acos(LEAST(1, GREATEST(-1,
+                       cos(radians($6::numeric)) * cos(radians(sa.latitude)) *
+                       cos(radians(sa.longitude) - radians($7::numeric)) +
+                       sin(radians($6::numeric)) * sin(radians(sa.latitude))
+                     )))) <= sa.radius_km
+                   )
+                 )
+            )
+            AND EXISTS (
+              SELECT 1
+                FROM public.erander_availability av
+               WHERE av.erander_id = p.id
+                 AND av.is_available = true
+                 AND (
+                   e.scheduled_for IS NULL
+                   OR (
+                     av.start_time < av.end_time
+                     AND EXTRACT(DOW FROM (e.scheduled_for AT TIME ZONE dp.timezone))::INTEGER = av.day_of_week
+                     AND (e.scheduled_for AT TIME ZONE dp.timezone)::TIME >= av.start_time
+                     AND (e.scheduled_for AT TIME ZONE dp.timezone)::TIME < av.end_time
+                   )
+                   OR (
+                     av.start_time > av.end_time
+                     AND (
+                       (EXTRACT(DOW FROM (e.scheduled_for AT TIME ZONE dp.timezone))::INTEGER = av.day_of_week
+                        AND (e.scheduled_for AT TIME ZONE dp.timezone)::TIME >= av.start_time)
+                       OR
+                       (EXTRACT(DOW FROM (e.scheduled_for AT TIME ZONE dp.timezone))::INTEGER = ((av.day_of_week + 1) % 7)
+                        AND (e.scheduled_for AT TIME ZONE dp.timezone)::TIME < av.end_time)
+                     )
+                   )
+                 )
+            )
+            AND (dp.discovery_suspended_until IS NULL OR dp.discovery_suspended_until <= NOW())`,
+        [errandId, eranderId, serviceCountry, serviceState, serviceCity, serviceLatitude, serviceLongitude]
+      );
+      if (!discoveryMatch.rows[0]) {
+        fail(403, "This erander is not currently eligible for discovery contact on this errand.");
+      }
+    }
+    if (!offer && isErander) {
+      fail(403, "You can start a new errand conversation after submitting an offer or receiving a direct assignment.");
+    }
 
     const existing = await client.query(
       `SELECT id FROM public.erand_chats WHERE erand_id = $1 AND erander_id = $2 FOR UPDATE`,
@@ -232,7 +315,7 @@ export async function openErrandChat(req, res) {
     if (!existing.rows[0] && isErander && !erand.allow_erander_initiated_chat) {
       fail(403, "The customer is not accepting new conversations from eranders for this errand.");
     }
-    if (!existing.rows[0] && !["pending", "accepted"].includes(offer.status)) {
+    if (!existing.rows[0] && offer && !["pending", "accepted"].includes(offer.status)) {
       fail(403, "A new chat can only be started while the offer is active or accepted.");
     }
     if (!existing.rows[0] && !["open", "offer_selected", "awaiting_funding", "funded", "in_progress", "completion_submitted"].includes(erand.status)) {
@@ -487,9 +570,58 @@ export async function sendChatMessage(req, res) {
         WHERE chat_id = $1 AND profile_id = $2`,
       [chatId, userId]
     );
+
+    const isCustomerMessage = chat.customer_id === userId;
+    if (isCustomerMessage) {
+      // One reliability opportunity for the initial customer contact in this chat.
+      // Subsequent messages never create additional response opportunities.
+      await client.query(
+        `INSERT INTO public.erander_response_sessions
+          (chat_id, errand_id, customer_id, erander_id, started_at,
+           response_window_seconds, status, notification_status,
+           excluded_reason, session_kind)
+         SELECT $1, c.erand_id, c.customer_id, c.erander_id, $2,
+                1800,
+                CASE WHEN public.erander_is_available_at(c.erander_id, $2)
+                     THEN 'pending_delivery' ELSE 'excluded' END,
+                CASE WHEN public.erander_is_available_at(c.erander_id, $2)
+                     THEN 'pending' ELSE 'not_required' END,
+                CASE WHEN NOT public.erander_is_available_at(c.erander_id, $2)
+                     THEN 'outside_declared_availability' ELSE NULL END,
+                'initial_chat_contact'
+           FROM public.erand_chats c
+          WHERE c.id = $1
+         ON CONFLICT (chat_id) WHERE session_kind = 'initial_chat_contact' DO NOTHING`,
+        [chatId, message.created_at]
+      );
+    } else {
+      // A qualifying erander response closes the one pending opportunity.
+      // A reply after the active-time deadline remains a missed response.
+      const responseOutcome = await client.query(
+        `UPDATE public.erander_response_sessions
+            SET status = CASE WHEN $2::timestamptz <= response_due_at THEN 'responded' ELSE 'missed' END,
+                responded_at = CASE WHEN $2::timestamptz <= response_due_at THEN $2::timestamptz ELSE NULL END,
+                response_channel = 'chat',
+                active_seconds_to_response = CASE WHEN $2::timestamptz <= response_due_at
+                  THEN public.erander_active_seconds_between(erander_id, response_clock_started_at, $2::timestamptz) ELSE NULL END,
+                evaluated_at = now()
+          WHERE chat_id = $1 AND status = 'pending' AND notification_status = 'delivered'
+          RETURNING id, status`,
+        [chatId, message.created_at]
+      );
+      for (const outcome of responseOutcome.rows) {
+        await client.query(
+          `SELECT public.erander_record_response_outcome(
+             $1, $2, jsonb_build_object('channel', 'chat', 'evaluated_at', now())
+           )`,
+          [outcome.id, outcome.status === "responded" ? "timely_response" : "missed_response"]
+        );
+      }
+    }
+
     await client.query("COMMIT");
-    const chatRecipientId = chat.customer_id === userId ? chat.erander_id : chat.customer_id;
-    notifyUser({
+    const chatRecipientId = isCustomerMessage ? chat.erander_id : chat.customer_id;
+    const notificationPayload = {
       recipientId: chatRecipientId,
       type: "chat_message",
       title: "You have a new errand message",
@@ -498,7 +630,81 @@ export async function sendChatMessage(req, res) {
       entityType: "chat",
       entityId: chatId,
       dedupeKey: `chat_message:${message.id}`,
-    }).catch((error) => console.error("Chat notification failed:", error?.message));
+    };
+    if (isCustomerMessage) {
+      // The response clock starts only after the in-app notification is safely persisted.
+      try {
+        const notification = await notifyUser(notificationPayload);
+        if (notification?.id) {
+          await db.query(
+            `UPDATE public.erander_response_sessions
+                SET notification_status = 'delivered', notification_id = $2,
+                    response_clock_started_at = now(),
+                    response_due_at = public.erander_response_due_at(erander_id, now(), response_window_seconds),
+                    status = CASE WHEN public.erander_response_due_at(erander_id, now(), response_window_seconds) IS NULL THEN 'excluded' ELSE 'pending' END,
+                    excluded_reason = CASE WHEN public.erander_response_due_at(erander_id, now(), response_window_seconds) IS NULL THEN 'no_future_availability_configured' ELSE NULL END,
+                    notification_error = NULL
+              WHERE chat_id = $1 AND status = 'pending_delivery'`,
+            [chatId, notification.id]
+          );
+          // Close the rare race where the erander replied before notification
+          // persistence completed but after the customer's first chat message.
+          const earlyReply = await db.query(
+            `SELECT rs.id, rs.response_due_at, m.created_at
+               FROM public.erander_response_sessions rs
+               JOIN LATERAL (
+                 SELECT created_at FROM public.erand_chat_messages
+                  WHERE chat_id = rs.chat_id AND sender_id = rs.erander_id
+                    AND created_at > rs.started_at
+                  ORDER BY created_at ASC LIMIT 1
+               ) m ON true
+              WHERE rs.chat_id = $1 AND rs.status = 'pending'
+                AND rs.notification_status = 'delivered'
+              LIMIT 1`,
+            [chatId]
+          );
+          if (earlyReply.rows[0]) {
+            const reply = earlyReply.rows[0];
+            const timely = new Date(reply.created_at).getTime() <= new Date(reply.response_due_at).getTime();
+            await db.query(
+              `UPDATE public.erander_response_sessions
+                  SET status = $2, responded_at = CASE WHEN $2 = 'responded' THEN $3 ELSE NULL END,
+                      response_channel = 'chat',
+                      active_seconds_to_response = CASE WHEN $2 = 'responded'
+                        THEN public.erander_active_seconds_between(erander_id, response_clock_started_at, $3::timestamptz) ELSE NULL END,
+                      evaluated_at = now()
+                WHERE id = $1 AND status = 'pending'`,
+              [reply.id, timely ? 'responded' : 'missed', reply.created_at]
+            );
+            await db.query(
+              `SELECT public.erander_record_response_outcome($1, $2, jsonb_build_object('channel', 'chat', 'race_reconciled', true))`,
+              [reply.id, timely ? 'timely_response' : 'missed_response']
+            );
+          }
+        } else {
+          await db.query(
+            `UPDATE public.erander_response_sessions
+                SET notification_status = 'failed', status = 'excluded',
+                    excluded_reason = 'in_app_notification_not_persisted',
+                    notification_error = 'The in-app notification was not persisted.', evaluated_at = now()
+              WHERE chat_id = $1 AND status = 'pending_delivery'`,
+            [chatId]
+          );
+        }
+      } catch (notificationError) {
+        await db.query(
+          `UPDATE public.erander_response_sessions
+              SET notification_status = 'failed', status = 'excluded',
+                  excluded_reason = 'notification_delivery_failure',
+                  notification_error = $2, evaluated_at = now()
+            WHERE chat_id = $1 AND status = 'pending_delivery'`,
+          [chatId, String(notificationError?.message || 'Notification failed').slice(0, 500)]
+        ).catch(() => {});
+        console.error("Chat notification failed:", notificationError?.message);
+      }
+    } else {
+      notifyUser(notificationPayload).catch((error) => console.error("Chat notification failed:", error?.message));
+    }
     return res.status(201).json({
       success: true,
       data: {

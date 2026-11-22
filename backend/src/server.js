@@ -2,6 +2,7 @@ import app from "./app.js";
 import { env } from "./config/env.js";
 import { startNotificationEmailWorker, stopNotificationEmailWorker } from "./modules/notifications/notificationEmail.worker.js";
 import { startChatRetentionWorker, stopChatRetentionWorker } from "./modules/chats/chatRetention.worker.js";
+import { startResponseReliabilityWorker, stopResponseReliabilityWorker } from "./modules/chats/responseReliability.worker.js";
 
 const server = app.listen(env.port, () => {
  console.log(`ERANDER API is running at http://localhost:${env.port}`);
@@ -9,6 +10,7 @@ console.log(`Environment: ${env.nodeEnv}`);
 console.log(`Health check: http://localhost:${env.port}/api/v1/health`);
  startNotificationEmailWorker();
  startChatRetentionWorker();
+ startResponseReliabilityWorker();
 });
 
 // Handle unexpected server errors
@@ -28,6 +30,7 @@ console.log("\n${signal} received. Shutting down ERANDER API...");
 
 stopNotificationEmailWorker();
 stopChatRetentionWorker();
+stopResponseReliabilityWorker();
 server.close((error) => {
 if (error) {
 console.error("Error while closing the server:", error);

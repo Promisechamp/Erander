@@ -1,5 +1,9 @@
 import { getDatabasePool } from "../../config/database.js";
 
+import {
+  getSignedMediaForErrands,
+} from "./errandMedia.service.js";
+
 class RequestError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -88,11 +92,15 @@ export async function listAvailableErrands(req, res) {
         : "newest";
 
     if (category && !ALLOWED_CATEGORIES.has(category)) {
-      throw new RequestError("Please select a valid errand category.");
+      throw new RequestError(
+        "Please select a valid errand category."
+      );
     }
 
     if (!ALLOWED_SORTS.has(sort)) {
-      throw new RequestError("Please select a valid sorting option.");
+      throw new RequestError(
+        "Please select a valid sorting option."
+      );
     }
 
     const orderBy = {
@@ -100,11 +108,11 @@ export async function listAvailableErrands(req, res) {
       oldest: "e.created_at ASC",
       budget_high: "e.estimated_total DESC, e.created_at DESC",
       budget_low: "e.estimated_total ASC, e.created_at DESC",
-      schedule:
-        "e.scheduled_for ASC NULLS LAST, e.created_at DESC",
+      schedule: "e.scheduled_for ASC NULLS LAST, e.created_at DESC",
     }[sort];
 
     const values = [userId];
+
     const conditions = [
       "e.status = 'open'",
       "e.offers_enabled = TRUE",
@@ -112,6 +120,7 @@ export async function listAvailableErrands(req, res) {
       "e.accepted_offer_id IS NULL",
       "e.agreement_locked_at IS NULL",
       "(e.expires_at IS NULL OR e.expires_at > NOW())",
+
       `(
         e.max_erander_offers >
         (
@@ -124,11 +133,17 @@ export async function listAvailableErrands(req, res) {
 
     if (category) {
       values.push(category);
-      conditions.push(`e.category = $${values.length}`);
+
+      conditions.push(
+        `e.category = $${values.length}`
+      );
     }
 
     if (search) {
-      values.push(`%${search.replace(/[\\%_]/g, "\\$&")}%`);
+      values.push(
+        `%${search.replace(/[\\%_]/g, "\\$&")}%`
+      );
+
       conditions.push(
         `(
           e.title ILIKE $${values.length} ESCAPE '\\'
@@ -144,6 +159,7 @@ export async function listAvailableErrands(req, res) {
     const client = await pool.connect();
 
     try {
+      // Get the total number of matching errands.
       const countResult = await client.query(
         `
           SELECT COUNT(*)::INTEGER AS total
@@ -153,8 +169,11 @@ export async function listAvailableErrands(req, res) {
         values
       );
 
-      const total = Number(countResult.rows[0]?.total || 0);
+      const total = Number(
+        countResult.rows[0]?.total || 0
+      );
 
+      // Retrieve the current page of available errands.
       const result = await client.query(
         `
           SELECT
@@ -178,6 +197,7 @@ export async function listAvailableErrands(req, res) {
               WHERE offer_count.erand_id = e.id
             ) AS offer_count,
 
+            /* Requested errand items */
             COALESCE(
               (
                 SELECT JSONB_AGG(
@@ -193,7 +213,9 @@ export async function listAvailableErrands(req, res) {
                     'customer_notes', item.customer_notes,
                     'sort_order', item.sort_order
                   )
-                  ORDER BY item.sort_order ASC, item.created_at ASC
+                  ORDER BY
+                    item.sort_order ASC,
+                    item.created_at ASC
                 )
                 FROM public.erand_items item
                 WHERE item.erand_id = e.id
@@ -202,18 +224,44 @@ export async function listAvailableErrands(req, res) {
             ) AS items
 
           FROM public.erands e
+
           WHERE ${whereClause}
+
           ORDER BY ${orderBy}
+
           LIMIT $${values.length + 1}
           OFFSET $${values.length + 2}
         `,
         [...values, limit, offset]
       );
 
+      /*
+       * Retrieve and sign images for the errands on this page.
+       *
+       * This uses one database query for all current-page errands,
+       * rather than querying each errand individually.
+       */
+      const errandIds = result.rows.map(
+        (errand) => errand.id
+      );
+
+      const mediaByErrand = await getSignedMediaForErrands(
+        client,
+        errandIds
+      );
+
+      // Attach signed images to their respective errands.
+      const errands = result.rows.map((errand) => ({
+        ...errand,
+        media_attachments: mediaByErrand.get(errand.id) || [],
+      }));
+
       return res.status(200).json({
         success: true,
+
         data: {
-          errands: result.rows,
+          errands,
+
           pagination: {
             page,
             limit,
@@ -222,6 +270,7 @@ export async function listAvailableErrands(req, res) {
             hasNextPage: page * limit < total,
             hasPreviousPage: page > 1,
           },
+
           filters: {
             search,
             category,

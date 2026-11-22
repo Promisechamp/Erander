@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  AlertTriangle, ArrowLeft, Ban, Check, ImagePlus, Info, Loader2,
-  LockKeyhole, Maximize2, MessageCircle, MoreHorizontal, RefreshCw,
-  Reply, RotateCcw, Send, ShieldAlert, X,
+  AlertTriangle, ArrowLeft, Ban, Check, ImagePlus, Images, Loader2,
+  Maximize2, MessageCircle, MoreHorizontal, RefreshCw, Reply, RotateCcw,
+  Send, ShieldAlert, X,
 } from "lucide-react";
 import { toast } from "sonner";
 
-import Modal from "@/components/Modal";
 import CreateSupportTicket from "@/pages/support/CreateSupportTicket";
-import PrivateChatImage from "@/components/chat/PrivateChatImage";
+import Modal from "@/components/Modal";
+import ChatMediaPanel from "./ChatMediaPanel";
+import ImageLightbox from "./ImageLightbox";
+import LinkifiedText from "./LinkifiedText";
+import PrivateChatImage from "./PrivateChatImage";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   acceptChatDisclosure,
@@ -18,69 +21,16 @@ import {
   reopenChat,
   sendChatMessage,
 } from "@/services/chat/chatApi";
-
-/* -------------------------------------------------------------------------- */
-/*                              DESIGN TOKENS                                 */
-/* -------------------------------------------------------------------------- */
+import {
+  attachmentUrl, buildMediaItems, cn, formatDay, formatTime,
+} from "./chatUtils";
+import "./chat.css";
 
 const EASE = [0.22, 1, 0.36, 1];
-
-const BTN =
-  "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
-
-const BTN_GREEN = `${BTN} bg-brand-green text-brand shadow-sm hover:brightness-95 active:scale-[0.98]`;
-const BTN_NAVY = `${BTN} bg-brand text-content-inverse shadow-sm hover:opacity-90 active:scale-[0.98]`;
-const BTN_GHOST = `${BTN} border border-line bg-surface-white text-content-muted hover:border-line-strong hover:bg-surface-muted hover:text-content`;
-const BTN_ICON = "inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-surface-white text-content-muted transition hover:border-line-strong hover:bg-surface-muted hover:text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2";
-
-const CHIP_TONE = {
-  success: "bg-brand-pale text-success-dark",
-  attention: "bg-amber-50 text-amber-700",
-  danger: "bg-rose-50 text-rose-600",
-  info: "bg-blue-50 text-blue-700",
-  neutral: "bg-surface-muted text-content-muted",
-};
-
-const INPUT =
-  "w-full rounded-xl border border-line bg-surface-white px-3.5 py-2.5 text-sm text-content outline-none transition placeholder:text-content-subtle focus:border-brand focus:ring-2 focus:ring-brand/20";
 
 /* -------------------------------------------------------------------------- */
 /*                                   HELPERS                                  */
 /* -------------------------------------------------------------------------- */
-
-const cn = (...classes) => classes.filter(Boolean).join(" ");
-
-function formatTime(value) {
-  if (!value) return "";
-  return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(value));
-}
-
-function formatDay(value) {
-  return new Intl.DateTimeFormat(undefined, { weekday: "long", month: "short", day: "numeric" }).format(new Date(value));
-}
-
-function LinkifiedText({ text }) {
-  const pattern = /(https?:\/\/[^\s<>()]+|www\.[^\s<>()]+|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s<>()]*)?)/gi;
-  const parts = String(text || "").split(pattern);
-  return parts.map((part, index) => {
-    if (!part) return null;
-    const isEmail = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(part);
-    const isUrl = /^(https?:\/\/|www\.)/i.test(part) || /\b[a-z]{2,}$/i.test(part.split("/")[0].split(".").pop() || "");
-    if (!isEmail && !isUrl) return <span key={index}>{part}</span>;
-    const href = isEmail ? `mailto:${part}` : /^https?:\/\//i.test(part) ? part : `https://${part}`;
-    return (
-      <a
-        key={index}
-        href={href}
-        target={isEmail ? undefined : "_blank"}
-        rel={isEmail ? undefined : "noreferrer noopener"}
-        className="break-all underline decoration-current/40 underline-offset-2 hover:decoration-current"
-      >
-        {part}
-      </a>
-    );
-  });
-}
 
 function groupByDay(messages) {
   const groups = [];
@@ -106,14 +56,14 @@ function readFileAsDataUrl(file) {
 /*                              SKELETON PIECES                               */
 /* -------------------------------------------------------------------------- */
 
-function SkeletonBlock({ className = "", rounded = "rounded-lg" }) {
+function SkeletonBlock({ className = "", rounded = "rounded-lg", style }) {
   const reduce = useReducedMotion();
   return (
-    <div className={`relative overflow-hidden bg-surface-muted ${rounded} ${className}`} aria-hidden="true">
+    <div className={cn("chat-skeleton relative overflow-hidden", rounded, className)} style={style} aria-hidden="true">
       {!reduce && (
         <motion.div
           className="absolute inset-0"
-          style={{ background: "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.75) 50%, transparent 100%)" }}
+          style={{ background: "linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 75%) 50%, transparent 100%)" }}
           initial={{ x: "-100%" }}
           animate={{ x: "100%" }}
           transition={{ duration: 1.7, repeat: Infinity, ease: "easeInOut" }}
@@ -123,63 +73,52 @@ function SkeletonBlock({ className = "", rounded = "rounded-lg" }) {
   );
 }
 
-function SkeletonCircle({ className = "" }) {
-  return <SkeletonBlock className={className} rounded="rounded-full" />;
-}
-
 function ChatSkeleton({ className }) {
   return (
-    <div className={cn("flex min-h-0 flex-col bg-surface-muted/40", className)} role="status" aria-label="Loading conversation">
+    <div className={cn("flex min-h-0 flex-col", className)} role="status" aria-label="Loading conversation">
       <span className="sr-only">Loading conversation…</span>
 
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface-white px-4 py-3 sm:px-5" aria-hidden="true">
+      <div className="chat-header flex shrink-0 items-center justify-between gap-3 px-4 py-3 sm:px-5" aria-hidden="true">
         <div className="flex min-w-0 items-center gap-3">
-          <SkeletonCircle className="h-10 w-10 shrink-0" />
+          <SkeletonBlock className="h-10 w-10 shrink-0" rounded="rounded-full" />
           <div className="min-w-0 space-y-1.5">
             <SkeletonBlock className="h-4 w-32" />
             <SkeletonBlock className="h-3 w-44" />
           </div>
         </div>
-        <div className="flex items-center gap-1">
-          <SkeletonBlock className="h-9 w-9" rounded="rounded-xl" />
-          <SkeletonBlock className="h-9 w-9" rounded="rounded-xl" />
+        <div className="flex items-center gap-1.5">
+          <SkeletonBlock className="h-9 w-9" rounded="rounded-full" />
+          <SkeletonBlock className="h-9 w-9" rounded="rounded-full" />
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 sm:px-5" aria-hidden="true">
-        <SkeletonBlock className="h-4 w-4" rounded="rounded-md" />
-        <SkeletonBlock className="h-3 flex-1 max-w-md" />
-      </div>
-
-      <div className="min-h-0 flex-1 space-y-5 px-3 py-5 sm:px-5" aria-hidden="true">
-        <div className="flex justify-center">
-          <SkeletonBlock className="h-5 w-32" rounded="rounded-full" />
-        </div>
+      <div className="chat-canvas min-h-0 flex-1 space-y-4 px-3 py-5 sm:px-6" aria-hidden="true">
+        <div className="flex justify-center"><SkeletonBlock className="h-5 w-28" rounded="rounded-full" /></div>
         <div className="flex justify-start">
-          <div className="w-[70%] space-y-2 rounded-2xl border border-line bg-surface-white p-4">
+          <div className="w-[62%] space-y-2 rounded-[1.25rem] border bg-white p-4" style={{ borderColor: "var(--erander-border)" }}>
             <SkeletonBlock className="h-3 w-3/4" />
             <SkeletonBlock className="h-3 w-1/2" />
           </div>
         </div>
         <div className="flex justify-end">
-          <div className="w-[60%] space-y-2 rounded-2xl bg-brand/80 p-4">
-            <SkeletonBlock className="h-3 w-2/3 bg-white/30" />
-            <SkeletonBlock className="h-3 w-1/3 bg-white/30" />
+          <div className="chat-skeleton-bubble-mine w-[52%] space-y-2 rounded-[1.25rem] p-4">
+            <SkeletonBlock className="h-3 w-2/3" style={{ background: "rgb(255 255 255 / 25%)" }} />
+            <SkeletonBlock className="h-3 w-1/3" style={{ background: "rgb(255 255 255 / 25%)" }} />
           </div>
         </div>
         <div className="flex justify-start">
-          <div className="w-[65%] space-y-2 rounded-2xl border border-line bg-surface-white p-4">
+          <div className="w-[58%] space-y-2 rounded-[1.25rem] border bg-white p-4" style={{ borderColor: "var(--erander-border)" }}>
             <SkeletonBlock className="h-3 w-4/5" />
             <SkeletonBlock className="h-3 w-2/5" />
           </div>
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-line bg-surface-white p-3 sm:p-4" aria-hidden="true">
+      <div className="chat-composer shrink-0 p-3 sm:p-4" aria-hidden="true">
         <div className="flex items-end gap-2">
-          <SkeletonBlock className="h-11 w-11 shrink-0" rounded="rounded-xl" />
-          <SkeletonBlock className="h-11 flex-1" rounded="rounded-xl" />
-          <SkeletonBlock className="h-11 w-11 shrink-0" rounded="rounded-xl" />
+          <SkeletonBlock className="h-11 w-11 shrink-0" rounded="rounded-full" />
+          <SkeletonBlock className="h-11 flex-1" rounded="rounded-full" />
+          <SkeletonBlock className="h-11 w-11 shrink-0" rounded="rounded-full" />
         </div>
       </div>
     </div>
@@ -209,6 +148,9 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
   const [menuOpen, setMenuOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const [reopening, setReopening] = useState(false);
+  const [lightboxId, setLightboxId] = useState(null);
+  const [mediaOpen, setMediaOpen] = useState(false);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const bottomRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const shouldAutoScrollRef = useRef(true);
@@ -217,7 +159,7 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
   const textareaRef = useRef(null);
   const initialLoadRef = useRef(true);
 
-  const heightClass = mode === "modal" ? "h-[min(78dvh,720px)]" : "h-[min(78vh,820px)]";
+  const heightClass = mode === "modal" ? "h-[min(78dvh,720px)]" : "h-[min(100vh,700px)]";
 
   const load = useCallback(async ({ silent = false } = {}) => {
     if (!chatId) return;
@@ -259,6 +201,10 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
     setReplyTo(null);
     setReportOpen(false);
     setReportMessageId(null);
+    setLightboxId(null);
+    setMediaOpen(false);
+    setMenuOpen(false);
+    setConfirmCloseOpen(false);
     shouldAutoScrollRef.current = true;
     suppressAutoScrollRef.current = false;
     load();
@@ -285,8 +231,34 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
     return () => URL.revokeObjectURL(url);
   }, [image]);
 
+  // Grow the composer with its content (up to 8rem), shrink back after sending.
+  useEffect(() => {
+    const node = textareaRef.current;
+    if (!node) return;
+    node.style.height = "auto";
+    node.style.height = `${Math.min(node.scrollHeight, 128)}px`;
+  }, [draft]);
+
+  // Close the "more" menu on Escape.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (event) => { if (event.key === "Escape") setMenuOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
+
   const canSend = Boolean(chat?.disclosure_accepted_at) && chat?.status === "open";
   const groupedMessages = useMemo(() => groupByDay(messages), [messages]);
+  const mediaItems = useMemo(
+    () => buildMediaItems(messages, { userId: user?.id, otherName: chat?.other_display_name }),
+    [messages, user?.id, chat?.other_display_name]
+  );
+  const lightboxIndex = lightboxId ? mediaItems.findIndex((item) => item.id === lightboxId) : -1;
+
+  const openMedia = () => {
+    setMenuOpen(false);
+    setMediaOpen(true);
+  };
 
   const loadEarlierMessages = async () => {
     if (loadingEarlier || !messages.length || !hasEarlier) return;
@@ -374,15 +346,20 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
     setImage(file);
   };
 
-  const handleClose = async () => {
+  // Open confirm modal instead of window.confirm
+  const requestClose = () => {
     setMenuOpen(false);
-    if (!window.confirm("Close this conversation? Neither party will be able to send messages until it is reopened.")) return;
+    setConfirmCloseOpen(true);
+  };
+
+  const handleClose = async () => {
     setClosing(true);
     try {
       await closeChat(chatId);
       await load({ silent: true });
       toast.success("Conversation closed.");
       onChanged?.();
+      setConfirmCloseOpen(false);
     } catch (closeError) {
       toast.error(closeError?.message || "Unable to close this conversation.");
     } finally {
@@ -429,14 +406,14 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
 
   if (error && !chat) {
     return (
-      <div className={cn("flex flex-col overflow-hidden rounded-2xl border border-rose-200 bg-rose-50", heightClass)} role="alert">
+      <div className={cn("chat-error flex flex-col overflow-hidden !rounded-none", heightClass)} role="alert">
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl" style={{ background: "var(--erander-danger-border)" }}>
             <AlertTriangle size={20} aria-hidden="true" />
           </span>
-          <p className="text-sm font-extrabold text-rose-950">We couldn't load this conversation</p>
-          <p className="max-w-sm text-sm leading-6 text-rose-800">{error}</p>
-          <button type="button" onClick={() => load()} className={`${BTN_GHOST} mt-2`}>
+          <p className="text-sm font-extrabold">We couldn't load this conversation</p>
+          <p className="max-w-sm text-sm leading-6">{error}</p>
+          <button type="button" onClick={() => load()} className="btn-secondary mt-2">
             <RefreshCw size={15} aria-hidden="true" /> Try again
           </button>
         </div>
@@ -451,22 +428,17 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
   /* ---------------------------------------------------------------------- */
 
   return (
-    <div className={cn("flex min-h-0 flex-col bg-surface-muted/40", heightClass)}>
+    <div className={cn("relative flex min-h-0 flex-col overflow-hidden bg-white", heightClass)}>
       {/* Header */}
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-surface-white px-4 py-3 sm:px-5">
+      <header className="chat-header flex shrink-0 items-center justify-between gap-3 px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
           {mode === "page" && onClose ? (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Back"
-              className={BTN_ICON}
-            >
+            <button type="button" onClick={onClose} aria-label="Back" className="chat-icon-btn lg:hidden">
               <ArrowLeft size={16} aria-hidden="true" />
             </button>
           ) : null}
 
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-brand text-brand-mint text-sm font-extrabold">
+          <div className="chat-avatar chat-avatar-brand h-10 w-10 text-sm">
             {chat.avatar_url ? (
               <img src={chat.avatar_url} alt="" className="h-full w-full object-cover" />
             ) : (
@@ -475,43 +447,26 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
           </div>
 
           <div className="min-w-0">
-            <p className="truncate text-sm font-extrabold text-content">{chat.other_display_name}</p>
-            <p className="truncate text-xs text-content-muted">
+            <p className="chat-text truncate text-sm font-extrabold">{chat.other_display_name}</p>
+            <p className="chat-text-muted truncate text-xs">
               {chat.errand_title} · {chat.reference_code}
             </p>
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          <span
-            className={cn(
-              "hidden items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider sm:inline-flex",
-              chat.status === "open" ? CHIP_TONE.success : CHIP_TONE.neutral
-            )}
-          >
+          <span className={cn("chat-chip hidden sm:inline-flex", chat.status === "open" ? "chat-chip--open" : "chat-chip--closed")}>
             {chat.status === "open" ? "Open" : "Closed"}
           </span>
 
           {mode === "modal" && onViewFull ? (
-            <button
-              type="button"
-              onClick={onViewFull}
-              title="View full chat"
-              aria-label="View full chat"
-              className={BTN_ICON}
-            >
+            <button type="button" onClick={onViewFull} title="View full chat" aria-label="View full chat" className="chat-icon-btn">
               <Maximize2 size={15} aria-hidden="true" />
             </button>
           ) : null}
 
-          <button
-            type="button"
-            onClick={() => { setReportMessageId(null); setReportOpen(true); }}
-            title="Report conversation"
-            aria-label="Report conversation"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-surface-white text-content-muted transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-          >
-            <ShieldAlert size={16} aria-hidden="true" />
+          <button type="button" onClick={openMedia} title="Media & links" aria-label="Media and links" className="chat-icon-btn">
+            <Images size={16} aria-hidden="true" />
           </button>
 
           <div className="relative">
@@ -521,27 +476,42 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
               aria-label="More options"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className={BTN_ICON}
+              className="chat-icon-btn"
             >
               <MoreHorizontal size={17} aria-hidden="true" />
             </button>
 
+            {menuOpen ? <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} aria-hidden="true" /> : null}
+
             <AnimatePresence>
               {menuOpen ? (
                 <motion.div
+                  key="chat-menu"
                   initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.14, ease: EASE }}
-                  className="absolute right-0 top-11 z-20 w-52 rounded-xl border border-line bg-surface-white p-1.5 shadow-erander-card"
+                  className="chat-menu absolute right-0 top-11 z-20 w-56"
                   role="menu"
                 >
+                  <button type="button" role="menuitem" onClick={openMedia} className="chat-menu-item">
+                    <Images size={14} aria-hidden="true" /> Media &amp; links
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setMenuOpen(false); setReportMessageId(null); setReportOpen(true); }}
+                    className="chat-menu-item chat-menu-item--danger"
+                  >
+                    <ShieldAlert size={14} aria-hidden="true" /> Report conversation
+                  </button>
                   {chat.status === "open" ? (
                     <button
                       type="button"
-                      onClick={handleClose}
+                      role="menuitem"
+                      onClick={requestClose}
                       disabled={closing}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                      className="chat-menu-item chat-menu-item--danger"
                     >
                       {closing ? <Loader2 size={14} className="animate-spin" /> : <Ban size={14} />}
                       Close conversation
@@ -549,9 +519,10 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
                   ) : (
                     <button
                       type="button"
+                      role="menuitem"
                       onClick={handleReopen}
                       disabled={reopening}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-bold text-success-dark transition hover:bg-brand-pale disabled:opacity-50"
+                      className="chat-menu-item chat-menu-item--success"
                     >
                       {reopening ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
                       Reopen conversation
@@ -564,35 +535,17 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
         </div>
       </header>
 
-      {/* Privacy notice */}
-      <div
-        role="status"
-        className="hidden flex shrink-0 items-start gap-2.5 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-[11px] leading-5 text-amber-900 sm:px-5"
-      >
-        <LockKeyhole size={14} className="mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
-        <p>
-          <strong className="font-extrabold">Privacy notice:</strong>{" "}
-          This chat is not end-to-end encrypted. Authorized ERANDER administrators may review
-          conversations when needed for safety, fraud prevention, support, or reports.
-        </p>
-      </div>
-
       {!chat.disclosure_accepted_at ? (
-        <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center">
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-pale text-success-dark">
+        <div className="chat-canvas flex flex-1 flex-col items-center justify-center px-6 py-10 text-center">
+          <span className="chat-icon-tile h-14 w-14 rounded-2xl">
             <ShieldAlert size={24} aria-hidden="true" />
           </span>
-          <h3 className="mt-4 text-lg font-extrabold tracking-tight text-content">Before you start chatting</h3>
-          <p className="mt-2 max-w-md text-sm leading-6 text-content-muted">
-            Please acknowledge the privacy notice above. Messages are retained by ERANDER and may
+          <h3 className="chat-heading mt-4 text-lg">Before you start chatting</h3>
+          <p className="chat-text-muted mt-2 max-w-md text-sm leading-6">
+            This chat is not end-to-end encrypted. Messages are retained by ERANDER and may
             be reviewed by authorized administrators. Messages cannot be edited or deleted.
           </p>
-          <button
-            type="button"
-            disabled={accepting}
-            onClick={handleAccept}
-            className={`${BTN_NAVY} mt-5`}
-          >
+          <button type="button" disabled={accepting} onClick={handleAccept} className="btn-primary mt-5">
             {accepting ? (
               <><Loader2 size={16} className="animate-spin" aria-hidden="true" /> Accepting…</>
             ) : (
@@ -608,15 +561,15 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
               const node = event.currentTarget;
               shouldAutoScrollRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 140;
             }}
-            className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-5 sm:px-5"
+            className="chat-canvas min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-6"
           >
             {hasEarlier ? (
-              <div className="flex justify-center">
+              <div className="mb-4 flex justify-center">
                 <button
                   type="button"
                   onClick={loadEarlierMessages}
                   disabled={loadingEarlier}
-                  className={`${BTN_GHOST} !min-h-9 !rounded-full !px-4 !py-1.5 !text-[11px]`}
+                  className="btn-secondary !px-4 !py-2 !text-xs"
                 >
                   {loadingEarlier ? (
                     <><Loader2 size={12} className="animate-spin" aria-hidden="true" /> Loading earlier messages…</>
@@ -629,45 +582,47 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
 
             {groupedMessages.length === 0 ? (
               <div className="flex h-full min-h-40 flex-col items-center justify-center text-center">
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-pale text-success-dark">
+                <span className="chat-icon-tile h-12 w-12 rounded-2xl">
                   <MessageCircle size={20} aria-hidden="true" />
                 </span>
-                <p className="mt-3 text-sm font-extrabold text-content">Start the conversation</p>
-                <p className="mt-1 text-xs text-content-muted">
-                  Keep all errand-related communication here.
-                </p>
+                <p className="chat-text mt-3 text-sm font-extrabold">Start the conversation</p>
+                <p className="chat-text-muted mt-1 text-xs">Keep all errand-related communication here.</p>
               </div>
             ) : null}
 
             {groupedMessages.map((group) => (
-              <section key={group.day} className="space-y-3">
-                <div className="flex justify-center">
-                  <span className="rounded-full bg-surface-white px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-content-subtle shadow-sm">
-                    {group.label}
-                  </span>
+              <section key={group.day} className="mb-5 last:mb-0">
+                <div className="mb-3 flex justify-center">
+                  <span className="chat-day">{group.label}</span>
                 </div>
 
-                {group.messages.map((message) => {
+                {group.messages.map((message, i, list) => {
                   const mine = message.sender_id === user?.id;
+                  const prev = list[i - 1];
+                  const next = list[i + 1];
+                  const startsRun = !prev || prev.sender_id !== message.sender_id;
+                  const endsRun = !next || next.sender_id !== message.sender_id;
+                  const isText = message.message_type === "text";
+
                   return (
-                    <div key={message.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
+                    <div
+                      key={message.id}
+                      className={cn(
+                        "chat-msg flex w-full items-end gap-2",
+                        mine ? "flex-row-reverse" : "flex-row",
+                        startsRun && i !== 0 ? "mt-3" : "mt-1",
+                        i === 0 && "mt-0"
+                      )}
+                    >
                       <article
+                        data-tail={endsRun}
                         className={cn(
-                          "max-w-[88%] rounded-2xl px-3.5 py-3 shadow-sm sm:max-w-[78%]",
-                          mine
-                            ? "rounded-br-md bg-brand text-content-inverse"
-                            : "rounded-bl-md border border-line bg-surface-white text-content"
+                          "chat-bubble max-w-[86%] sm:max-w-[72%]",
+                          mine ? "chat-bubble--mine" : "chat-bubble--theirs"
                         )}
                       >
                         {message.reply_body ? (
-                          <div
-                            className={cn(
-                              "mb-2 rounded-lg border-l-2 px-2.5 py-1.5 text-[11px]",
-                              mine
-                                ? "border-brand-green bg-white/10 text-white/80"
-                                : "border-brand-green bg-brand-pale text-content-muted"
-                            )}
-                          >
+                          <div className="chat-quote">
                             <span className="mb-0.5 block font-extrabold">
                               Replying to {message.reply_sender_name || "a message"}
                             </span>
@@ -676,53 +631,56 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
                         ) : null}
 
                         {message.attachment_id ? (
-                          <PrivateChatImage
-                            src={`${import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, "")}/chats/attachments/${message.attachment_id}`}
-                            alt={message.original_filename || "Chat attachment"}
-                            className="mb-2 max-h-64 max-w-full rounded-xl object-contain"
-                          />
+                          <button
+                            type="button"
+                            onClick={() => setLightboxId(message.id)}
+                            className={cn("chat-image-btn", message.body ? "mb-2" : "")}
+                            aria-label="View image"
+                          >
+                            <PrivateChatImage
+                              src={attachmentUrl(message.attachment_id)}
+                              alt={message.original_filename || "Chat attachment"}
+                              className="max-h-64 max-w-full object-contain"
+                            />
+                          </button>
                         ) : null}
 
                         {message.body ? (
-                          <p className="whitespace-pre-wrap break-words text-sm leading-6">
+                          <p className="whitespace-pre-wrap break-words">
                             <LinkifiedText text={message.body} />
                           </p>
                         ) : null}
 
-                        <div
-                          className={cn(
-                            "mt-1.5 flex items-center justify-end gap-1.5 text-[10px] tabular-nums",
-                            mine ? "text-white/55" : "text-content-subtle"
-                          )}
-                        >
+                        <div className="chat-meta mt-1 flex items-center justify-end gap-1.5">
                           <span>{formatTime(message.created_at)}</span>
                           {mine ? <Check size={12} aria-hidden="true" /> : null}
                         </div>
+                      </article>
 
-                        {message.message_type === "text" ? (
-                          <div className="mt-1 flex items-center gap-3">
+                      {isText ? (
+                        <div className="chat-msg-actions">
+                          <button
+                            type="button"
+                            onClick={() => { setReplyTo(message); textareaRef.current?.focus(); }}
+                            className="chat-msg-action"
+                            title="Reply"
+                            aria-label="Reply to message"
+                          >
+                            <Reply size={13} aria-hidden="true" />
+                          </button>
+                          {!mine ? (
                             <button
                               type="button"
-                              onClick={() => { setReplyTo(message); textareaRef.current?.focus(); }}
-                              className={cn(
-                                "inline-flex items-center gap-1 text-[10px] font-extrabold",
-                                mine ? "text-brand-mint hover:text-white" : "text-success-dark hover:text-brand"
-                              )}
+                              onClick={() => { setReportMessageId(message.id); setReportOpen(true); }}
+                              className="chat-msg-action chat-msg-action--danger"
+                              title="Report message"
+                              aria-label="Report message"
                             >
-                              <Reply size={11} aria-hidden="true" /> Reply
+                              <ShieldAlert size={13} aria-hidden="true" />
                             </button>
-                            {!mine ? (
-                              <button
-                                type="button"
-                                onClick={() => { setReportMessageId(message.id); setReportOpen(true); }}
-                                className="inline-flex items-center gap-1 text-[10px] font-extrabold text-content-subtle hover:text-rose-600"
-                              >
-                                <ShieldAlert size={11} aria-hidden="true" /> Report
-                              </button>
-                            ) : null}
-                          </div>
-                        ) : null}
-                      </article>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </div>
                   );
                 })}
@@ -732,15 +690,10 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
           </div>
 
           {chat.status === "closed" ? (
-            <div className="shrink-0 border-t border-line bg-surface-white p-4 text-center">
-              <p className="text-sm font-extrabold text-content">This conversation is closed.</p>
-              <p className="mt-1 text-xs text-content-muted">Either party can reopen it to continue.</p>
-              <button
-                type="button"
-                onClick={handleReopen}
-                disabled={reopening}
-                className={`${BTN_NAVY} mt-3`}
-              >
+            <div className="chat-composer shrink-0 p-4 text-center">
+              <p className="chat-text text-sm font-extrabold">This conversation is closed.</p>
+              <p className="chat-text-muted mt-1 text-xs">Either party can reopen it to continue.</p>
+              <button type="button" onClick={handleReopen} disabled={reopening} className="btn-primary mt-3">
                 {reopening ? (
                   <><Loader2 size={14} className="animate-spin" aria-hidden="true" /> Reopening…</>
                 ) : (
@@ -749,41 +702,30 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSend} className="shrink-0 border-t border-line bg-surface-white p-3 sm:p-4">
+            <form onSubmit={handleSend} className="chat-composer shrink-0 p-3 sm:p-4">
               {replyTo ? (
-                <div className="mb-2 flex items-start justify-between gap-3 rounded-xl border border-line bg-brand-pale px-3 py-2">
+                <div className="chat-banner mb-2 flex items-start justify-between gap-3 px-3 py-2">
                   <div className="min-w-0">
-                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-success-dark">
-                      Replying to text
-                    </p>
-                    <p className="mt-0.5 line-clamp-2 whitespace-pre-wrap text-xs text-content-muted">
-                      {replyTo.body}
-                    </p>
+                    <p className="chat-text-success text-[10px] font-extrabold uppercase tracking-wider">Replying to text</p>
+                    <p className="chat-text-muted mt-0.5 line-clamp-2 whitespace-pre-wrap text-xs">{replyTo.body}</p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setReplyTo(null)}
-                    aria-label="Cancel reply"
-                    className="rounded-lg p-1 text-content-muted transition hover:bg-surface-white"
-                  >
+                  <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply" className="chat-row-action !p-1">
                     <X size={14} aria-hidden="true" />
                   </button>
                 </div>
               ) : null}
 
               {image ? (
-                <div className="mb-2 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-muted/60 px-3 py-2">
+                <div className="chat-attachment mb-2 flex items-center justify-between gap-3 px-3 py-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <img src={imagePreviewUrl} alt="Image preview" className="h-10 w-10 rounded-lg object-cover" />
-                    <span className="min-w-0 truncate text-xs font-bold text-content-muted">
-                      Image: {image.name}
-                    </span>
+                    <span className="chat-text-muted min-w-0 truncate text-xs font-bold">Image: {image.name}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => { setImage(null); if (fileRef.current) fileRef.current.value = ""; }}
                     aria-label="Remove image"
-                    className="rounded-lg p-1 text-content-muted transition hover:bg-surface-white"
+                    className="chat-row-action !p-1"
                   >
                     <X size={14} aria-hidden="true" />
                   </button>
@@ -803,7 +745,7 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
                   onClick={() => fileRef.current?.click()}
                   title="Attach image"
                   aria-label="Attach image"
-                  className={BTN_ICON}
+                  className="chat-icon-btn chat-icon-btn--lg"
                 >
                   <ImagePlus size={17} aria-hidden="true" />
                 </button>
@@ -814,15 +756,16 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
                   placeholder="Write a message…"
+                  aria-label="Message"
                   maxLength={5000}
-                  className={`${INPUT} max-h-32 min-h-11 flex-1 resize-y leading-5`}
+                  className="chat-textarea max-h-32 min-h-11 flex-1"
                 />
 
                 <button
                   type="submit"
                   disabled={sending || (!draft.trim() && !image)}
                   aria-label="Send message"
-                  className={`${BTN_NAVY} !min-h-11 !w-11 !px-0`}
+                  className="btn-green !h-11 !w-11 shrink-0 !p-0"
                 >
                   {sending ? (
                     <Loader2 size={17} className="animate-spin" aria-hidden="true" />
@@ -832,13 +775,28 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
                 </button>
               </div>
 
-              <p className="mt-2 px-1 text-[10px] leading-4 text-content-subtle">
+              <p className="chat-text-subtle mt-2 px-1 text-[10px] leading-4">
                 Messages cannot be edited or deleted. Keep payments and sensitive arrangements on ERANDER.
               </p>
             </form>
           )}
         </>
       )}
+
+      <ChatMediaPanel
+        open={mediaOpen}
+        chatId={chatId}
+        chat={chat}
+        userId={user?.id}
+        onClose={() => setMediaOpen(false)}
+      />
+
+      <ImageLightbox
+        items={mediaItems}
+        index={lightboxIndex >= 0 ? lightboxIndex : null}
+        onClose={() => setLightboxId(null)}
+        onIndexChange={(next) => setLightboxId(mediaItems[next]?.id ?? null)}
+      />
 
       {/* Chat report — dispatched through CreateSupportTicket */}
       <CreateSupportTicket
@@ -855,6 +813,45 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
             reference_code: chat.reference_code,
           },
         }}
+      />
+
+      {/* Close-conversation confirmation — powered by shared <Modal /> */}
+      <Modal
+        isOpen={confirmCloseOpen}
+        onClose={() => { if (!closing) setConfirmCloseOpen(false); }}
+        position="bottom"
+        size="sm"
+        icon={Ban}
+        tone="danger"
+        title="Close this conversation?"
+        subtitle="Neither party can send messages"
+        description={
+          chat
+            ? `You're about to close your conversation with ${chat.other_display_name || "this person"} about "${chat.errand_title}". Neither of you will be able to send messages until either party reopens it. You can reopen it at any time.`
+            : ""
+        }
+        loading={closing}
+        dismissible={!closing}
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmCloseOpen(false)}
+              disabled={closing}
+              className="btn-secondary"
+            >
+              Keep open
+            </button>
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={closing}
+              className="btn-primary !bg-rose-600 hover:!bg-rose-700 disabled:opacity-60"
+            >
+              {closing ? "Closing…" : "Close conversation"}
+            </button>
+          </div>
+        }
       />
     </div>
   );

@@ -22,7 +22,7 @@ import { Check, ChevronDown, Maximize2, X } from "lucide-react";
 /* -------------------------------------------------------------------------- */
 
 const SIZE_WIDTH = {
-  sm: "24rem",
+  sm: "23rem",
   md: "32rem",
   lg: "42rem",
   "2xl": "48rem",
@@ -72,8 +72,8 @@ const STACK_STEP = 0.05;
 
 const MOTION = {
   bottom: {
-    container: "fixed inset-x-0 bottom-0 flex items-end justify-center",
-    radius: "rounded-t-[1.75rem] rounded-b-none",
+    container: "fixed inset-x-0 bottom-3 flex items-end justify-center",
+    radius: "rounded-[1.75rem]",
     initial: { y: "100%", opacity: 0 },
     animate: { y: 0, opacity: 1 },
     exit: { y: "100%", opacity: 0 },
@@ -87,14 +87,14 @@ const MOTION = {
     exit: { y: "-40%", opacity: 0 },
   },
   left: {
-    container: "fixed inset-y-0 left-0 flex items-stretch justify-start p-2 sm:p-4",
+    container: "fixed inset-y-0 left-0 flex items-stretch justify-start p-4 sm:p-4",
     radius: "rounded-3xl",
     initial: { x: "-100%", opacity: 0 },
     animate: { x: 0, opacity: 1 },
     exit: { x: "-100%", opacity: 0 },
   },
   right: {
-    container: "fixed inset-y-0 right-0 flex items-stretch justify-end p-2 sm:p-4",
+    container: "fixed inset-y-0 right-0 flex items-stretch justify-end p-4 sm:p-4",
     radius: "rounded-3xl",
     initial: { x: "100%", opacity: 0 },
     animate: { x: 0, opacity: 1 },

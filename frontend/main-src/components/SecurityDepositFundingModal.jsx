@@ -12,7 +12,7 @@ import {
 import { toast } from "sonner";
 
 import Modal from "@/components/Modal";
-import { formatMoney } from "@/pages/erands&offers/shared/ErrandTools";
+import { formatMoney } from "@/features/errands/shared/ErrandTools";
 import {
   cancelSecurityDepositFunding,
   getSecurityDepositFundingSummary,

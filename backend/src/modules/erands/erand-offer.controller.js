@@ -1,5 +1,6 @@
 import { getDatabasePool } from "../../config/database.js";
 import { notifyUser } from "../notifications/notification.service.js";
+import { getSignedMediaForEntity, getSignedMediaForOffers } from "./errandMedia.service.js";
 
 class RequestError extends Error {
   constructor(message, status = 400) {
@@ -335,7 +336,10 @@ async function getOfferById(client, offerId) {
     [offerId]
   );
 
-  return result.rows[0] ?? null;
+  const offer = result.rows[0] ?? null;
+  if (!offer) return null;
+  offer.media = await getSignedMediaForEntity(client, { offerId });
+  return offer;
 }
 
 /**
@@ -419,6 +423,7 @@ export async function createOffer(req, res) {
           expires_at,
           max_erander_offers,
           accepted_offer_id,
+          assigned_erander_id,
           agreement_locked_at
         FROM public.erands
         WHERE id = $1
@@ -447,11 +452,12 @@ export async function createOffer(req, res) {
       );
     }
 
-    if (errand.status !== "open" || !errand.offers_enabled) {
-      throw new RequestError(
-        "This errand is no longer accepting offers.",
-        409
-      );
+    const directAssignmentAccepted = errand.status === "offer_selected" && errand.assigned_erander_id === userId;
+    if ((!directAssignmentAccepted && errand.status !== "open") || !errand.offers_enabled) {
+      throw new RequestError("This errand is no longer accepting offers.", 409);
+    }
+    if (errand.status === "offer_selected" && !directAssignmentAccepted) {
+      throw new RequestError("The customer has directly assigned this errand to another erander.", 409);
     }
 
     if (
@@ -501,6 +507,7 @@ export async function createOffer(req, res) {
     );
 
     if (
+      !directAssignmentAccepted &&
       countResult.rows[0].offer_count >= errand.max_erander_offers
     ) {
       throw new RequestError(
@@ -725,6 +732,12 @@ export async function listErrandOffers(req, res) {
       [erandId]
     );
 
+    const mediaByOffer = await getSignedMediaForOffers(pool, result.rows.map((offer) => offer.id));
+    const offers = result.rows.map((offer) => ({
+      ...offer,
+      media: mediaByOffer.get(offer.id) || [],
+    }));
+
     return res.status(200).json({
       success: true,
       message: "Offers retrieved successfully.",
@@ -734,7 +747,7 @@ export async function listErrandOffers(req, res) {
           deleted_at: errand.deleted_at,
           is_deleted: Boolean(errand.deleted_at),
         },
-        offers: result.rows,
+        offers,
       },
     });
   } catch (error) {
@@ -842,11 +855,17 @@ export async function listMyOffers(req, res) {
       [userId]
     );
 
+    const mediaByOffer = await getSignedMediaForOffers(getDatabasePool(), result.rows.map((offer) => offer.id));
+    const offers = result.rows.map((offer) => ({
+      ...offer,
+      media: mediaByOffer.get(offer.id) || [],
+    }));
+
     return res.status(200).json({
       success: true,
       message: "Your offers were retrieved successfully.",
       data: {
-        offers: result.rows,
+        offers,
       },
     });
   } catch (error) {
@@ -1249,7 +1268,7 @@ export async function acceptOffer(req, res) {
     }
 
     if (
-      errand.status !== "open" ||
+      !["open", "offer_selected"].includes(errand.status) ||
       !errand.offers_enabled ||
       errand.accepted_offer_id ||
       errand.agreement_locked_at
@@ -1288,6 +1307,10 @@ export async function acceptOffer(req, res) {
         "This offer is no longer available for acceptance.",
         409
       );
+    }
+
+    if (errand.status === "offer_selected" && errand.assigned_erander_id !== offer.offered_by) {
+      throw new RequestError("Only the erander who accepted the direct assignment can have their proposal selected.", 409);
     }
 
     if (

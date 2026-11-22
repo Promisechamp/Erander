@@ -15,6 +15,7 @@ import {
   Plus,
   RefreshCw,
   Wallet,
+  UserCheck,
 } from "lucide-react";
 
 import DashboardLayout from "@/components/layout/DashboardLayout";
@@ -68,6 +69,7 @@ const SHORTCUTS = [
   { icon: Compass, title: "Find errands", path: "/dashboard/available-errands" },
   { icon: ClipboardList, title: "My errands", path: "/dashboard/erands" },
   { icon: BriefcaseBusiness, title: "My offers", path: "/dashboard/my-offers" },
+  { icon: UserCheck, title: "Direct assignments", path: "/dashboard/direct-assignments" },
   { icon: MessageCircle, title: "Messages", path: "/chat" },
 ];
 

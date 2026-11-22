@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAdminAuth } from "@/contexts/AdminAuthContext";
-import NotificationBell from "@/components/notifications/NotificationBell";
+import NotificationBell from "@/pages/notification/NotificationBell";
 
 /* -------------------------------------------------------------------------- */
 /* NAVIGATION                                                                 */

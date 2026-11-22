@@ -3,7 +3,7 @@ import { AlertTriangle, Eye, Search, ShieldCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { useSearchParams } from "react-router-dom";
 import { useAdminAuth } from "@/contexts/AdminAuthContext";
-import PrivateChatImage from "@/components/chat/PrivateChatImage";
+import PrivateChatImage from "@/pages/chat/PrivateChatImage";
 import { getAdminChatDetails, listAdminChatReports, listAdminChats, updateAdminChatReport } from "@/services/chat/chatApi";
 
 const ACCESS_REASONS = [

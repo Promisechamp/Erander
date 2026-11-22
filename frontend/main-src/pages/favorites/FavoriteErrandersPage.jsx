@@ -16,6 +16,8 @@ import {
 
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import Modal from "@/components/Modal";
+import { getMyErrands } from "@/services/errands/errandsApi";
+import { createDirectEranderAssignment } from "@/services/offers/offersApi";
 import {
   getFavoriteErranders,
   addFavoriteEranderByEmail,
@@ -113,7 +115,7 @@ function StatCard({ label, value, icon: Icon, loading }) {
   );
 }
 
-function FavoriteRow({ favorite, onRemove }) {
+function FavoriteRow({ favorite, onRemove, errands = [], selectedErrand, onSelectErrand, onAssign, assigning }) {
   const name = favorite.name || "ERANDER member";
 
   return (
@@ -160,6 +162,16 @@ function FavoriteRow({ favorite, onRemove }) {
         </div>
       </div>
 
+      {favorite.is_assignable && errands.length > 0 ? (
+        <div className="flex w-full flex-col gap-2 sm:w-64">
+          <select aria-label={`Choose an errand to assign to ${name}`} value={selectedErrand || ""} onChange={(event) => onSelectErrand(favorite.erander_id, event.target.value)} className="w-full rounded-xl border border-line bg-surface-white px-3 py-2 text-xs text-content">
+            <option value="">Select your open errand</option>
+            {errands.map((errand) => <option key={errand.id} value={errand.id}>{errand.reference_code || "Errand"} — {errand.title || "Untitled errand"}</option>)}
+          </select>
+          <button type="button" disabled={!selectedErrand || assigning} onClick={() => onAssign(favorite)} className="rounded-xl bg-brand-green px-3 py-2 text-xs font-extrabold text-brand disabled:opacity-50">{assigning ? "Sending request…" : "Request direct assignment"}</button>
+        </div>
+      ) : null}
+
       <button
         type="button"
         onClick={() => onRemove(favorite)}
@@ -179,6 +191,9 @@ function FavoriteRow({ favorite, onRemove }) {
 
 export default function FavoriteErrandersPage() {
   const [favorites, setFavorites] = useState([]);
+  const [openErrands, setOpenErrands] = useState([]);
+  const [selectedErrands, setSelectedErrands] = useState({});
+  const [assigningId, setAssigningId] = useState("");
   const [email, setEmail] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
@@ -196,8 +211,9 @@ export default function FavoriteErrandersPage() {
     setLoadError("");
 
     try {
-      const result = await getFavoriteErranders();
+      const [result, errandResult] = await Promise.all([getFavoriteErranders(), getMyErrands({ limit: 100 })]);
       setFavorites(unwrap(result).favorites || []);
+      setOpenErrands((unwrap(errandResult).errands || []).filter((errand) => errand.status === "open" && !errand.accepted_offer_id && !errand.assigned_erander_id));
     } catch (error) {
       const message =
         error.message || "Unable to load your favorite erranders.";
@@ -213,6 +229,19 @@ export default function FavoriteErrandersPage() {
   useEffect(() => {
     loadFavorites();
   }, [loadFavorites]);
+
+  async function requestDirectAssignment(favorite) {
+    const errandId = selectedErrands[favorite.erander_id];
+    if (!errandId) { toast.error("Select an open errand first."); return; }
+    setAssigningId(favorite.erander_id);
+    try {
+      await createDirectEranderAssignment(errandId, { erander_id: favorite.erander_id });
+      toast.success("Direct assignment request sent. The erander must accept or decline.");
+      setSelectedErrands((current) => ({ ...current, [favorite.erander_id]: "" }));
+      setOpenErrands((current) => current.filter((errand) => errand.id !== errandId));
+    } catch (error) { toast.error(error.message || "Unable to send assignment request."); }
+    finally { setAssigningId(""); }
+  }
 
   const counts = useMemo(
     () => ({
@@ -520,6 +549,11 @@ export default function FavoriteErrandersPage() {
                     key={favorite.erander_id}
                     favorite={favorite}
                     onRemove={setRemoveTarget}
+                    errands={openErrands}
+                    selectedErrand={selectedErrands[favorite.erander_id] || ""}
+                    onSelectErrand={(eranderId, errandId) => setSelectedErrands((current) => ({ ...current, [eranderId]: errandId }))}
+                    onAssign={requestDirectAssignment}
+                    assigning={assigningId === favorite.erander_id}
                   />
                 ))}
               </ul>

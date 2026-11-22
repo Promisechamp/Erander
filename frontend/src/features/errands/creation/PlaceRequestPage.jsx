@@ -6,6 +6,7 @@ import { ArrowRight, ClipboardList } from "lucide-react";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { createErrand } from "@/services/errands/errandsApi";
 import CreateErrandModal from "./components/CreateErrandModal";
+import { imageFailureMessage, uploadErrandImages } from "./uploadErrandImages";
 
 export default function PlaceRequestPage() {
   const navigate = useNavigate();
@@ -17,17 +18,16 @@ export default function PlaceRequestPage() {
 
     setSubmitting(true);
     try {
-      const result = await createErrand(payload);
+      const { mediaFiles = [], ...errandPayload } = payload;
+      const result = await createErrand(errandPayload);
+      const createdErrand = result?.data?.errand ?? result?.data?.erand ?? result?.data;
+      const errandId = createdErrand?.id ?? createdErrand?.errand?.id ?? createdErrand?.erand?.id;
+      const failedImages = await uploadErrandImages(errandId, mediaFiles);
       toast.success(
         result?.message || "Your errand request has been submitted."
       );
 
-      const createdErrand =
-        result?.data?.errand ?? result?.data?.erand ?? result?.data;
-      const errandId =
-        createdErrand?.id ??
-        createdErrand?.errand?.id ??
-        createdErrand?.erand?.id;
+      if (failedImages) toast.error(imageFailureMessage(failedImages));
 
       navigate(
         errandId
@@ -69,7 +69,7 @@ export default function PlaceRequestPage() {
 
       <CreateErrandModal
         isOpen={modalOpen}
-        onClose={() => navigate("/dashboard")}
+        onClose={() => setModalOpen(false)}
         onSubmit={handleSubmit}
         submitting={submitting}
       />

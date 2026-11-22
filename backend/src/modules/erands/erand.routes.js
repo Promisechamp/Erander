@@ -16,11 +16,16 @@ import {
   confirmErrandCompletion,
 } from "./errandExecution.controller.js";
 import { requireCsrf } from "../../middleware/csrfProtection.js";
+import { uploadErrandImage, listErrandImages, parseErrandImageUpload } from "./errandMedia.controller.js";
 
 const router = Router();
 
 // Every errand route requires an authenticated session.
 router.use(requireAuth);
+
+// Private errand images are uploaded separately after errand creation.
+router.get("/:id/images", listErrandImages);
+router.post("/:id/images", requireCsrf, parseErrandImageUpload, uploadErrandImage);
 
 // Create an errand and its optional shopping-list items.
 router.post("/", requireCsrf, createErrand);

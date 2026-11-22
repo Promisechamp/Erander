@@ -98,3 +98,13 @@ export function acceptErandOffer(offerId) {
     body: JSON.stringify({}),
   });
 }
+export function createDirectEranderAssignment(erandId, payload) {
+  const id = requireId(erandId, "An errand ID is required.");
+  return apiRequest(`/erands/${id}/direct-assignments`, { method: "POST", body: JSON.stringify(payload || {}) });
+}
+export function getMyDirectAssignments() { return apiRequest("/direct-assignments/mine"); }
+export function respondToDirectEranderAssignment(assignmentId, decision) {
+  const id = requireId(assignmentId, "An assignment ID is required.");
+  if (!["accept", "decline"].includes(decision)) throw new Error("Choose accept or decline.");
+  return apiRequest(`/direct-assignments/${id}/respond`, { method: "POST", body: JSON.stringify({ decision }) });
+}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { motion } from "framer-motion";
 import {
   AlertCircle,
   AlertTriangle,
@@ -33,6 +34,8 @@ import { createSupportTicket } from "@/services/support/supportApi";
 /*                                  CONSTANTS                                 */
 /* -------------------------------------------------------------------------- */
 
+const EASE = [0.22, 1, 0.36, 1];
+
 const CATEGORIES = [
   { value: "account", label: "Account", description: "Login, email, or profile issues", icon: User },
   { value: "verification", label: "Verification", description: "ID or account verification", icon: ShieldCheck },
@@ -58,7 +61,6 @@ const PRIORITIES = [
   { value: "urgent", label: "Urgent", description: "Requires immediate action" },
 ];
 
-/* Chat-report reasons. `category` / `priority` map to ticket fields. */
 const CHAT_REPORT_REASONS = [
   { value: "fraud_scam", label: "Fraud or scam attempt", category: "fraud", priority: "high" },
   { value: "off_platform_contact", label: "Attempt to move payment or communication off-platform", category: "chat" },
@@ -70,22 +72,21 @@ const CHAT_REPORT_REASONS = [
 ];
 
 const PRIORITY_DOT = {
-  low: "bg-slate-400",
-  normal: "bg-emerald-500",
-  high: "bg-amber-500",
-  urgent: "bg-rose-500",
+  low: "bg-[var(--erander-text-subtle)]",
+  normal: "bg-[var(--erander-success)]",
+  high: "bg-[var(--erander-warning)]",
+  urgent: "bg-[var(--erander-danger)]",
 };
 
-const INPUT =
-  "w-full rounded-2xl border border-line bg-surface-white px-4 py-3 text-sm text-content outline-none transition placeholder:text-content-subtle focus:border-brand focus:ring-2 focus:ring-brand/10 aria-[invalid=true]:border-rose-400";
+const sectionReveal = (i = 0) => ({
+  initial: { opacity: 0, y: 14 },
+  animate: { opacity: 1, y: 0 },
+  transition: { duration: 0.42, delay: 0.035 + i * 0.045, ease: EASE },
+});
 
-const LABEL = "mb-2 flex items-center gap-1.5 text-sm font-extrabold text-content";
+const cn = (...classes) => classes.filter(Boolean).join(" ");
 
-const BTN =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
-
-const BTN_PRIMARY = `${BTN} bg-brand-green text-brand hover:brightness-95`;
-const BTN_GHOST = `${BTN} border border-line bg-surface-white text-content-muted hover:bg-surface-muted hover:text-content`;
+const LABEL = "mb-2 flex items-center gap-1.5 text-sm font-extrabold text-[var(--erander-text)]";
 
 const FORM_ID = "create-support-ticket-form";
 
@@ -136,7 +137,6 @@ function getTransactionDescription(reportingAbout) {
   ].filter(Boolean).join("\n");
 }
 
-/** NEW — resolves a chat reason safely (falls back to "other"). */
 function getChatReason(reasonCode) {
   return (
     CHAT_REPORT_REASONS.find((reason) => reason.value === reasonCode) ||
@@ -144,7 +144,6 @@ function getChatReason(reasonCode) {
   );
 }
 
-/** NEW — default subject for a chat report. */
 function getChatSubject(chatReport) {
   if (!chatReport) return "";
   const target = chatReport.otherDisplayName || "conversation";
@@ -159,7 +158,7 @@ function FieldLabel({ htmlFor, children, required }) {
   return (
     <label htmlFor={htmlFor} className={LABEL}>
       <span>{children}</span>
-      {required ? <span className="text-rose-500" aria-hidden="true">*</span> : null}
+      {required ? <span className="text-[var(--erander-danger)]" aria-hidden="true">*</span> : null}
     </label>
   );
 }
@@ -167,7 +166,7 @@ function FieldLabel({ htmlFor, children, required }) {
 function FieldError({ children }) {
   if (!children) return null;
   return (
-    <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-xs font-semibold text-rose-600">
+    <p role="alert" className="mt-1.5 flex items-start gap-1.5 text-xs font-semibold text-[var(--erander-danger-text)]">
       <AlertCircle size={13} className="mt-0.5 shrink-0" />
       <span>{children}</span>
     </p>
@@ -180,25 +179,33 @@ function RequestTypeTile({ active, onClick, icon: Icon, title, description }) {
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`group flex items-start gap-3 rounded-2xl border p-4 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+      className={cn(
+        "group flex items-start gap-3 rounded-2xl border p-4 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)]",
         active
-          ? "border-brand bg-brand-pale/60 ring-2 ring-brand/10"
-          : "border-line bg-surface-white hover:border-line-strong hover:bg-surface-muted/40"
-      }`}
+          ? "border-[var(--erander-brand)] bg-[var(--erander-action-soft)] ring-2 ring-[var(--erander-action-ring)]"
+          : "border-[var(--erander-border)] bg-white hover:border-[var(--erander-border-strong)] hover:bg-[var(--erander-surface-muted)]/40"
+      )}
     >
       <span
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${
-          active ? "bg-brand text-brand-mint" : "bg-surface-muted text-content-muted group-hover:text-content"
-        }`}
+        className={cn(
+          "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition",
+          active
+            ? "bg-[var(--erander-brand)] text-[var(--erander-signal)]"
+            : "bg-[var(--erander-surface-muted)] text-[var(--erander-text-muted)] group-hover:text-[var(--erander-text)]"
+        )}
       >
         <Icon size={18} aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center justify-between gap-2">
-          <span className="text-sm font-extrabold text-content">{title}</span>
-          {active ? <CheckCircle2 size={16} className="shrink-0 text-brand" aria-hidden="true" /> : null}
+          <span className="text-sm font-extrabold text-[var(--erander-text)]">{title}</span>
+          {active ? (
+            <CheckCircle2 size={16} className="shrink-0 text-[var(--erander-brand)]" aria-hidden="true" />
+          ) : null}
         </span>
-        <span className="mt-1 block text-xs leading-5 text-content-muted">{description}</span>
+        <span className="mt-1 block text-xs leading-5 text-[var(--erander-text-muted)]">
+          {description}
+        </span>
       </span>
     </button>
   );
@@ -212,23 +219,29 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
   /* ── Wallet transaction ─────────────────────────────────── */
   if (reportingAbout) {
     return (
-      <div className="overflow-hidden rounded-2xl border border-brand/20 bg-gradient-to-br from-brand-pale/70 to-surface-white">
+      <div className="overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-action-soft)]/60">
         <div className="flex items-start gap-3.5 p-4 sm:p-5">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand text-brand-mint shadow-sm">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-signal)] shadow-sm">
             <Wallet size={20} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-content-muted">Reporting about</p>
-            <h3 className="mt-1 text-sm font-extrabold text-content">Wallet transaction</h3>
-            <p className="mt-0.5 break-words text-sm leading-5 text-content-muted">
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[var(--erander-text-muted)]">
+              Reporting about
+            </p>
+            <h3 className="mt-1 text-sm font-extrabold text-[var(--erander-text)]">
+              Wallet transaction
+            </h3>
+            <p className="mt-0.5 break-words text-sm leading-5 text-[var(--erander-text-muted)]">
               {reportingAbout.title || "Transaction"}
             </p>
           </div>
           {reportingAbout.amount ? (
-            <p className="shrink-0 text-base font-extrabold tabular-nums text-content">{reportingAbout.amount}</p>
+            <p className="shrink-0 text-base font-extrabold tabular-nums text-[var(--erander-text)]">
+              {reportingAbout.amount}
+            </p>
           ) : null}
         </div>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-brand/10 bg-surface-white/60 p-4 sm:p-5">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[var(--erander-border)] bg-white/70 p-4 sm:p-5">
           {[
             ["Status", reportingAbout.status],
             ["Reference", reportingAbout.reference],
@@ -236,14 +249,20 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
             ["Date", reportingAbout.date],
             ["Withdrawal request", reportingAbout.withdrawalRequestId],
             ["Bank", reportingAbout.bankName],
-          ].filter(([, value]) => value).map(([label, value]) => (
-            <div key={label} className="min-w-0">
-              <dt className="text-[10px] font-bold uppercase tracking-wide text-content-muted">{label}</dt>
-              <dd className="mt-1 break-all text-xs font-bold text-content">{value}</dd>
-            </div>
-          ))}
+          ]
+            .filter(([, value]) => value)
+            .map(([label, value]) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-[10px] font-bold uppercase tracking-wide text-[var(--erander-text-muted)]">
+                  {label}
+                </dt>
+                <dd className="mt-1 break-all text-xs font-bold text-[var(--erander-text)]">
+                  {value}
+                </dd>
+              </div>
+            ))}
         </dl>
-        <p className="border-t border-brand/10 bg-surface-white/40 px-4 py-3 text-[11px] leading-5 text-content-muted sm:px-5">
+        <p className="border-t border-[var(--erander-border)] bg-white/50 px-4 py-3 text-[11px] leading-5 text-[var(--erander-text-muted)] sm:px-5">
           These transaction details will be included with your request so the support team can investigate the correct record.
         </p>
       </div>
@@ -257,25 +276,33 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
     const messageMeta = chatReport.messageId ? "Specific message reported" : "Whole conversation";
 
     return (
-      <div className="overflow-hidden rounded-2xl border border-brand/20 bg-gradient-to-br from-brand-pale/70 to-surface-white">
+      <div className="overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-action-soft)]/60">
         <div className="flex items-start gap-3.5 p-4 sm:p-5">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand text-brand-mint shadow-sm">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-signal)] shadow-sm">
             <MessageSquare size={20} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-content-muted">Reporting about</p>
-            <h3 className="mt-1 text-sm font-extrabold text-content">Chat conversation</h3>
-            <p className="mt-0.5 break-words text-sm leading-5 text-content-muted">
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[var(--erander-text-muted)]">
+              Reporting about
+            </p>
+            <h3 className="mt-1 text-sm font-extrabold text-[var(--erander-text)]">
+              Chat conversation
+            </h3>
+            <p className="mt-0.5 break-words text-sm leading-5 text-[var(--erander-text-muted)]">
               with {chatReport.otherDisplayName || "another party"}
             </p>
           </div>
         </div>
 
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-brand/10 bg-surface-white/60 p-4 sm:p-5">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[var(--erander-border)] bg-white/70 p-4 sm:p-5">
           {chatReport.errand?.title ? (
             <div className="col-span-2 min-w-0">
-              <dt className="text-[10px] font-bold uppercase tracking-wide text-content-muted">Errand</dt>
-              <dd className="mt-1 break-words text-xs font-bold text-content">{chatReport.errand.title}</dd>
+              <dt className="text-[10px] font-bold uppercase tracking-wide text-[var(--erander-text-muted)]">
+                Errand
+              </dt>
+              <dd className="mt-1 break-words text-xs font-bold text-[var(--erander-text)]">
+                {chatReport.errand.title}
+              </dd>
             </div>
           ) : null}
           {[
@@ -287,13 +314,17 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
             .filter(([, value]) => value)
             .map(([label, value]) => (
               <div key={label} className="min-w-0">
-                <dt className="text-[10px] font-bold uppercase tracking-wide text-content-muted">{label}</dt>
-                <dd className="mt-1 break-all text-xs font-bold text-content">{value}</dd>
+                <dt className="text-[10px] font-bold uppercase tracking-wide text-[var(--erander-text-muted)]">
+                  {label}
+                </dt>
+                <dd className="mt-1 break-all text-xs font-bold text-[var(--erander-text)]">
+                  {value}
+                </dd>
               </div>
             ))}
         </dl>
 
-        <p className="border-t border-brand/10 bg-surface-white/40 px-4 py-3 text-[11px] leading-5 text-content-muted sm:px-5">
+        <p className="border-t border-[var(--erander-border)] bg-white/50 px-4 py-3 text-[11px] leading-5 text-[var(--erander-text-muted)] sm:px-5">
           This conversation is retained by ERANDER and may be reviewed by our trust &amp; safety team.
         </p>
       </div>
@@ -304,22 +335,28 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
   if (!errand) return null;
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-brand/20 bg-gradient-to-br from-brand-pale/70 to-surface-white">
+    <div className="overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-action-soft)]/60">
       <div className="flex items-start gap-3.5 p-4 sm:p-5">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand text-brand-mint shadow-sm">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-signal)] shadow-sm">
           <FileText size={20} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-content-muted">Reporting about</p>
-          <h3 className="mt-1 break-words text-sm font-extrabold text-content">{getErrandTitle(errand)}</h3>
-          <p className="mt-0.5 break-all text-xs font-medium text-content-muted">
+          <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[var(--erander-text-muted)]">
+            Reporting about
+          </p>
+          <h3 className="mt-1 break-words text-sm font-extrabold text-[var(--erander-text)]">
+            {getErrandTitle(errand)}
+          </h3>
+          <p className="mt-0.5 break-all text-xs font-medium text-[var(--erander-text-muted)]">
             Reference: {getReference(errand) || "Not available"}
           </p>
         </div>
       </div>
-      <div className="flex items-center justify-between gap-2 border-t border-brand/10 bg-surface-white/60 px-4 py-3 sm:px-5">
-        <span className="text-xs font-semibold text-content-muted">Errand status</span>
-        <span className="rounded-full bg-brand-pale px-3 py-1 text-[11px] font-extrabold capitalize text-content">
+      <div className="flex items-center justify-between gap-2 border-t border-[var(--erander-border)] bg-white/70 px-4 py-3 sm:px-5">
+        <span className="text-xs font-semibold text-[var(--erander-text-muted)]">
+          Errand status
+        </span>
+        <span className="rounded-full bg-[var(--erander-action-soft)] px-3 py-1 text-[11px] font-extrabold capitalize text-[var(--erander-success-dark)]">
           {String(errand.status || "Not available").replaceAll("_", " ")}
         </span>
       </div>
@@ -328,7 +365,7 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
 }
 
 /* -------------------------------------------------------------------------- */
-/*                              PAGE HEADER (STANDALONE)                      */
+/*                              PAGE HEADER                                   */
 /* -------------------------------------------------------------------------- */
 
 function PageHeader({ icon: Icon, title, description, onBack }) {
@@ -337,18 +374,22 @@ function PageHeader({ icon: Icon, title, description, onBack }) {
       <button
         type="button"
         onClick={onBack}
-        className="mb-5 inline-flex items-center gap-2 text-sm font-bold text-content-muted transition hover:text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+        className="mb-5 inline-flex items-center gap-2 text-sm font-bold text-[var(--erander-text-muted)] transition hover:text-[var(--erander-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] focus-visible:ring-offset-2"
       >
         <ArrowLeft size={16} aria-hidden="true" />
         Back
       </button>
       <div className="flex items-start gap-4">
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand text-brand-mint shadow-lg shadow-brand/15">
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[var(--erander-brand)] text-[var(--erander-signal)] shadow-[var(--shadow-erander-card)]">
           <Icon size={24} aria-hidden="true" />
         </span>
         <div className="min-w-0">
-          <h1 className="text-2xl font-extrabold tracking-tight text-brand sm:text-3xl">{title}</h1>
-          <p className="mt-1 max-w-xl text-sm leading-6 text-content-muted">{description}</p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--erander-brand)] sm:text-3xl">
+            {title}
+          </h1>
+          <p className="mt-1 max-w-xl text-sm leading-6 text-[var(--erander-text-muted)]">
+            {description}
+          </p>
         </div>
       </div>
     </div>
@@ -359,20 +400,6 @@ function PageHeader({ icon: Icon, title, description, onBack }) {
 /*                                    PAGE                                    */
 /* -------------------------------------------------------------------------- */
 
-/**
- * CreateSupportTicket
- *
- * Mode A — controlled modal: pass `open`, `onClose`, `onCreated`.
- * Mode B — standalone page: omit `open` and mount as a route.
- *
- * Contextual props (mutually exclusive, priority top → bottom):
- *   - `chatReport` — { chatId, messageId?, otherDisplayName?, errand?: { id, title, reference_code }, reasonCode? }
- *                    Opens the "Report a chat or message" flow. Adds a
- *                    reason selector, pre-fills category/priority, and
- *                    dispatches `chat_id` / `message_id` / `reason_code`.
- *   - `reportingAbout` — wallet transaction context (existing).
- *   - `errand` / `errandId` — errand context (existing).
- */
 export default function CreateSupportTicket({
   open,
   onClose,
@@ -380,21 +407,20 @@ export default function CreateSupportTicket({
   errandId,
   errand,
   reportingAbout,
-  chatReport, // NEW
+  chatReport,
 }) {
-  const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
   const isControlledModal = typeof open === "boolean";
   const queryErrandId = searchParams.get("errandId");
 
-  const isChatReport = Boolean(chatReport); // NEW
+  const isChatReport = Boolean(chatReport);
   const isWalletReport = Boolean(reportingAbout);
 
   const initialErrand = useMemo(() => {
     if (reportingAbout) return null;
-    if (chatReport) return null; // chat report never needs an errand link
+    if (chatReport) return null;
     if (errand) return errand;
     const id = errandId || queryErrandId;
     if (!id) return null;
@@ -411,7 +437,6 @@ export default function CreateSupportTicket({
   const [ticketType, setTicketType] = useState(
     isErrandReport || isChatReport ? "issue" : "support"
   );
-
   const [category, setCategory] = useState(
     isWalletReport
       ? reportingAbout.category || "wallet"
@@ -421,11 +446,9 @@ export default function CreateSupportTicket({
           ? defaultChatReason.category
           : "other"
   );
-
   const [priority, setPriority] = useState(
     isChatReport ? defaultChatReason.priority || "normal" : "normal"
   );
-
   const [subject, setSubject] = useState(
     isWalletReport
       ? reportingAbout.subject || "Wallet transaction: Transaction"
@@ -435,16 +458,12 @@ export default function CreateSupportTicket({
           ? getChatSubject(chatReport)
           : ""
   );
-
   const [description, setDescription] = useState(
     isWalletReport ? getTransactionDescription(reportingAbout) : ""
   );
-
-  // NEW: chat reason code (may arrive pre-set via `chatReport.reasonCode`)
   const [chatReasonCode, setChatReasonCode] = useState(
     chatReport?.reasonCode || "other"
   );
-
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
 
@@ -457,8 +476,6 @@ export default function CreateSupportTicket({
     }
   }, [isWalletReport, reportingAbout]);
 
-  // NEW: re-sync category & priority whenever the chat reason changes.
-  // Skipped on non-chat reports.
   useEffect(() => {
     if (!isChatReport) return;
     const reason = getChatReason(chatReasonCode);
@@ -518,13 +535,11 @@ export default function CreateSupportTicket({
 
   const validate = () => {
     const nextErrors = {};
-
     if (!subject.trim()) {
       nextErrors.subject = "Enter a subject for your request.";
     } else if (subject.trim().length < 4) {
       nextErrors.subject = "The subject must be at least 4 characters.";
     }
-
     if (!description.trim()) {
       nextErrors.description = isChatReport
         ? "Tell us what happened in the conversation."
@@ -532,12 +547,9 @@ export default function CreateSupportTicket({
     } else if (description.trim().length < 10) {
       nextErrors.description = "Please provide a little more detail (at least 10 characters).";
     }
-
-    // Errand issue must be linked to an errand — chat and wallet reports are exempt.
     if (ticketType === "issue" && !linkedErrandId && !isChatReport && !isWalletReport) {
       nextErrors.errand = "An errand must be linked to report an errand issue.";
     }
-
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
@@ -547,9 +559,7 @@ export default function CreateSupportTicket({
   const handleSubmit = async (event) => {
     event?.preventDefault();
     if (submitting || !validate()) return;
-
     setSubmitting(true);
-
     try {
       const payload = {
         ticket_type: isWalletReport ? "support" : isChatReport ? "issue" : ticketType,
@@ -558,30 +568,23 @@ export default function CreateSupportTicket({
         subject: subject.trim(),
         description: description.trim(),
       };
-
       if (!isWalletReport && !isChatReport && ticketType === "issue" && linkedErrandId) {
         payload.errand_id = linkedErrandId;
       }
-
-      // NEW: chat report metadata
       if (isChatReport) {
         payload.chat_id = chatReport.chatId;
         if (chatReport.messageId) payload.message_id = chatReport.messageId;
         if (chatReasonCode) payload.reason_code = chatReasonCode;
         if (chatReport.errand?.id) payload.errand_id = chatReport.errand.id;
       }
-
       const response = await createSupportTicket(payload);
       const ticket = getTicketFromResponse(response);
-
       toast.success(
         isChatReport
           ? "Your report has been sent to ERANDER for review."
           : "Your support request has been submitted."
       );
-
       onCreated?.(ticket);
-
       if (!isControlledModal) {
         const ticketId = ticket?.id || ticket?.ticket?.id || ticket?.ticket_id;
         if (ticketId) navigate(`/dashboard/support/${ticketId}`);
@@ -604,11 +607,19 @@ export default function CreateSupportTicket({
         type="button"
         onClick={isControlledModal ? onClose : () => navigate(-1)}
         disabled={submitting}
-        className={BTN_GHOST}
+        className="btn-secondary w-full sm:w-auto"
       >
         Cancel
       </button>
-      <button type="submit" form={FORM_ID} disabled={submitting} className={BTN_PRIMARY}>
+      <button
+        type="submit"
+        form={FORM_ID}
+        disabled={submitting}
+        className={cn(
+          "w-full sm:w-auto",
+          isChatReport ? "btn-primary" : "btn-green"
+        )}
+      >
         {submitting ? (
           <>
             <Loader2 size={16} className="animate-spin" aria-hidden="true" />
@@ -636,13 +647,12 @@ export default function CreateSupportTicket({
       <ReportingAboutCard
         reportingAbout={reportingAbout}
         errand={initialErrand}
-        chatReport={chatReport}   // NEW
+        chatReport={chatReport}
       />
 
-      {/* Request type tile only when there's no context */}
       {!isWalletReport && !isErrandReport && !isChatReport ? (
         <div>
-          <p className="mb-2 text-sm font-extrabold text-content">Request type</p>
+          <p className="mb-2 text-sm font-extrabold text-[var(--erander-text)]">Request type</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <RequestTypeTile
               active={ticketType === "support"}
@@ -662,7 +672,6 @@ export default function CreateSupportTicket({
         </div>
       ) : null}
 
-      {/* NEW: Chat-report reason selector */}
       {isChatReport ? (
         <div>
           <p className={LABEL}>Reason for report</p>
@@ -676,7 +685,7 @@ export default function CreateSupportTicket({
             labelKey="label"
             valueKey="value"
           />
-          <p className="mt-2 text-xs leading-5 text-content-muted">
+          <p className="mt-2 text-xs leading-5 text-[var(--erander-text-muted)]">
             Pick the option that best matches what happened. Every report is reviewed by our team.
           </p>
         </div>
@@ -698,7 +707,6 @@ export default function CreateSupportTicket({
             showIcon
           />
         </div>
-
         <div>
           <p className={LABEL}>Priority</p>
           <Select
@@ -711,22 +719,22 @@ export default function CreateSupportTicket({
             renderValue={(option) =>
               option ? (
                 <span className="inline-flex items-center gap-2">
-                  <span className={`h-2 w-2 rounded-full ${PRIORITY_DOT[option.value]}`} aria-hidden="true" />
+                  <span className={cn("h-2 w-2 rounded-full", PRIORITY_DOT[option.value])} aria-hidden="true" />
                   <span>{option.label}</span>
                 </span>
               ) : null
             }
             renderOption={({ option }) => (
               <div className="flex items-start gap-3">
-                <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${PRIORITY_DOT[option.value]}`} aria-hidden="true" />
+                <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", PRIORITY_DOT[option.value])} aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-extrabold text-content">{option.label}</p>
-                  <p className="mt-0.5 text-xs leading-5 text-content-muted">{option.description}</p>
+                  <p className="text-sm font-extrabold text-[var(--erander-text)]">{option.label}</p>
+                  <p className="mt-0.5 text-xs leading-5 text-[var(--erander-text-muted)]">{option.description}</p>
                 </div>
               </div>
             )}
           />
-          <p className="mt-2 text-xs leading-5 text-content-muted">
+          <p className="mt-2 text-xs leading-5 text-[var(--erander-text-muted)]">
             Use urgent only for safety concerns or suspected fraud.
           </p>
         </div>
@@ -744,7 +752,7 @@ export default function CreateSupportTicket({
           }}
           maxLength={160}
           placeholder="Briefly describe what you need help with"
-          className={INPUT}
+          className="input-pill !h-12 !px-4 !rounded-2xl"
           aria-invalid={Boolean(errors.subject)}
         />
         <FieldError>{errors.subject}</FieldError>
@@ -768,25 +776,25 @@ export default function CreateSupportTicket({
               ? "Describe what was said or done that made you report this conversation…"
               : "Explain what happened and what you need help with…"
           }
-          className={`${INPUT} min-h-[160px] resize-y leading-6`}
+          className="w-full rounded-2xl border border-[var(--erander-border)] bg-white px-4 py-3 text-sm leading-6 text-[var(--erander-text)] outline-none transition placeholder:text-[var(--erander-text-subtle)] focus:border-[var(--erander-action)] focus:shadow-[var(--ring-action)] min-h-[160px] resize-y"
           aria-invalid={Boolean(errors.description)}
         />
         <FieldError>{errors.description}</FieldError>
-        <p className="mt-1.5 text-right text-xs tabular-nums text-content-subtle">
+        <p className="mt-1.5 text-right text-xs tabular-nums text-[var(--erander-text-subtle)]">
           {description.length.toLocaleString()}/10,000
         </p>
       </div>
 
       {errors.errand ? (
-        <div className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+        <div className="flex items-start gap-2 rounded-2xl border border-[var(--erander-danger-border)] bg-[var(--erander-danger-soft)] p-3 text-sm text-[var(--erander-danger-text)]">
           <AlertCircle size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>{errors.errand}</span>
         </div>
       ) : null}
 
       {isWalletReport ? (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-brand/15 bg-brand-pale/50 p-3.5 text-xs leading-5 text-content-muted">
-          <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
+        <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-action-soft)]/60 p-3.5 text-xs leading-5 text-[var(--erander-text-muted)]">
+          <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[var(--erander-success-dark)]" aria-hidden="true" />
           <span>
             Transaction details are included above. Add your explanation after the transaction info so the support team understands exactly what happened.
           </span>
@@ -794,8 +802,8 @@ export default function CreateSupportTicket({
       ) : null}
 
       {isChatReport ? (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-brand/15 bg-brand-pale/50 p-3.5 text-xs leading-5 text-content-muted">
-          <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
+        <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-action-soft)]/60 p-3.5 text-xs leading-5 text-[var(--erander-text-muted)]">
+          <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[var(--erander-success-dark)]" aria-hidden="true" />
           <span>
             Submitting this report will not close the conversation. Our trust &amp; safety team will review it and may contact you for more details.
           </span>
@@ -833,26 +841,59 @@ export default function CreateSupportTicket({
 
   return (
     <DashboardLayout>
-      <div className="mx-auto w-full max-w-2xl sm:px-6 lg:py-10">
-        <form
-          id={FORM_ID}
-          onSubmit={handleSubmit}
-          className="overflow-hidden rounded-3xl border border-line bg-surface-white shadow-sm"
+      <main className="erander-container space-y-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
+        <motion.header
+          {...sectionReveal(0)}
+          className="page-hero relative isolate border border-white/10 shadow-[var(--shadow-erander-card)]"
         >
-          <div className="p-5 sm:p-8">
-            <PageHeader
-              icon={pageIcon}
-              title={pageTitle}
-              description={pageDescription}
-              onBack={() => navigate(-1)}
-            />
-            {fields}
+          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border border-white/[0.08]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-4 -top-12 h-52 w-52 rounded-full border border-white/[0.08]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-64 w-64 rounded-full bg-[var(--erander-signal)]/[0.06] blur-3xl" />
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              className="mb-4 inline-flex items-center gap-2 text-sm font-bold text-white/70 transition hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-signal)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--erander-brand)]"
+            >
+              <ArrowLeft size={16} aria-hidden="true" />
+              Back
+            </button>
+
+            <div className="flex items-start gap-4">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-[var(--erander-signal)] shadow-sm">
+                {(() => {
+                  const Icon = pageIcon;
+                  return <Icon size={24} aria-hidden="true" />;
+                })()}
+              </span>
+              <div className="min-w-0">
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-white/65">
+                  ERANDER support
+                </p>
+                <h1 className="mt-1 text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">
+                  {pageTitle}
+                </h1>
+                <p className="mt-2 max-w-xl text-sm leading-6 text-white/70 sm:text-[15px]">
+                  {pageDescription}
+                </p>
+              </div>
+            </div>
           </div>
-          <div className="border-t border-line-soft bg-surface-muted/30 px-5 py-4 sm:px-8">
-            {footer}
-          </div>
-        </form>
-      </div>
+        </motion.header>
+
+        <motion.section
+          {...sectionReveal(1)}
+          className="erander-card overflow-hidden"
+        >
+          <form id={FORM_ID} onSubmit={handleSubmit}>
+            <div className="p-5 sm:p-8">{fields}</div>
+            <div className="border-t border-[var(--erander-border-soft)] bg-[var(--erander-surface)] px-5 py-4 sm:px-8">
+              {footer}
+            </div>
+          </form>
+        </motion.section>
+      </main>
     </DashboardLayout>
   );
 }

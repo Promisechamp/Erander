@@ -7,7 +7,7 @@ import {
 } from "react";
 
 import {
-  ArrowLeft,
+
   ChevronDown,
   Clock3,
   MessageCircle,
@@ -644,6 +644,15 @@ export function OfferCard({
                 This erander did not include a message.
               </p>
             )}
+
+            {Array.isArray(offer.media) && offer.media.length > 0 ? (
+              <div>
+                <h4 className="mb-2 text-xs font-extrabold uppercase tracking-wide text-content-muted">Images attached to this offer</h4>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {offer.media.map((image) => <a key={image.id} href={image.url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl border border-line"><img src={image.url} alt={image.original_filename || "Offer image"} loading="lazy" className="h-32 w-full object-cover" /></a>)}
+                </div>
+              </div>
+            ) : null}
 
             {partsTotal > 0 && (
               <div>

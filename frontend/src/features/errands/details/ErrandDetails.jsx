@@ -12,6 +12,7 @@ import {
 		Plus,
   Loader2,
   MessageCircle,
+  Search,
   Pencil,
   RefreshCw,
   ShieldCheck,
@@ -46,6 +47,7 @@ import ProgressTracker from "../shared/ProgressTracker";
 import ErrandChatExecutionGuide from "../shared/ErrandChatExecutionGuide";
 import ErrandCompletionActions from "../shared/ErrandCompletionActions";
 import StatusBadge from "../shared/StatusBadge";
+import { canEditErrand, isEndedErrand } from "../shared/errandEditRules";
 import { BudgetMonitor } from "../shared/ErrandTools";
 
 import CreateSupportTicket from "@/pages/support/CreateSupportTicket";
@@ -92,16 +94,6 @@ const ROUTES = {
   eranderProfile: (id) => `/dashboard/eranders/${encodeURIComponent(id)}`,
 };
 
-const ENDED_STATUSES = ["cancelled", "canceled", "expired"];
-
-const FUNDED_OR_LATER = [
-  "funded",
-  "in_progress",
-  "completion_submitted",
-  "completed",
-  "disputed",
-];
-
 const ASSIGNED_STATUSES = [
   "offer_selected",
   "assigned",
@@ -132,48 +124,6 @@ const NEXT_TONE = {
 /* -------------------------------------------------------------------------- */
 /*                                   HELPERS                                  */
 /* -------------------------------------------------------------------------- */
-
-export function canEditErrand(errand) {
-  if (!errand) return false;
-
-  const status = String(errand.status || "").toLowerCase().trim();
-
-  if (ENDED_STATUSES.includes(status)) return false;
-  if (FUNDED_OR_LATER.includes(status)) return false;
-
-  if (
-    errand.accepted_offer_id ||
-    errand.acceptedOfferId ||
-    errand.agreement_accepted_at ||
-    errand.agreementAcceptedAt ||
-    errand.agreement_locked_at ||
-    errand.agreementLockedAt
-  ) {
-    return false;
-  }
-
-  if (errand.is_funded === true || errand.isFunded === true) return false;
-
-  const fundingStatus = String(
-    errand.funding_status || errand.fundingStatus || ""
-  ).toLowerCase();
-
-  if (
-    ["funded", "fully_funded", "partially_funded", "partial"].includes(
-      fundingStatus
-    )
-  ) {
-    return false;
-  }
-
-  const funded = Number(
-    errand.amount_funded ?? errand.amountFunded ?? errand.funded_amount ?? 0
-  );
-
-  if (Number.isFinite(funded) && funded > 0) return false;
-
-  return true;
-}
 
 /* -------------------------------------------------------------------------- */
 /*                               SHARED STYLES                                */
@@ -217,7 +167,7 @@ function ErandDetailsSkeleton() {
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="space-y-5"
+      className="space-y-5 p-3"
     >
       <span className="sr-only">Loading your errand details</span>
 
@@ -1256,7 +1206,7 @@ const handleAddFavoriteErander = useCallback(async () => {
 
   let nextStep = null;
 
-  if (ENDED_STATUSES.includes(errandStatus)) {
+  if (isEndedErrand(errand)) {
     nextStep = {
       icon: XCircle,
       tone: "neutral",
@@ -1690,7 +1640,7 @@ const handleAddFavoriteErander = useCallback(async () => {
 
   return (
     <ErrandPage>
-      <div className="space-y-5">
+      <div className="space-y-5 p-3">
         <ErrandHeaderCard
           errand={errand}
           subtitle={subtitle}
@@ -1702,6 +1652,19 @@ const handleAddFavoriteErander = useCallback(async () => {
           onRefresh={() => loadErrand({ silent: true })}
           onHelp={handleRaiseTicket}
         />
+        {ROLE === "customer" && String(errand?.status || "").toLowerCase() === "open" && !(
+          errand?.assigned_erander_id || errand?.assignedEranderId || errand?.assigned_erander?.id
+        ) ? (
+          <section className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div className="min-w-0">
+              <h2 className="text-sm font-extrabold text-content">Want to find an erander directly?</h2>
+              <p className="mt-1 text-xs leading-5 text-content-muted">Browse eranders who offer this service, cover the errand location and have availability for the requested time.</p>
+            </div>
+            <button type="button" onClick={() => navigate(`/dashboard/erands/${encodeURIComponent(errandId)}/available-erranders`)} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-green px-4 py-2.5 text-sm font-extrabold text-brand shadow-sm hover:brightness-95">
+              <Search size={16} /> Find eranders
+            </button>
+          </section>
+        ) : null}
 
         {error ? <SoftNotice>{error}</SoftNotice> : null}
 

@@ -76,8 +76,8 @@ const getDescription = (option, descriptionKey) => {
 };
 
 /**
- * Renders an option's `icon` whether it's a React component (function/class)
- * or a React element. Returns `null` when there's nothing to render.
+ * Renders an option's icon whether it's a React component
+ * or an existing React element.
  */
 function OptionIcon({ icon, size = 16 }) {
   if (!icon) return null;
@@ -231,6 +231,18 @@ function Select({
   }, [options, valueKey, labelKey, descriptionKey]);
 
   /* --------------------------------------------------
+     AUTOMATIC SEARCH VISIBILITY
+
+     10 or fewer options: hide search.
+     More than 10 options: show search.
+
+     This is automatic and does not depend on the
+     searchable prop.
+  -------------------------------------------------- */
+
+  const shouldShowSearch = items.length > 10;
+
+  /* --------------------------------------------------
      Selected values
   -------------------------------------------------- */
 
@@ -276,6 +288,9 @@ function Select({
   );
 
   const filteredItems = useMemo(() => {
+    // When there are 10 or fewer options, search is disabled.
+    if (!shouldShowSearch) return items;
+
     const term = query.trim().toLowerCase();
 
     if (!term) return items;
@@ -285,7 +300,7 @@ function Select({
         .toLowerCase()
         .includes(term)
     );
-  }, [items, query]);
+  }, [items, query, shouldShowSearch]);
 
   const toRaw = useCallback(
     (str) => items.find((item) => item.value === str)?.raw ?? str,
@@ -359,6 +374,7 @@ function Select({
     const above = rect.top - 12;
 
     const openAbove = below < 220 && above > below;
+
     const available = Math.max(
       120,
       openAbove ? above : below
@@ -404,6 +420,7 @@ function Select({
     if (open) {
       close();
     }
+
     // Close the menu when switching between desktop and mobile.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMobile]);
@@ -416,7 +433,7 @@ function Select({
     if (!open) return undefined;
 
     const frame = requestAnimationFrame(() => {
-      if (autoFocusSearch && searchable) {
+      if (autoFocusSearch && shouldShowSearch) {
         searchRef.current?.focus();
       } else if (!isMobile) {
         triggerRef.current?.focus();
@@ -424,7 +441,7 @@ function Select({
     });
 
     return () => cancelAnimationFrame(frame);
-  }, [open, isMobile, autoFocusSearch, searchable]);
+  }, [open, isMobile, autoFocusSearch, shouldShowSearch]);
 
   useEffect(() => {
     if (activeIndex < 0) return;
@@ -446,7 +463,9 @@ function Select({
 
       if (multiple) {
         const nextStrings = isSelected
-          ? selectedValues.filter((itemValue) => itemValue !== item.value)
+          ? selectedValues.filter(
+              (itemValue) => itemValue !== item.value
+            )
           : [...selectedValues, item.value];
 
         setValue(nextStrings.map(toRaw), {
@@ -532,7 +551,8 @@ function Select({
           ? direction > 0
             ? 0
             : enabled.length - 1
-          : (current + direction + enabled.length) % enabled.length;
+          : (current + direction + enabled.length) %
+            enabled.length;
 
       setActiveIndex(enabled[next].index);
     },
@@ -718,7 +738,9 @@ function Select({
         className={cn(
           "flex w-full items-center gap-3 rounded-md px-3 text-left",
           "transition-colors duration-150",
-          isMobile ? "min-h-[52px] py-2.5" : "min-h-[46px] py-2",
+          isMobile
+            ? "min-h-[52px] py-2.5"
+            : "min-h-[46px] py-2",
           selected
             ? active
               ? "bg-brand-pale"
@@ -739,7 +761,9 @@ function Select({
             )}
             aria-hidden="true"
           >
-            {selected && <Check size={12} strokeWidth={3} />}
+            {selected && (
+              <Check size={12} strokeWidth={3} />
+            )}
           </span>
         )}
 
@@ -803,7 +827,7 @@ function Select({
 
   const renderPanelBody = () => (
     <>
-      {searchable && (
+      {shouldShowSearch && (
         <div className="shrink-0 p-3 pb-2">
           <div
             className="
@@ -909,7 +933,7 @@ function Select({
             : {
                 maxHeight:
                   (position?.maxHeight ?? maxHeight) -
-                  (searchable ? 68 : 0),
+                  (shouldShowSearch ? 68 : 0),
               }
         }
       >
@@ -1073,7 +1097,7 @@ function Select({
   ) : null;
 
   /* --------------------------------------------------
-     Hidden input for form submission (div can't carry `name`)
+     Hidden input for form submission
   -------------------------------------------------- */
 
   const hiddenInputs = (() => {
@@ -1134,7 +1158,7 @@ function Select({
         </div>
       )}
 
-      {/* Div-based trigger: allows interactive children (clear/remove buttons). */}
+      {/* Div-based trigger: allows interactive children. */}
       <div
         ref={triggerRef}
         id={selectId}
@@ -1153,6 +1177,7 @@ function Select({
         aria-disabled={!isInteractive || undefined}
         onClick={() => {
           if (!isInteractive) return;
+
           open ? close() : show();
         }}
         onKeyDown={handleTriggerKeyDown}
@@ -1172,45 +1197,49 @@ function Select({
         <span className="flex min-w-0 flex-1 items-center gap-2.5 py-1.5">
           {multiple && selectedItems.length > 0 ? (
             <span className="flex flex-wrap items-center gap-1.5">
-              {selectedItems.slice(0, maxDisplayed).map((item) => (
-                <span
-                  key={item.value}
-                  className="
-                    inline-flex max-w-full items-center gap-1.5
-                    rounded-lg border border-brand-green
-                    bg-brand-pale py-1 pl-2 pr-1
-                    text-xs font-bold text-brand-navy
-                  "
-                >
-                  {showIcon && item.icon && (
-                    <span className="shrink-0 text-brand-navy">
-                      <OptionIcon icon={item.icon} size={12} />
-                    </span>
-                  )}
-
-                  <span className="max-w-[110px] truncate">
-                    {item.label}
-                  </span>
-
-                  <button
-                    type="button"
-                    aria-label={`Remove ${item.label}`}
-                    disabled={disabled}
-                    onClick={(event) => removeItem(event, item)}
+              {selectedItems
+                .slice(0, maxDisplayed)
+                .map((item) => (
+                  <span
+                    key={item.value}
                     className="
-                      flex h-5 w-5 shrink-0 items-center justify-center
-                      rounded-md text-content-muted
-                      transition-colors
-                      hover:bg-white hover:text-brand-navy
-                      focus-visible:outline-none
-                      focus-visible:ring-2 focus-visible:ring-brand-green
-                      disabled:cursor-not-allowed
+                      inline-flex max-w-full items-center gap-1.5
+                      rounded-lg border border-brand-green
+                      bg-brand-pale py-1 pl-2 pr-1
+                      text-xs font-bold text-brand-navy
                     "
                   >
-                    <X size={12} strokeWidth={2.5} />
-                  </button>
-                </span>
-              ))}
+                    {showIcon && item.icon && (
+                      <span className="shrink-0 text-brand-navy">
+                        <OptionIcon icon={item.icon} size={12} />
+                      </span>
+                    )}
+
+                    <span className="max-w-[110px] truncate">
+                      {item.label}
+                    </span>
+
+                    <button
+                      type="button"
+                      aria-label={`Remove ${item.label}`}
+                      disabled={disabled}
+                      onClick={(event) =>
+                        removeItem(event, item)
+                      }
+                      className="
+                        flex h-5 w-5 shrink-0 items-center justify-center
+                        rounded-md text-content-muted
+                        transition-colors
+                        hover:bg-white hover:text-brand-navy
+                        focus-visible:outline-none
+                        focus-visible:ring-2 focus-visible:ring-brand-green
+                        disabled:cursor-not-allowed
+                      "
+                    >
+                      <X size={12} strokeWidth={2.5} />
+                    </button>
+                  </span>
+                ))}
 
               {selectedItems.length > maxDisplayed && (
                 <span className="rounded-lg bg-surface-muted px-2 py-1 text-xs font-extrabold text-content-muted">

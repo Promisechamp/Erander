@@ -18,7 +18,8 @@ export async function listActiveBusinessMemberships(userId) {
         b.account_status,
         bm.id AS membership_id,
         bm.membership_role,
-        bm.membership_status
+        bm.membership_status,
+        bm.permissions
        FROM public.business_members bm
        JOIN public.businesses b ON b.id = bm.business_id
       WHERE bm.user_id = $1
@@ -56,7 +57,8 @@ export async function findActiveBusinessMembership(userId, businessId) {
         b.account_status,
         bm.id AS membership_id,
         bm.membership_role,
-        bm.membership_status
+        bm.membership_status,
+        bm.permissions
        FROM public.business_members bm
        JOIN public.businesses b ON b.id = bm.business_id
       WHERE bm.user_id = $1

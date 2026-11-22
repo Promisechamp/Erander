@@ -11,6 +11,8 @@ import {
 
 import { requireAuth } from "../../middleware/requireAuth.js";
 import { requireCsrf } from "../../middleware/csrfProtection.js";
+import { uploadOfferImage, listOfferImages, parseErrandImageUpload } from "./errandMedia.controller.js";
+import { createDirectAssignment, listMyDirectAssignments, respondToDirectAssignment } from "./directAssignment.controller.js";
 
 const router = Router();
 
@@ -24,6 +26,9 @@ router.use(requireAuth);
  * Offers belonging to a particular errand.
  */
 router.get("/erands/:erandId/offers", listErrandOffers);
+router.get("/direct-assignments/mine", listMyDirectAssignments);
+router.post("/erands/:erandId/direct-assignments", requireCsrf, createDirectAssignment);
+router.post("/direct-assignments/:assignmentId/respond", requireCsrf, respondToDirectAssignment);
 
 router.post(
   "/erands/:erandId/offers",
@@ -35,6 +40,10 @@ router.post(
  * Offers submitted by the current erander.
  */
 router.get("/erand-offers/mine", listMyOffers);
+
+/* Private offer images. */
+router.get("/erand-offers/:offerId/images", listOfferImages);
+router.post("/erand-offers/:offerId/images", requireCsrf, parseErrandImageUpload, uploadOfferImage);
 
 /*
  * Actions on individual offers.

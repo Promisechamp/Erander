@@ -1,32 +1,20 @@
 import { useEffect, useState } from "react";
+import { Building2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { useBusinessAuth } from "@/contexts/BusinessAuthContext";
 import BusinessWorkspaceNav from "@/components/layout/BusinessWorkspaceNav";
 import { updateBusinessProfile } from "@/services/business/businessWorkspaceApi";
 
+const input = "mt-2 h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-content outline-none transition placeholder:text-content-subtle focus:border-brand focus:ring-2 focus:ring-brand-pale disabled:bg-surface-muted";
+
 export default function BusinessSettingsPage() {
   const { business, refreshBusiness } = useBusinessAuth();
-  const canEdit = ["owner", "admin"].includes(String(business?.membership_role || "").toLowerCase());
-  const [form, setForm] = useState({ name: "", legal_name: "", description: "", logo_url: "", email: "", phone: "", website: "" });
-  const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    setForm({ name: business?.name || "", legal_name: business?.legal_name || "", description: business?.description || "", logo_url: business?.logo_url || "", email: business?.email || "", phone: business?.phone || "", website: business?.website || "" });
-  }, [business]);
-  function change(event) { setForm((current) => ({ ...current, [event.target.name]: event.target.value })); }
-  async function submit(event) {
-    event.preventDefault();
-    setSaving(true);
-    try {
-      await updateBusinessProfile(form);
-      await refreshBusiness();
-      toast.success("Business profile updated.");
-    } catch (error) { toast.error(error?.message || "We couldn't update the business profile."); }
-    finally { setSaving(false); }
-  }
-  const fields = [
-    ["name", "Business display name", true], ["legal_name", "Registered legal name"],
-    ["description", "Business description"], ["logo_url", "Logo image URL (HTTPS)"],
-    ["email", "Business email"], ["phone", "Business phone"], ["website", "Website (HTTPS)"],
-  ];
-  return <><BusinessWorkspaceNav /><main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6"><div className="mx-auto max-w-3xl"><p className="text-xs font-extrabold uppercase tracking-widest text-emerald-700">Business settings</p><h1 className="mt-2 text-3xl font-extrabold text-slate-900">Business identity & branding</h1><p className="mt-2 text-sm leading-6 text-slate-500">These details represent the business on business errands. They do not change the personal identity of the member taking an action.</p>{!canEdit && <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Only a business owner or administrator can edit business branding.</div>}<form onSubmit={submit} className="mt-6 space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">{fields.map(([name, label, required]) => <label key={name} className="block"><span className="text-sm font-bold text-slate-700">{label}</span>{name === "description" ? <textarea name={name} value={form[name]} onChange={change} rows={4} disabled={!canEdit} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-emerald-500 disabled:bg-slate-50" /> : <input name={name} value={form[name]} onChange={change} required={required} type={name === "email" ? "email" : "text"} disabled={!canEdit} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-emerald-500 disabled:bg-slate-50" />}</label>)}<button disabled={!canEdit || saving} className="rounded-xl bg-emerald-500 px-5 py-3 text-sm font-extrabold text-slate-950 disabled:opacity-50">{saving ? "Saving…" : "Save business profile"}</button></form></div></main></>;
+  const canEdit = ["owner","admin"].includes(String(business?.membership_role || "").toLowerCase()) || business?.permissions?.manage_business === true;
+  const [form,setForm] = useState({name:"",legal_name:"",description:"",logo_url:"",email:"",phone:"",website:""});
+  const [saving,setSaving] = useState(false);
+  useEffect(()=>{setForm({name:business?.name||"",legal_name:business?.legal_name||"",description:business?.description||"",logo_url:business?.logo_url||"",email:business?.email||"",phone:business?.phone||"",website:business?.website||""});},[business]);
+  function change(event){setForm((current)=>({...current,[event.target.name]:event.target.value}));}
+  async function submit(event){event.preventDefault();setSaving(true);try{await updateBusinessProfile(form);await refreshBusiness();toast.success("Business profile updated.");}catch(e){toast.error(e?.message||"We couldn't update the business profile.");}finally{setSaving(false);}}
+  const fields=[["name","Business display name","text",true],["legal_name","Registered legal name","text",false],["description","Business description","textarea",false],["logo_url","Logo image URL (HTTPS)","url",false],["email","Business email","email",false],["phone","Business phone","tel",false],["website","Website (HTTPS)","url",false]];
+  return <><BusinessWorkspaceNav/><main className="min-h-screen bg-surface-muted/40 px-4 py-8 pt-24 text-content lg:ml-[272px] sm:px-6 lg:px-8"><div className="mx-auto max-w-[1000px]"><div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-pale text-brand"><Building2 size={20}/></span><div><p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-content-subtle">Business settings</p><h2 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">Identity & branding</h2></div></div><p className="mt-3 max-w-2xl text-sm leading-6 text-content-muted">These details represent the business on business errands and related customer-facing surfaces. They do not replace the personal identity of the member taking an action.</p>{!canEdit&&<div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Only a business owner or a member with business-profile permission can edit branding.</div>}<form onSubmit={submit} className="mt-7 rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-7"><div className="grid gap-5 sm:grid-cols-2">{fields.map(([name,label,type,required])=><label key={name} className={`block ${type==="textarea"?"sm:col-span-2":""}`}><span className="text-xs font-bold text-content">{label}</span>{type==="textarea"?<textarea name={name} value={form[name]} onChange={change} rows={4} disabled={!canEdit} className={`${input} h-auto resize-y py-3`}/>:<input name={name} value={form[name]} onChange={change} required={required} type={type} disabled={!canEdit} className={input} placeholder={name==="logo_url"?"https://…":undefined}/>}</label>)}</div><div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-5"><p className="max-w-xl text-[11px] leading-5 text-content-muted">Use an HTTPS logo URL. Business identity is displayed separately from the acting employee's personal profile.</p><button disabled={!canEdit||saving} className="inline-flex items-center gap-2 rounded-full bg-brand-green px-5 py-3 text-xs font-extrabold text-brand disabled:opacity-50"><Save size={15}/>{saving?"Saving…":"Save business profile"}</button></div></form></div></main></>;
 }

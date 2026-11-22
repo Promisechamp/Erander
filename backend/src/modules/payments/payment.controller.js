@@ -3,6 +3,7 @@ import axios from "axios";
 import { getDatabasePool } from "../../config/database.js";
 import { notifyUsers } from "../notifications/notification.service.js";
 import { processSecurityDepositPaystackWebhook } from "./securityDepositFunding.controller.js";
+import { authorizeBusinessErrandFunding, BusinessFundingPolicyError } from "../business/funding/businessFundingPolicy.js";
 
 import {
 	createPayloadHash,
@@ -659,6 +660,7 @@ export async function initializePayment(req, res) {
 				SELECT
 					e.id AS errand_id,
 					e.requested_by,
+					e.business_id,
 					e.status AS errand_status,
 					e.currency_code AS errand_currency_code,
 					e.accepted_offer_id,
@@ -820,6 +822,14 @@ export async function initializePayment(req, res) {
 			);
 		}
 
+		let businessFundingAuthorization = null;
+		if (errand.business_id) {
+			businessFundingAuthorization = await authorizeBusinessErrandFunding({ client, errand, userId, amount: requiredAmount.toFixed(2), currencyCode: fundingCurrency });
+			if (businessFundingAuthorization?.approvalRequired) {
+				await client.query("COMMIT");
+				return res.status(409).json({ success: false, code: "BUSINESS_APPROVAL_REQUIRED", message: "This business errand requires approval before funding. An approval request has been sent to the business workspace.", data: { approval_request_id: businessFundingAuthorization.approvalRequestId } });
+			}
+		}
 		/*
 		 * Validate that the amount can be represented in Paystack's
 		 * smallest currency unit.
@@ -932,6 +942,14 @@ export async function initializePayment(req, res) {
 			payment = paymentResult.rows[0];
 		}
 
+
+		if (businessFundingAuthorization && payment?.id) {
+			await client.query(
+				"INSERT INTO public.business_funding_authorizations (business_id, errand_id, requester_id, payment_id, amount, currency_code, status, metadata) VALUES ($1, $2, $3, $4, $5, $6, 'authorized', $7::jsonb) ON CONFLICT (payment_id) DO UPDATE SET amount = EXCLUDED.amount, currency_code = EXCLUDED.currency_code, status = 'authorized', metadata = EXCLUDED.metadata, updated_at = NOW()",
+				[businessFundingAuthorization.businessId, errand.errand_id, userId, payment.id, requiredAmount.toFixed(2), fundingCurrency, JSON.stringify({ membership_id: businessFundingAuthorization.membershipId, membership_role: businessFundingAuthorization.membershipRole, approval_policy_id: businessFundingAuthorization.approvalPolicyId || null, authorization_type: "business_member_paystack_checkout" })],
+			);
+		}
+
 		await client.query("COMMIT");
 	} catch (error) {
 		if (client) {
@@ -940,6 +958,10 @@ export async function initializePayment(req, res) {
 			} catch {
 				// Preserve the original error.
 			}
+		}
+
+		if (error instanceof BusinessFundingPolicyError) {
+			return sendError(res, error.status, error.message);
 		}
 
 		console.error(

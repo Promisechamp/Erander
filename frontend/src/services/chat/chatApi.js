@@ -4,10 +4,10 @@ export function getErrandChatTargets(errandId) {
   return apiRequest(`/chats/errands/${encodeURIComponent(errandId)}/targets`);
 }
 
-export function openErrandChat(errandId, eranderId) {
+export function openErrandChat(errandId, eranderId, serviceLocation = null) {
   return apiRequest(`/chats/errands/${encodeURIComponent(errandId)}/${encodeURIComponent(eranderId)}/open`, {
     method: "POST",
-    body: {},
+    body: serviceLocation ? { serviceLocation } : {},
   });
 }
 

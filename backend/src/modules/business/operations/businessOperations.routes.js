@@ -1,0 +1,12 @@
+import { Router } from "express";
+import { requireAuth } from "../../../middleware/requireAuth.js";
+import { requireBusinessAuth } from "../../../middleware/requireBusinessAuth.js";
+import { requireCsrf } from "../../../middleware/csrfProtection.js";
+import * as c from "./businessOperations.controller.js";
+const router=Router();
+router.post("/invitations/accept",requireAuth,requireCsrf,c.acceptBusinessInvitation);
+router.use(requireBusinessAuth);
+router.get("/finance/summary",c.getBusinessFinanceSummary);router.get("/members",c.listBusinessMembers);router.post("/members/invitations",requireCsrf,c.inviteBusinessMember);router.patch("/members/:memberId",requireCsrf,c.updateBusinessMember);
+router.get("/budgets",c.listBusinessBudgets);router.get("/member-spending-limits",c.listBusinessMemberSpendingLimits);router.post("/budgets",requireCsrf,c.createBusinessBudget);router.put("/member-spending-limits",requireCsrf,c.setMemberSpendingLimit);
+router.get("/approval-policy",c.getBusinessApprovalPolicy);router.put("/approval-policy",requireCsrf,c.saveBusinessApprovalPolicy);router.get("/approval-requests",c.listBusinessApprovalRequests);router.post("/approval-requests",requireCsrf,c.createBusinessApprovalRequest);router.post("/approval-requests/:requestId/review",requireCsrf,c.reviewBusinessApprovalRequest);
+export default router;

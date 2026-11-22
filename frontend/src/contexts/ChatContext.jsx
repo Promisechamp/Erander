@@ -9,11 +9,11 @@ export function ChatProvider({ children }) {
   const [chatId, setChatId] = useState(null);
   const [opening, setOpening] = useState(false);
 
-  const openChat = useCallback(async ({ errandId, eranderId }) => {
+  const openChat = useCallback(async ({ errandId, eranderId, serviceLocation = null }) => {
     if (!errandId || !eranderId || opening) return null;
     setOpening(true);
     try {
-      const result = await openErrandChat(errandId, eranderId);
+      const result = await openErrandChat(errandId, eranderId, serviceLocation);
       const id = result?.data?.chatId;
       if (!id) throw new Error("The conversation could not be opened.");
       setChatId(id);

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { getDatabasePool } from "../../config/database.js";
 import { notifyUser } from "../notifications/notification.service.js";
 import { canCreateBusinessErrands } from "../business/auth/businessAuth.service.js";
+import { getSignedMediaForEntity } from "./errandMedia.service.js";
 
 const ALLOWED_CATEGORIES = new Set([
   "shopping",
@@ -29,6 +30,7 @@ const ALLOWED_CURRENCIES = new Set(["USD", "NGN", "GBP", "EUR"]);
 const MAX_ITEMS = 100;
 const MAX_PAGE_SIZE = 100;
 const MAX_ADDRESSES = 50;
+const MAX_STOPS = 20;
 
 
 class RequestError extends Error {
@@ -434,6 +436,63 @@ function validateItems(items) {
 }
 
 
+function validateStops(stops) {
+  if (stops === undefined) return undefined;
+  if (!Array.isArray(stops)) fail(400, "stops must be an array.");
+  if (stops.length > MAX_STOPS) fail(400, `An errand cannot have more than ${MAX_STOPS} route locations.`);
+  return stops.map((stop, index) => {
+    if (!isPlainObject(stop)) fail(400, `Location ${index + 1} must be an object.`);
+    const stopType = stop.stop_type || "intermediate";
+    if (!["pickup", "dropoff", "intermediate"].includes(stopType)) {
+      fail(400, `Location ${index + 1} has an unsupported location type.`);
+    }
+    const requiredText = (value, field, max) => {
+      const parsed = parseOptionalText(value, `Location ${index + 1} ${field}`, { maxLength: max, nullable: false });
+      return parsed;
+    };
+    const optionalText = (value, field, max) => parseOptionalText(value, `Location ${index + 1} ${field}`, { maxLength: max });
+    const latitude = stop.latitude === undefined || stop.latitude === null || stop.latitude === "" ? null : Number(stop.latitude);
+    const longitude = stop.longitude === undefined || stop.longitude === null || stop.longitude === "" ? null : Number(stop.longitude);
+    if ((latitude === null) !== (longitude === null)) fail(400, `Location ${index + 1} must include both map coordinates or neither.`);
+    if (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) fail(400, `Location ${index + 1} latitude is invalid.`);
+    if (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) fail(400, `Location ${index + 1} longitude is invalid.`);
+    const countryCode = requiredText(stop.country_code, "country", 2).toUpperCase();
+    if (!/^[A-Z]{2}$/.test(countryCode)) fail(400, `Location ${index + 1} country must be a two-letter country code.`);
+    return {
+      stop_type: stopType,
+      location_name: requiredText(stop.location_name, "name", 120),
+      contact_name: optionalText(stop.contact_name, "contact name", 120),
+      contact_phone: optionalText(stop.contact_phone, "contact phone", 40),
+      address_line_1: requiredText(stop.address_line_1, "address", 250),
+      address_line_2: optionalText(stop.address_line_2, "area or additional address", 250),
+      landmark: optionalText(stop.landmark, "landmark", 250),
+      city: requiredText(stop.city, "city or town", 100),
+      region: requiredText(stop.region, "state or region", 100),
+      postal_code: optionalText(stop.postal_code, "postal code", 24),
+      country_code: countryCode,
+      latitude,
+      longitude,
+      instructions: optionalText(stop.instructions, "instructions", 2000),
+    };
+  });
+}
+
+async function insertErrandStops(client, errandId, stops = []) {
+  for (const [index, stop] of stops.entries()) {
+    await client.query(
+      `INSERT INTO public.erand_stops (
+         erand_id, stop_type, sequence_number, location_name, contact_name,
+         contact_phone, address_line_1, address_line_2, landmark, city,
+         region, postal_code, country_code, latitude, longitude, instructions
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+      [errandId, stop.stop_type, index + 1, stop.location_name, stop.contact_name,
+       stop.contact_phone, stop.address_line_1, stop.address_line_2, stop.landmark,
+       stop.city, stop.region, stop.postal_code, stop.country_code,
+       stop.latitude, stop.longitude, stop.instructions]
+    );
+  }
+}
+
 // =========================================================
 // ERRAND VALIDATION
 // =========================================================
@@ -456,6 +515,7 @@ function validateErrandInput(input, { partial = false } = {}) {
     "customer_notes",
     "items",
     "destination",
+    "stops",
   ]);
 
   for (const field of Object.keys(input)) {
@@ -579,6 +639,12 @@ function validateErrandInput(input, { partial = false } = {}) {
     result.items = validateItems(input.items);
   } else if (!partial) {
     result.items = [];
+  }
+
+  if (input.stops !== undefined) {
+    result.stops = validateStops(input.stops);
+  } else if (!partial) {
+    result.stops = [];
   }
 
   if (input.destination !== undefined) {
@@ -1138,6 +1204,17 @@ async function saveErrandVersion(
                 AND i.is_current = TRUE
             ),
             '[]'::jsonb
+          ),
+          'stops', COALESCE(
+            (
+              SELECT jsonb_agg(
+                to_jsonb(s)
+                ORDER BY s.sequence_number ASC, s.created_at ASC
+              )
+              FROM public.erand_stops s
+              WHERE s.erand_id = e.id
+            ),
+            '[]'::jsonb
           )
         )
       FROM public.erands e
@@ -1353,9 +1430,50 @@ async function getErrandWithItems(
     acceptedOffer = acceptedOfferResult.rows[0] ?? null;
   }
 
+  const hideConfidentialDetails = errand.category === "confidential"
+    && errand.requested_by !== userId
+    && errand.assigned_erander_id !== userId;
+
+  if (hideConfidentialDetails) {
+    errand.location_snapshot = null;
+    errand.location_address_id = null;
+    if (isPlainObject(errand.category_details)) {
+      errand.category_details = {
+        ...errand.category_details,
+        recipient_name: null,
+        recipient_phone: null,
+        pickup_contact: null,
+      };
+    }
+  }
+
+  const stopsResult = await client.query(
+    `SELECT id, stop_type, sequence_number, location_name,
+            CASE WHEN $2::boolean THEN NULL ELSE contact_name END AS contact_name,
+            CASE WHEN $2::boolean THEN NULL ELSE contact_phone END AS contact_phone,
+            CASE WHEN $2::boolean THEN NULL ELSE address_line_1 END AS address_line_1,
+            CASE WHEN $2::boolean THEN NULL ELSE address_line_2 END AS address_line_2,
+            CASE WHEN $2::boolean THEN NULL ELSE landmark END AS landmark,
+            city, region, postal_code, country_code,
+            CASE WHEN $2::boolean THEN NULL ELSE latitude END AS latitude,
+            CASE WHEN $2::boolean THEN NULL ELSE longitude END AS longitude,
+            CASE WHEN $2::boolean THEN NULL ELSE instructions END AS instructions,
+            created_at, updated_at
+       FROM public.erand_stops
+      WHERE erand_id = $1
+      ORDER BY sequence_number ASC`,
+    [errandId, hideConfidentialDetails]
+  );
+
+  const media = hideConfidentialDetails
+    ? []
+    : await getSignedMediaForEntity(client, { errandId });
+
   return {
     ...errand,
     items: itemsResult.rows,
+    stops: stopsResult.rows,
+    media,
     accepted_offer: acceptedOffer,
   };
 }
@@ -1533,6 +1651,7 @@ export async function createErrand(req, res) {
       input.items ?? [],
       1,
     );
+    await insertErrandStops(client, errand.id, input.stops ?? []);
 
     await saveErrandVersion(
       client,
@@ -1667,6 +1786,7 @@ export async function createBusinessErrand(req, res) {
 
     const errand = insertResult.rows[0];
     await insertErrandItems(client, errand.id, input.items ?? [], 1);
+    await insertErrandStops(client, errand.id, input.stops ?? []);
     await saveErrandVersion(client, errand.id, userId, 1, "created");
 
     const completeErrand = await getErrandWithItems(client, errand.id, userId);
@@ -1838,6 +1958,15 @@ const result = await client.query(
         FROM public.erand_offers AS o
         WHERE o.erand_id = e.id
       ) AS offers_count,
+
+      -- Only proposals still awaiting the customer's decision. Historical
+      -- rejected, withdrawn, expired and superseded offers are excluded.
+      (
+        SELECT COUNT(*)::integer
+        FROM public.erand_offers AS o
+        WHERE o.erand_id = e.id
+          AND o.status = 'pending'
+      ) AS pending_offers_count,
 
       -- Current errand requirements.
       COALESCE(
@@ -2123,6 +2252,11 @@ export async function updateMyErand(req, res) {
         input.items,
         newVersion,
       );
+    }
+
+    if (input.stops !== undefined) {
+      await client.query(`DELETE FROM public.erand_stops WHERE erand_id = $1`, [errandId]);
+      await insertErrandStops(client, errandId, input.stops);
     }
 
     await saveErrandVersion(

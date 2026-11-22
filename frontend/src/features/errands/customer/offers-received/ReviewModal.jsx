@@ -14,7 +14,7 @@ import {
   FEE_PARTS,
   formatDate,
   getOfferStatus,
-  getProposalTotal,
+
   getName,
 } from "./offerUtils";
 
@@ -138,6 +138,15 @@ export default function ReviewModal({
             <p className="mt-2 whitespace-pre-wrap border-l-4 border-brand-green pl-4 text-sm leading-6 text-content">
               {offer.offer_message}
             </p>
+          </section>
+        ) : null}
+
+        {Array.isArray(offer.media) && offer.media.length > 0 ? (
+          <section className="mt-5">
+            <h3 className="text-sm font-extrabold tracking-tight text-content">Images attached to this offer</h3>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {offer.media.map((image) => <a key={image.id} href={image.url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl border border-line"><img src={image.url} alt={image.original_filename || "Offer image"} loading="lazy" className="h-28 w-full object-cover" /></a>)}
+            </div>
           </section>
         ) : null}
 

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   AlertCircle,
-  ArrowLeft,
+
   CalendarClock,
   CalendarDays,
   Check,
@@ -1370,6 +1370,38 @@ export function OverviewSection({ errand, currency, role }) {
           <p className="mt-4 max-w-2xl whitespace-pre-line text-base leading-7 text-content-muted">
             {errand.description || "No description was added to this errand."}
           </p>
+
+          {Array.isArray(errand.media) && errand.media.length > 0 ? (
+            <div className="mt-5">
+              <h3 className="mb-3 text-sm font-extrabold text-content">Errand reference images</h3>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {errand.media.map((image) => (
+                  <a key={image.id} href={image.url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl border border-line bg-surface-muted">
+                    <img src={image.url} alt={image.original_filename || "Errand reference"} loading="lazy" className="h-36 w-full object-cover" />
+                  </a>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {Array.isArray(errand.stops) && errand.stops.length > 0 ? (
+            <div className="mt-6">
+              <h3 className="mb-3 text-sm font-extrabold text-content">Route and service locations</h3>
+              <ol className="space-y-3">
+                {errand.stops.map((stop) => (
+                  <li key={stop.id} className="rounded-xl border border-line bg-surface-white p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-brand-pale px-2.5 py-1 text-[11px] font-extrabold uppercase text-brand-navy">{stop.stop_type === "intermediate" ? "Service / other stop" : stop.stop_type}</span>
+                      <span className="text-sm font-extrabold text-content">{stop.location_name}</span>
+                    </div>
+                    <p className="mt-2 text-sm text-content-muted">{[stop.address_line_1, stop.address_line_2, stop.landmark, stop.city, stop.region, stop.country_code].filter(Boolean).join(", ")}</p>
+                    {stop.contact_name || stop.contact_phone ? <p className="mt-1 text-xs text-content-muted">Contact: {[stop.contact_name, stop.contact_phone].filter(Boolean).join(" · ")}</p> : null}
+                    {stop.instructions ? <p className="mt-1 whitespace-pre-line text-xs leading-5 text-content-muted">{stop.instructions}</p> : null}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
         </div>
 
         {hasEstimate ? (
