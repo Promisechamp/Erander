@@ -3,13 +3,13 @@ import { LoaderCircle } from "lucide-react";
 import Modal from "@/components/Modal";
 import Select from "@/components/Select";
 
-import { Banner, CopyButton, StatusPill } from "../shared/data-table/RecordsUI";
+import { Banner, CopyButton, StatusPill } from "@/components/data-table/RecordsUi";
 import {
   BTN_DANGER_SOFT,
   BTN_NAVY,
   TEXTAREA,
-} from "../shared/data-table/recordsStyles";
-import { ROLE_LABELS, fullName, humanize } from "../shared/data-table/recordsUtils";
+} from "@/components/data-table/recordsStyles";
+import { ROLE_LABELS, fullName, humanize } from "@/components/data-table/recordsUtils";
 
 export default function RoleManagerModal({
   open,

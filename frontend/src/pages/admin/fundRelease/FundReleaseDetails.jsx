@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import QuickReasons from "@/components/QuickReasons";
 import {
   AlertTriangle,
   ArrowDownToLine,
@@ -1056,6 +1057,13 @@ export default function FundReleaseDetails({
                   placeholder={copy_.placeholder}
                   disabled={busy}
                   className="w-full resize-none rounded-2xl border border-line bg-surface-white px-4 py-3 text-sm leading-6 text-content outline-none transition placeholder:text-content-subtle focus:border-brand focus:ring-2 focus:ring-brand-pale disabled:opacity-60"
+                />
+                <QuickReasons
+                  className="mt-3"
+                  context={action === "reject" ? "fund-release-reject" : "fund-release-approve"}
+                  value={reason}
+                  onPick={setReason}
+                  disabled={busy}
                 />
               </div>
             ) : null}

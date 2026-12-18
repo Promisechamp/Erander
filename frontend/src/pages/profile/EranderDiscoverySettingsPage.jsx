@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
+import Checkbox from "@/components/Checkbox";
 import { Clock3, Compass, Crosshair, Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -153,7 +154,7 @@ function IconDeleteButton({ onClick, disabled, label }) {
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line text-rose-600 transition hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-40"
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line text-danger transition hover:bg-danger-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-40"
     >
       <Trash2 size={16} aria-hidden="true" />
     </button>
@@ -450,7 +451,7 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
                 return (
                   <div
                     key={index}
-                    className="rounded-2xl border border-line bg-surface-muted/40 p-4"
+                    className="rounded-2xl border border-line bg-[color-mix(in_srgb,var(--erander-surface-muted)_40%,transparent)] p-4"
                   >
                     <div className="mb-3 flex items-center justify-between gap-3">
                       <p className="text-sm font-extrabold text-brand-navy">
@@ -466,7 +467,7 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
                           type="button"
                           onClick={() => removeArea(index)}
                           aria-label={`Remove service area ${index + 1}`}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg text-rose-600 transition hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-danger transition hover:bg-danger-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                         >
                           <Trash2 size={15} aria-hidden="true" />
                         </button>
@@ -539,11 +540,10 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
 
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                       <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-content">
-                        <input
-                          type="checkbox"
+                        <Checkbox
+                          
                           checked={isPrimary}
                           onChange={() => setPrimaryArea(index)}
-                          className="h-4 w-4 accent-emerald-700"
                         />
                         Primary service area
                       </label>
@@ -600,7 +600,7 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
             {!timezoneConfirmed && (
               <div
                 role="status"
-                className="mt-4 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-5 text-amber-900"
+                className="mt-4 flex gap-3 rounded-xl border border-warning-border bg-warning-soft p-3.5 text-xs leading-5 text-warning-text"
               >
                 <Clock3 size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <p>
@@ -614,7 +614,7 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
               {availability.map((slot, index) => (
                 <div
                   key={index}
-                  className="grid grid-cols-2 items-end gap-3 rounded-2xl border border-line bg-surface-muted/40 p-3 sm:grid-cols-[1.4fr_1fr_1fr_auto]"
+                  className="grid grid-cols-2 items-end gap-3 rounded-2xl border border-line bg-[color-mix(in_srgb,var(--erander-surface-muted)_40%,transparent)] p-3 sm:grid-cols-[1.4fr_1fr_1fr_auto]"
                 >
                   <div className="col-span-2 sm:col-span-1">
                     <Select
@@ -653,18 +653,18 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
               ))}
             </div>
 
-            <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
-              <h4 className="text-sm font-extrabold text-emerald-950">
+            <div className="mt-5 rounded-2xl border border-action-ring bg-[color-mix(in_srgb,var(--erander-success-soft)_70%,transparent)] p-4">
+              <h4 className="text-sm font-extrabold text-success-dark">
                 Response expectations
               </h4>
-              <p className="mt-1 text-[13px] leading-6 text-emerald-900">
+              <p className="mt-1 text-[13px] leading-6 text-success-dark">
                 When a customer starts a chat during your declared hours, you have{" "}
                 <strong>30 minutes of active availability</strong> to respond. Time
                 outside your schedule doesn't count, and the clock resumes in your next
                 working period. Chats started outside your hours don't affect response
                 reliability.
               </p>
-              <p className="mt-2 text-xs leading-5 text-emerald-800">
+              <p className="mt-2 text-xs leading-5 text-success-dark">
                 Repeated missed responses can gradually reduce your visibility and may
                 cause a temporary discovery pause. This private measure is separate from
                 customer ratings and is never shown as a public score.

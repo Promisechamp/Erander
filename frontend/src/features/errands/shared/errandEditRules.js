@@ -3,7 +3,7 @@
  * Used by the details page, the customer errand list and the edit page.
  */
 
-export const ENDED_STATUSES = ["cancelled", "canceled", "expired"];
+export const ENDED_STATUSES = ["cancelled", "canceled", "expired", "closed"];
 
 const FUNDED_OR_LATER_STATUSES = [
   "funded",
@@ -59,7 +59,7 @@ export function isEndedErrand(errand) {
 /** A short, user-facing reason the errand is locked, or null when editable. */
 export function getEditLockReason(errand) {
   if (!errand) return "Errand information is unavailable";
-  if (isEndedErrand(errand)) return "Not available for a cancelled or expired errand";
+  if (isEndedErrand(errand)) return "Not available for a closed, cancelled or expired errand";
   if (hasAcceptedAgreement(errand)) return "Locked after an offer is accepted";
   if (isFundedErrand(errand)) return "Locked once an errand is funded";
   return null;

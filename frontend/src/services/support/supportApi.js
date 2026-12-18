@@ -1,4 +1,7 @@
 import { apiRequest } from "../api";
+import { pick, scopedRequestOptions } from "../workspaceScope";
+
+const ticketsBase = () => pick("/support/tickets", "/business/erands/support/tickets");
 
 // ============================================================
 // CUSTOMER / ERANDER — SUPPORT TICKETS
@@ -16,9 +19,10 @@ import { apiRequest } from "../api";
  * @param {Array} payload.attachments
  */
 export function createSupportTicket(payload) {
-  return apiRequest("/support/tickets", {
+  return apiRequest(ticketsBase(), {
     method: "POST",
     body: payload,
+    ...scopedRequestOptions(),
   });
 }
 
@@ -46,7 +50,7 @@ export function listSupportTickets({
   if (status) query.set("status", status);
   if (ticket_type) query.set("ticket_type", ticket_type);
 
-  return apiRequest(`/support/tickets?${query.toString()}`);
+  return apiRequest(`${ticketsBase()}?${query.toString()}`, scopedRequestOptions());
 }
 
 
@@ -57,7 +61,8 @@ export function listSupportTickets({
  */
 export function getSupportTicketDetails(ticketId) {
   return apiRequest(
-    `/support/tickets/${encodeURIComponent(ticketId)}`
+    `${ticketsBase()}/${encodeURIComponent(ticketId)}`,
+    scopedRequestOptions()
   );
 }
 
@@ -70,10 +75,11 @@ export function getSupportTicketDetails(ticketId) {
  */
 export function sendSupportTicketMessage(ticketId, payload) {
   return apiRequest(
-    `/support/tickets/${encodeURIComponent(ticketId)}/messages`,
+    `${ticketsBase()}/${encodeURIComponent(ticketId)}/messages`,
     {
       method: "POST",
       body: payload,
+      ...scopedRequestOptions(),
     }
   );
 }

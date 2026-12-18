@@ -10,6 +10,8 @@ import {
 
 import Modal from "./Modal";
 
+import { isBusinessScope } from "@/services/workspaceScope";
+import { requestFundingApproval } from "@/services/payments/paymentsApi";
 import { formatMoney } from "@/features/errands/shared/ErrandTools";
 
 const PENDING_PAYMENT_KEY = "erander.pendingPayment";
@@ -63,6 +65,7 @@ function normalizeFundingSummary(result, fallbackCurrency) {
 
   return {
     ...details,
+    approval: details.approval || { required: false, status: "not_required" },
     agreedTotal,
     amountFunded,
     amountDue,
@@ -117,12 +120,16 @@ export default function FundErrandModal({
   onClose,
   onGetFundingSummary,
   onInitializePayment,
+  onFunded,
 }) {
   const [paymentDetails, setPaymentDetails] = useState(null);
   const [loading, setLoading] = useState(false);
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [fundingSource, setFundingSource] = useState("paystack");
+  const [requestingApproval, setRequestingApproval] = useState(false);
+  const [approvalNotice, setApprovalNotice] = useState("");
 
   const errandId = getErrandId(errand);
   const errandCurrency = errand?.currency_code;
@@ -138,6 +145,8 @@ export default function FundErrandModal({
       setLoading(false);
       setPaying(false);
       setError("");
+      setFundingSource("paystack");
+      setApprovalNotice("");
     }
   }, [open]);
 
@@ -185,7 +194,11 @@ export default function FundErrandModal({
   const currency = paymentDetails?.currency || errandCurrency || "NGN";
   const amountDue = paymentDetails?.amountDue;
 
+  const approval = paymentDetails?.approval;
+  const approvalGate = Boolean(approval?.required) && approval?.status !== "approved";
+
   const canPay =
+    !approvalGate &&
     Boolean(paymentDetails) &&
     Number.isFinite(amountDue) &&
     amountDue > 0 &&
@@ -202,6 +215,23 @@ export default function FundErrandModal({
       )
     : 0;
 
+  // Sends the one approval request. The server is idempotent, and the button is
+  // gone once a request is pending, so repeated clicks cannot create duplicates.
+  const handleRequestApproval = async () => {
+    if (requestingApproval || !errandId) return;
+    setRequestingApproval(true);
+    setError("");
+    try {
+      const result = await requestFundingApproval(errandId);
+      setApprovalNotice(result?.message || "");
+      setPaymentDetails((current) => current ? { ...current, approval: { ...current.approval, status: result?.approval_status || "pending", requestId: result?.approval_request_id || current.approval?.requestId } } : current);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setRequestingApproval(false);
+    }
+  };
+
   const handlePayment = async () => {
     if (!canPay || !errandId) return;
 
@@ -214,9 +244,16 @@ export default function FundErrandModal({
     setError("");
 
     try {
-      const result = await onInitializePayment(errandId);
+      const result = await onInitializePayment(errandId, { fundingSource });
 
       const checkout = result?.data?.data || result?.data || result;
+      if (checkout?.fundingSource === "business_wallet" || checkout?.status === "confirmed") {
+        await onFunded?.();
+        setPaymentDetails((current) => current ? { ...current, amountFunded: current.agreedTotal, amountDue: 0, fundingStatus: "fully_funded" } : current);
+        setPaying(false);
+        setError("");
+        return;
+      }
 
       const authorizationUrl =
         checkout?.authorizationUrl || checkout?.authorization_url;
@@ -247,6 +284,7 @@ export default function FundErrandModal({
         paymentId: paymentId.trim(),
         reference: reference.trim(),
         errandId: String(errandId),
+        scope: isBusinessScope() ? "business" : "personal",
         createdAt: new Date().toISOString(),
       };
 
@@ -275,11 +313,12 @@ export default function FundErrandModal({
       title="Fund your errand"
       description="Review your agreed amount before continuing to secure checkout."
       size="sm"
+						position="center"
     >
       <div className="space-y-6">
         {/* Amount payable */}
         <div className="rounded-3xl bg-brand-navy px-5 py-5 text-content-inverse sm:px-6">
-          <p className="text-sm font-medium text-white/70">
+          <p className="text-sm font-medium text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)]">
             Amount payable now
           </p>
 
@@ -301,7 +340,7 @@ export default function FundErrandModal({
             )}
           </div>
 
-          <p className="mt-2 text-xs leading-5 text-white/70">
+          <p className="mt-2 text-xs leading-5 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)]">
             Based on the accepted offer and the funding already recorded.
           </p>
         </div>
@@ -348,7 +387,7 @@ export default function FundErrandModal({
                       paymentDetails.overpaymentAmount,
                       currency
                     )}
-                    valueClassName="!text-amber-700"
+                    valueClassName="!text-warning-text"
                   />
                 ) : null}
 
@@ -432,24 +471,70 @@ export default function FundErrandModal({
           )}
         </section>
 
+        {approvalGate && paymentDetails?.amountDue > 0 ? (
+          <section aria-label="Approval required" className="rounded-2xl border border-line bg-surface p-4">
+            <p className="flex items-center gap-2 text-sm font-extrabold text-content">
+              <ShieldCheck size={16} className="text-warning" aria-hidden="true" />
+              {approval.status === "pending" ? "Waiting for approval" : approval.status === "rejected" ? "Approval was declined" : "Approval required before funding"}
+            </p>
+            <p className="mt-2 text-xs leading-5 text-content-muted">
+              {approval.status === "pending"
+                ? "Your request is with the business approvers. It was sent once; you don't need to send it again. You can fund this errand as soon as it is approved."
+                : approval.status === "rejected"
+                  ? `An approver declined this request${approval.reviewNote ? `: ${approval.reviewNote}` : "."} You can send a new request if the errand changes.`
+                  : "This amount is above your business approval policy. Send one approval request now; funding unlocks once an approver accepts it."}
+            </p>
+            {approvalNotice && approval.status === "pending" ? <p className="mt-2 text-xs font-semibold text-success-dark">{approvalNotice}</p> : null}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {approval.status === "pending" ? (
+                <button type="button" onClick={() => setReloadKey((key) => key + 1)} className={BUTTON_GHOST}>
+                  <RefreshCw size={14} aria-hidden="true" />
+                  Check approval status
+                </button>
+              ) : (
+                <button type="button" onClick={handleRequestApproval} disabled={requestingApproval} className={BUTTON_GREEN}>
+                  {requestingApproval ? <LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> : <ShieldCheck size={16} aria-hidden="true" />}
+                  {approval.status === "rejected" ? "Request approval again" : "Request approval"}
+                </button>
+              )}
+            </div>
+          </section>
+        ) : null}
+
+        {errand?.business_id && !approvalGate && paymentDetails?.amountDue > 0 ? (
+          <fieldset className="rounded-2xl border border-line p-4">
+            <legend className="px-1 text-xs font-extrabold text-content">Payment method</legend>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${fundingSource === "paystack" ? "border-brand-green bg-[color-mix(in_srgb,var(--erander-action-soft)_40%,transparent)]" : "border-line"}`}>
+                <input type="radio" name="fundingSource" value="paystack" checked={fundingSource === "paystack"} onChange={() => setFundingSource("paystack")} className="mt-1" />
+                <span><strong className="block text-xs">Paystack</strong><span className="mt-1 block text-[10px] leading-4 text-content-muted">Pay with your selected card or bank method.</span></span>
+              </label>
+              <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${fundingSource === "business_wallet" ? "border-brand-green bg-[color-mix(in_srgb,var(--erander-action-soft)_40%,transparent)]" : "border-line"}`}>
+                <input type="radio" name="fundingSource" value="business_wallet" checked={fundingSource === "business_wallet"} onChange={() => setFundingSource("business_wallet")} className="mt-1" />
+                <span><strong className="block text-xs">Business wallet</strong><span className="mt-1 block text-[10px] leading-4 text-content-muted">Use available business funds. Your business funding permission and balance are checked securely.</span></span>
+              </label>
+            </div>
+          </fieldset>
+        ) : null}
+
         {/* Error */}
         {error ? (
           <div
             role="alert"
-            className="flex items-start gap-3 rounded-r-2xl border-l-4 border-red-500 bg-red-50 p-4"
+            className="flex items-start gap-3 rounded-r-2xl border-l-4 border-danger bg-danger-soft p-4"
           >
             <AlertCircle
               size={19}
-              className="mt-0.5 shrink-0 text-red-600"
+              className="mt-0.5 shrink-0 text-danger"
               aria-hidden="true"
             />
 
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-red-950">
+              <p className="text-sm font-bold text-danger-text">
                 Unable to continue
               </p>
 
-              <p className="mt-1 break-words text-sm leading-6 text-red-800">
+              <p className="mt-1 break-words text-sm leading-6 text-danger-text">
                 {error}
               </p>
             </div>
@@ -458,13 +543,8 @@ export default function FundErrandModal({
 
         {/* Trust note */}
         <p className="flex items-start gap-2.5 text-xs leading-5 text-content-muted">
-          <ShieldCheck
-            size={16}
-            className="mt-0.5 shrink-0 text-success"
-            aria-hidden="true"
-          />
-          You'll be taken to Paystack to pay securely. We never see or store
-          your card details.
+          <ShieldCheck size={16} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
+          {fundingSource === "business_wallet" ? "The business wallet is debited only after server-side permission and balance checks." : "You'll be taken to Paystack to pay securely. We never see or store your card details."}
         </p>
 
         {/* Actions */}
@@ -479,7 +559,7 @@ export default function FundErrandModal({
               Cancel
             </button>
 
-            <button
+            {approvalGate ? null : <button
               type="button"
               onClick={handlePayment}
               disabled={!canPay}
@@ -497,10 +577,10 @@ export default function FundErrandModal({
               ) : (
                 <>
                   <LockKeyhole size={16} aria-hidden="true" />
-                  Continue to secure payment
+                  {fundingSource === "business_wallet" ? "Pay from business wallet" : "Continue to secure payment"}
                 </>
               )}
-            </button>
+            </button>}
           </div>
 
           {paying ? (

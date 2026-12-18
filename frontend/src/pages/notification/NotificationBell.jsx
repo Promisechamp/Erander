@@ -10,6 +10,7 @@ import {
 	X,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useWorkspace } from "@/workspaces/WorkspaceContext";
 import { toast } from "sonner";
 
 import {
@@ -180,6 +181,7 @@ function NotificationPanel({
 	onRefresh,
 	onMarkAllRead,
 	onSelect,
+	onViewAll,
 }) {
 	/* Lock body scroll while the panel is open (mobile-friendly). */
 	useEffect(() => {
@@ -382,8 +384,15 @@ function NotificationPanel({
 				</div>
 
 				{/* Footer */}
-				<div className="border-t border-line-soft bg-surface/60 px-5 py-3 text-center text-xs text-content-muted">
-					Notifications refresh automatically.
+				<div className="flex items-center justify-between gap-3 border-t border-line-soft bg-surface/60 px-5 py-3 text-xs text-content-muted">
+					<span>Notifications refresh automatically.</span>
+					<button
+						type="button"
+						onClick={onViewAll}
+						className="shrink-0 font-extrabold text-brand-navy underline underline-offset-4 hover:text-brand-green"
+					>
+						View all notifications
+					</button>
 				</div>
 			</div>
 
@@ -398,7 +407,8 @@ function NotificationPanel({
 /*                                   BELL                                     */
 /* -------------------------------------------------------------------------- */
 
-export default function NotificationBell({ basePath = "/notifications" }) {
+export default function NotificationBell({ basePath = "/notifications", viewAllPath, resolvePath }) {
+	const ws = useWorkspace();
 	const [open, setOpen] = useState(false);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState("");
@@ -510,7 +520,7 @@ export default function NotificationBell({ basePath = "/notifications" }) {
 
 		setOpen(false);
 
-		if (item.action_url) navigate(item.action_url);
+		if (item.action_url) navigate((resolvePath || ws.resolvePath)(item.action_url));
 	};
 
 	const visible = useMemo(
@@ -582,6 +592,7 @@ export default function NotificationBell({ basePath = "/notifications" }) {
 				onRefresh={() => refresh(true)}
 				onMarkAllRead={handleMarkAllRead}
 				onSelect={handleSelect}
+				onViewAll={() => { setOpen(false); navigate(viewAllPath || basePath); }}
 			/>
 		</>
 	);

@@ -1,5 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import Checkbox from "@/components/Checkbox";
+import { Field } from "@/components/ui";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   AlertCircle,
   ArrowLeft,
@@ -11,6 +14,7 @@ import {
   ClipboardList,
   Clock3,
   Image as ImageIcon,
+  ImagePlus,
   Info,
   LoaderCircle,
   MapPin,
@@ -19,16 +23,20 @@ import {
   Save,
   ShoppingBag,
   Trash2,
+  UploadCloud,
   Wallet,
   X,
+  FileText,
 } from "lucide-react";
 
 import Modal from "@/components/Modal";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Country } from "country-state-city";
 import Select from "@/components/Select";
 import { getMyAddresses } from "@/services/profiles/profilesApi";
-import ErrandCurrencySelector from "./ErrandCurrencySelector";
-import { normalizeErrandCurrency } from "../../shared/currency.js";
+import CurrencySelect, { isSupportedCurrency, normalizeCurrency } from "@/components/CurrencySelect";
 import { getCategoryConfig } from "../errandCategories";
+import { useWorkspace } from "@/workspaces/WorkspaceContext";
 import {
   MAX_OFFERS,
   getAddressDescription,
@@ -64,6 +72,7 @@ const EMPTY_FORM = {
   scheduled_for: "",
   expires_at: "",
   max_erander_offers: "5",
+  listed_publicly: true,
 };
 
 const EMPTY_ITEM = {
@@ -265,6 +274,32 @@ const isDefaultAddress = (address) =>
   address?.isDefault === true ||
   address?.is_default === "true";
 
+/** Smoothly animates height + opacity when `show` flips (respects reduced motion). */
+function Reveal({ show, children, className = "" }) {
+  const reduce = useReducedMotion();
+
+  return (
+    <AnimatePresence initial={false}>
+      {show ? (
+        <motion.div
+          key="reveal"
+          initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0, overflow: "hidden" }}
+          animate={
+            reduce
+              ? { opacity: 1 }
+              : { height: "auto", opacity: 1, transitionEnd: { overflow: "visible" } }
+          }
+          exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0, overflow: "hidden" }}
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          className={`flow-root ${className}`}
+        >
+          {children}
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /*                               SMALL COMPONENTS                             */
 /* -------------------------------------------------------------------------- */
@@ -273,14 +308,17 @@ function FieldError({ children }) {
   if (!children) return null;
 
   return (
-    <p
+    <motion.p
+      initial={{ opacity: 0, y: -4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.18 }}
       className="mt-1.5 flex items-start gap-1.5 text-xs font-semibold text-rose-600"
       role="alert"
       data-field-error=""
     >
       <AlertCircle size={14} className="mt-px shrink-0" aria-hidden="true" />
       <span>{children}</span>
-    </p>
+    </motion.p>
   );
 }
 
@@ -489,8 +527,8 @@ function Switch({ checked, onChange, label, description, className = "" }) {
       </span>
 
       <span className="relative inline-flex h-6 w-11 shrink-0">
-        <input
-          type="checkbox"
+        <Checkbox bare
+          
           checked={checked}
           onChange={(event) => onChange(event.target.checked)}
           className="peer sr-only"
@@ -596,6 +634,135 @@ function QuantityStepper({ id, value, onChange, invalid }) {
   );
 }
 
+/** Drag-and-drop file picker with previews (replaces the native file input). */
+const joinClasses = (...c) => c.filter(Boolean).join(" ");
+
+const formatSize = (bytes) =>
+  bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+/**
+ * Designed replacement for <input type="file">.
+ * Controlled: value is File[], onChange receives the next File[].
+ */
+function FileInput({
+  label,
+  hint = "PNG, JPG or WebP · up to 5 MB each",
+  accept = "image/*",
+  allowedTypes,
+  multiple = true,
+  maxFiles = 5,
+  maxSizeMB = 5,
+  value = [],
+  onChange,
+  onReject,
+  disabled = false,
+  error,
+  className = "",
+}) {
+  const id = useId();
+  const inputRef = useRef(null);
+  const [dragging, setDragging] = useState(false);
+
+  const previews = useMemo(
+    () => value.map((file) => ({ file, url: file.type?.startsWith("image/") ? URL.createObjectURL(file) : null })),
+    [value]
+  );
+  useEffect(() => () => previews.forEach((p) => p.url && URL.revokeObjectURL(p.url)), [previews]);
+
+  function addFiles(list) {
+    const incoming = Array.from(list || []);
+    const accepted = [];
+    const rejected = [];
+    for (const file of incoming) {
+      if (allowedTypes && !allowedTypes.includes(file.type)) rejected.push(`${file.name} is not a supported file type`);
+      else if (file.size > maxSizeMB * 1048576) rejected.push(`${file.name} is larger than ${maxSizeMB} MB`);
+      else accepted.push(file);
+    }
+    const room = multiple ? maxFiles - value.length : 1;
+    if (accepted.length > room) rejected.push(`Only ${multiple ? maxFiles : 1} file${maxFiles === 1 || !multiple ? "" : "s"} allowed`);
+    const next = multiple ? [...value, ...accepted.slice(0, Math.max(room, 0))] : accepted.slice(0, 1);
+    if (rejected.length) onReject?.(rejected);
+    if (accepted.length) onChange?.(next);
+    if (inputRef.current) inputRef.current.value = "";
+  }
+
+  const remove = (index) => onChange?.(value.filter((_, i) => i !== index));
+
+  return (
+    <div className={joinClasses("w-full min-w-0", className)}>
+      {label ? (
+        <label htmlFor={id} className="mb-1.5 block text-sm font-extrabold text-brand-navy">{label}</label>
+      ) : null}
+
+      <input
+        ref={inputRef}
+        id={id}
+        type="file"
+        accept={accept}
+        multiple={multiple}
+        disabled={disabled}
+        className="sr-only"
+        onChange={(e) => addFiles(e.target.files)}
+      />
+
+      <div
+        onClick={() => !disabled && inputRef.current?.click()}
+        onDragOver={(e) => { e.preventDefault(); if (!disabled) setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => { e.preventDefault(); setDragging(false); if (!disabled) addFiles(e.dataTransfer.files); }}
+        role="button"
+        tabIndex={disabled ? -1 : 0}
+        onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && !disabled) { e.preventDefault(); inputRef.current?.click(); } }}
+        className={joinClasses(
+          "flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed px-4 py-7 text-center outline-none transition",
+          "focus-visible:ring-2 focus-visible:ring-brand-green focus-visible:ring-offset-1",
+          error
+            ? "border-danger-border bg-danger-soft"
+            : dragging
+              ? "border-[color:var(--erander-action)] bg-[var(--erander-action-soft)]"
+              : "border-[color:var(--erander-border-strong)] bg-[var(--erander-surface)] hover:border-[color:var(--erander-action)] hover:bg-[var(--erander-action-soft)]",
+          disabled && "cursor-not-allowed opacity-50"
+        )}
+      >
+        <span className="grid h-12 w-12 place-items-center rounded-2xl bg-surface-white text-[color:var(--erander-brand)] shadow-sm ring-1 ring-inset ring-[color:var(--erander-border)]">
+          {dragging ? <ImagePlus size={22} /> : <UploadCloud size={22} />}
+        </span>
+        <p className="text-sm font-extrabold text-[color:var(--erander-text)]">
+          <span className="text-[color:var(--erander-action-hover)]">Tap to upload</span>
+          <span className="hidden sm:inline"> or drag and drop</span>
+        </p>
+        <p className="text-xs font-medium text-[color:var(--erander-text-muted)]">{hint}</p>
+      </div>
+
+      {previews.length > 0 ? (
+        <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {previews.map(({ file, url }, i) => (
+            <motion.li initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.2 }} key={`${file.name}-${i}`} className="group relative overflow-hidden rounded-xl border border-[color:var(--erander-border)] bg-surface-white">
+              <div className="grid aspect-[4/3] place-items-center bg-[var(--erander-surface-muted)]">
+                {url ? <img src={url} alt={file.name} className="h-full w-full object-cover" /> : <FileText size={26} className="text-[color:var(--erander-text-subtle)]" />}
+              </div>
+              <div className="px-2.5 py-2">
+                <p className="truncate text-xs font-bold text-[color:var(--erander-text)]">{file.name}</p>
+                <p className="text-[11px] text-[color:var(--erander-text-muted)]">{formatSize(file.size)}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => remove(i)}
+                aria-label={`Remove ${file.name}`}
+                className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-[var(--erander-inverse-70)] text-[color:var(--erander-danger-text)] shadow ring-1 ring-[color:var(--erander-danger-border)] transition hover:bg-[var(--erander-danger-soft)]"
+              >
+                <Trash2 size={14} />
+              </button>
+            </motion.li>
+          ))}
+        </ul>
+      ) : null}
+
+      {error ? <p role="alert" className="mt-1.5 text-xs font-bold text-danger">{error}</p> : null}
+    </div>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /*                                  MAIN FORM                                 */
 /* -------------------------------------------------------------------------- */
@@ -619,20 +786,26 @@ export default function ErrandForm({
   editable = true,
   lockedMessage = "",
   preferredCurrency = "USD",
-  businessMode = false,
+  onCurrencyChange,
   onSubmit,
   onCancel,
-  backLabel = "Back",
 }) {
+  // Business accounts have no saved profile addresses.
+  const businessMode = useWorkspace().isBusiness;
   const config = getCategoryConfig(category);
   const isEdit = mode === "edit";
 
-  const [currency, setCurrency] = useState(() =>
-    normalizeErrandCurrency(
-      initialValues?.currency_code || initialValues?.form?.currency_code,
-      normalizeErrandCurrency(preferredCurrency, "USD"),
-    ),
-  );
+  const [currency, setCurrencyState] = useState(() => {
+    const preferred = isSupportedCurrency(preferredCurrency)
+      ? normalizeCurrency(preferredCurrency)
+      : "USD";
+    const initial = initialValues?.currency_code || initialValues?.form?.currency_code;
+    return isSupportedCurrency(initial) ? normalizeCurrency(initial) : preferred;
+  });
+  const setCurrency = (next) => {
+    setCurrencyState(next);
+    onCurrencyChange?.(next);
+  };
 
   const currencySymbol = getCurrencySymbol(currency);
 
@@ -675,6 +848,7 @@ export default function ErrandForm({
   const [newAddress, setNewAddress] = useState({ ...EMPTY_ADDRESS });
   const [saveAddress, setSaveAddress] = useState(() => !businessMode);
   const [makeDefaultAddress, setMakeDefaultAddress] = useState(false);
+  const [savePrompt, setSavePrompt] = useState(false);
 
   const initialSchedule = initialValues?.form?.scheduled_for || "";
   const initialExpiry = initialValues?.form?.expires_at || "";
@@ -718,13 +892,8 @@ export default function ErrandForm({
       setAddressesLoading(true);
       setAddressesError("");
 
-      if (businessMode) {
-        setAddresses([]);
-        setDestinationMode("new");
-        setAddressesLoading(false);
-        return;
-      }
-
+      // Scoped: business errands load the business's saved addresses,
+      // with the default one preselected.
       try {
         const response = await getMyAddresses();
         const loaded = extractAddresses(response);
@@ -818,37 +987,48 @@ export default function ErrandForm({
     );
   }
 
-  function addStop() {
+  function addStop(stopType = "pickup") {
     if (stops.length >= MAX_STOPS) return;
-    setStops((current) => [...current, { ...EMPTY_STOP }]);
+    setStops((current) => [...current, { ...EMPTY_STOP, stop_type: stopType }]);
+  }
+
+  /** Address currently chosen as the errand address (A), as stop fields. */
+  function errandAddressAsStop() {
+    const source =
+      destinationMode === "saved"
+        ? addresses.find((address) => String(getAddressId(address)) === String(selectedAddressId))
+        : destinationMode === "new"
+          ? newAddress
+          : null;
+    if (!source) return null;
+    const countryName = String(source.country || "").trim().toLowerCase();
+    const country = Country.getAllCountries().find(
+      (entry) => entry.name.toLowerCase() === countryName || entry.isoCode.toLowerCase() === countryName,
+    );
+    return {
+      location_name: source.label || (businessMode ? "Business address" : "Errand address"),
+      address_line_1: source.home_address || "",
+      address_line_2: source.street || "",
+      landmark: source.landmark || "",
+      city: source.city || "",
+      region: source.state || "",
+      country_code: country?.isoCode || EMPTY_STOP.country_code,
+    };
+  }
+
+  function addStopFromErrandAddress(stopType) {
+    const filled = errandAddressAsStop();
+    if (!filled) {
+      toast.info("Choose or enter the errand address first.");
+      return;
+    }
+    if (stops.length >= MAX_STOPS) return;
+    setStops((current) => [...current, { ...EMPTY_STOP, ...filled, stop_type: stopType }]);
   }
 
   function removeStop(index) {
     setStops((current) =>
       current.filter((_, stopIndex) => stopIndex !== index),
-    );
-  }
-
-  function selectImages(event) {
-    const selected = Array.from(event.target.files || []);
-    const allowed = selected.filter(
-      (file) =>
-        ALLOWED_IMAGE_TYPES.includes(file.type) && file.size <= MAX_IMAGE_BYTES,
-    );
-
-    if (allowed.length !== selected.length) {
-      toast.error(
-        "Choose JPEG, PNG, WEBP or GIF images, each no larger than 8 MB.",
-      );
-    }
-
-    setMediaFiles((current) => [...current, ...allowed].slice(0, MAX_IMAGES));
-    event.target.value = "";
-  }
-
-  function removeImage(index) {
-    setMediaFiles((current) =>
-      current.filter((_, fileIndex) => fileIndex !== index),
     );
   }
 
@@ -1027,9 +1207,12 @@ export default function ErrandForm({
     validateDestination(nextErrors);
 
     for (const stop of stops) {
-      if (!String(stop.address_line_1 || "").trim()) {
+      const missing = ["location_name", "address_line_1", "city", "region", "country_code"].some(
+        (field) => !String(stop[field] || "").trim(),
+      );
+      if (missing) {
         nextErrors.stops =
-          "Enter the address for each location, or remove the empty ones.";
+          "Each pickup and drop-off needs a name, address, city, state and 2-letter country code. Remove any empty ones.";
         break;
       }
     }
@@ -1097,7 +1280,7 @@ export default function ErrandForm({
 
   /* --------------------------------- Submit --------------------------------- */
 
-  function buildDestinationPayload() {
+  function buildDestinationPayload(saveOverride) {
     if (destinationMode === "current") return undefined;
 
     if (destinationMode === "saved") return { address_id: selectedAddressId };
@@ -1113,12 +1296,12 @@ export default function ErrandForm({
         home_address: newAddress.home_address.trim(),
         landmark: newAddress.landmark.trim(),
       },
-      save_address: saveAddress,
-      make_default: saveAddress && makeDefaultAddress,
+      save_address: saveOverride ?? saveAddress,
+      make_default: (saveOverride ?? saveAddress) && makeDefaultAddress,
     };
   }
 
-  async function handleSubmit() {
+  async function handleSubmit(saveOverride) {
     if (submitting || !editable) return;
 
     if (!validateForm()) {
@@ -1128,7 +1311,17 @@ export default function ErrandForm({
       return;
     }
 
-    const destination = buildDestinationPayload();
+    // Business accounts are asked whether a new errand address should be kept
+    // as an additional business address.
+    if (businessMode && destinationMode === "new" && typeof saveOverride !== "boolean") {
+      setReviewing(false);
+      setSavePrompt(true);
+      return;
+    }
+
+    const destination = buildDestinationPayload(
+      typeof saveOverride === "boolean" ? saveOverride : undefined,
+    );
 
     const payload = {
       title: form.title.trim(),
@@ -1144,6 +1337,7 @@ export default function ErrandForm({
       currency_code: currency,
       estimated_total: estimatedTotal,
       max_erander_offers: Number(form.max_erander_offers),
+      listed_publicly: form.listed_publicly !== false,
       scheduled_for: toIsoDateTime(form.scheduled_for),
       expires_at: toIsoDateTime(form.expires_at),
       customer_notes: form.customer_notes.trim() || null,
@@ -1300,9 +1494,9 @@ export default function ErrandForm({
       ? [{ value: "current", label: "Keep current", icon: MapPin }]
       : []),
     ...(addresses.length > 0
-      ? [{ value: "saved", label: "Saved address", icon: Bookmark }]
+      ? [{ value: "saved", label: businessMode ? "Use business address" : "Saved address", icon: Bookmark }]
       : []),
-    { value: "new", label: "New address", icon: Plus },
+    { value: "new", label: businessMode ? "Add new address" : "New address", icon: Plus },
   ];
 
   const clearErrorsFor = (...keys) =>
@@ -1313,8 +1507,92 @@ export default function ErrandForm({
 
   /* --------------------------------- Render --------------------------------- */
 
+  function renderStopList(stopType, addLabel, { legacy = false } = {}) {
+    const rows = stops
+      .map((stop, index) => ({ stop, index }))
+      .filter(({ stop }) =>
+        stopType === "intermediate"
+          ? !["pickup", "dropoff"].includes(stop.stop_type)
+          : stop.stop_type === stopType,
+      );
+    const noun = stopType === "pickup" ? "Pickup" : stopType === "dropoff" ? "Drop-off" : "Stop";
+
+    return (
+      <div className="space-y-3">
+        {rows.map(({ stop, index }, position) => (
+          <div key={index} className="rounded-2xl border border-line p-3">
+            <div className="mb-3 flex items-center justify-between">
+              <strong className="text-xs">
+                {noun} {position + 1}
+              </strong>
+              <button
+                type="button"
+                onClick={() => removeStop(index)}
+                disabled={locked}
+                className="text-xs font-bold text-rose-600"
+              >
+                Remove
+              </button>
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              {STOP_FIELDS.map((field) => {
+                const Control = field.multiline ? "textarea" : "input";
+
+                return (
+                  <Control
+                    key={field.name}
+                    value={stop[field.name] || ""}
+                    onChange={(event) =>
+                      updateStop(
+                        index,
+                        field.name,
+                        field.name === "country_code"
+                          ? event.target.value.toUpperCase().slice(0, 2)
+                          : event.target.value,
+                      )
+                    }
+                    placeholder={field.label}
+                    aria-label={`${noun} ${position + 1}: ${field.label}`}
+                    inputMode={field.inputMode}
+                    rows={field.multiline ? 2 : undefined}
+                    disabled={locked}
+                    className={`${inputClass} ${field.wide ? "sm:col-span-2" : ""}`}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        ))}
+
+        {!legacy ? (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={locked || stops.length >= MAX_STOPS}
+              onClick={() => addStop(stopType)}
+              className="rounded-full bg-brand-pale px-4 py-2 text-xs font-extrabold text-brand-navy disabled:opacity-50"
+            >
+              {addLabel}
+            </button>
+            {stopType === "dropoff" && destinationMode !== "current" ? (
+              <button
+                type="button"
+                disabled={locked || stops.length >= MAX_STOPS}
+                onClick={() => addStopFromErrandAddress("dropoff")}
+                className="rounded-full border border-line px-4 py-2 text-xs font-extrabold text-content disabled:opacity-50"
+              >
+                {businessMode ? "Use business / errand address" : "Use errand address"}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   const actionBar = (
-    <div className="sticky bottom-3 z-10 mt-6 flex items-center gap-3 rounded-2xl border border-line bg-surface-white/95 p-3 shadow-erander-card backdrop-blur">
+    <div className="sticky bottom-3 z-10 mt-6 flex items-center gap-3 rounded-2xl border border-line bg-[color-mix(in_srgb,var(--erander-white)_95%,transparent)] p-3 shadow-erander-card backdrop-blur">
       <div className="min-w-0 flex-1 pl-2">
         <p className="truncate text-xs text-content-muted">
           Budget · {checklist.completed} of {checklist.entries.length} ready
@@ -1353,31 +1631,23 @@ export default function ErrandForm({
     <div
       className={
         isEdit
-          ? "mx-auto w-full max-w-3xl space-y-5 px-3 pb-6 sm:px-2 lg:py-8"
+          ? "mx-auto w-full max-w-3xl space-y-5 px-0 pb-6 sm:px-2 lg:pb-8"
           : "w-full space-y-5"
       }
     >
       {isEdit ? (
         <>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="inline-flex min-h-10 items-center gap-2 rounded-lg text-sm font-semibold text-content-muted transition hover:text-brand-navy focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy"
-          >
-            <ArrowLeft size={17} aria-hidden="true" />
-            {backLabel}
-          </button>
 
-          <header className="rounded-3xl bg-brand-navy p-6 text-white sm:p-8">
+          <header className="rounded-3xl bg-[var(--erander-brand)] p-6 text-content-inverse sm:p-8">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-white">
+              <span className="rounded-full bg-[var(--erander-inverse-10)] px-3 py-1 text-xs font-bold text-content-inverse">
                 {errandMeta?.reference_code
                   ? `Ref ${errandMeta.reference_code}`
                   : "Editing errand"}
               </span>
 
               {errandMeta?.statusLabel ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-white">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--erander-inverse-10)] px-3 py-1 text-xs font-bold text-content-inverse">
                   <Clock3 size={13} aria-hidden="true" />
                   {errandMeta.statusLabel}
                 </span>
@@ -1388,14 +1658,14 @@ export default function ErrandForm({
               Edit your errand
             </h1>
 
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--erander-inverse-70)]">
               {config.label}. Update the request, then review your changes
               before saving.
             </p>
 
             <div className="mt-6 flex items-center gap-4">
               <div
-                className="h-2 flex-1 overflow-hidden rounded-full bg-white/15"
+                className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--erander-inverse-16)]"
                 role="progressbar"
                 aria-label="Request completion"
                 aria-valuemin={0}
@@ -1403,12 +1673,12 @@ export default function ErrandForm({
                 aria-valuenow={checklist.percent}
               >
                 <div
-                  className="h-full rounded-full bg-brand-green transition-[width] duration-500"
+                  className="h-full rounded-full bg-[var(--erander-action)] transition-[width] duration-500"
                   style={{ width: `${checklist.percent}%` }}
                 />
               </div>
 
-              <p className="shrink-0 text-sm font-bold tabular-nums text-white/85">
+              <p className="shrink-0 text-sm font-bold tabular-nums text-[var(--erander-inverse-70)]">
                 {checklist.completed} of {checklist.entries.length} ready
               </p>
             </div>
@@ -1464,15 +1734,27 @@ export default function ErrandForm({
               description="Start with the essentials so the right eranders understand your request."
             >
               <div className="space-y-6">
-                <ErrandCurrencySelector
-                  value={currency}
-                  onChange={setCurrency}
-                  disabled={isEdit || !editable}
-                />
+                <div className="space-y-3 sm:max-w-md">
+                  <Field label="Transaction currency" required>
+                    <CurrencySelect
+                      value={currency}
+                      onChange={setCurrency}
+                      disabled={!editable}
+                      label="Transaction currency"
+                    />
+                  </Field>
+                  <p className="flex items-start gap-2.5 rounded-xl bg-surface-muted px-3.5 py-3 text-xs leading-5 text-content-muted">
+                    <Info size={15} className="mt-0.5 shrink-0 text-brand-navy" aria-hidden="true" />
+                    <span>
+                      Your preferred currency is selected by default and applies to this errand and all proposals.{" "}
+                      <span className="font-bold text-content">Paystack checkout currently supports NGN only</span>
+                      ; other currencies can't be funded until their payment rails are configured.
+                    </span>
+                  </p>
+                </div>
                 {isEdit ? (
                   <p className="-mt-4 text-xs text-content-muted">
-                    The transaction currency is fixed after an errand is
-                    created.
+                    Changing the currency updates the budget symbol only. Existing offers and payments keep their original currency.
                   </p>
                 ) : null}
                 <Callout icon={config.icon || Info}>
@@ -1519,7 +1801,7 @@ export default function ErrandForm({
                 </FormField>
 
                 {categoryFields.length > 0 ? (
-                  <div className="rounded-2xl border border-line bg-surface-muted/40 p-4 sm:p-5">
+                  <div className="rounded-2xl border border-line bg-[color-mix(in_srgb,var(--erander-surface-muted)_40%,transparent)] p-4 sm:p-5">
                     <div className="mb-4">
                       <h3 className="text-sm font-extrabold text-content">
                         {selectedCategory?.label} details
@@ -1613,12 +1895,16 @@ export default function ErrandForm({
               icon={MapPin}
               done={checklist.done["errand-destination"]}
               hasError={sectionHasError("errand-destination")}
-              title="Destination address"
-              description="Tell your erander where the errand should be completed or delivered."
+              title="Errand address"
+              description={
+                businessMode
+                  ? "Where this errand takes place (for example, a service at your office or another site). Use your business address or add a new one."
+                  : "Where this errand takes place, for example when a service must be done at a location. Pickup and drop-off locations are added below."
+              }
             >
               {addressesLoading ? (
                 <div
-                  className="flex items-center gap-3 rounded-2xl bg-surface-muted/60 p-5 text-sm text-content-muted"
+                  className="flex items-center gap-3 rounded-2xl bg-[color-mix(in_srgb,var(--erander-surface-muted)_60%,transparent)] p-5 text-sm text-content-muted"
                   role="status"
                 >
                   <LoaderCircle
@@ -1645,17 +1931,17 @@ export default function ErrandForm({
                     />
                   ) : null}
 
-                  {destinationMode === "current" && currentDestination ? (
+                  <Reveal show={destinationMode === "current" && !!currentDestination}>
                     <div className="flex items-start gap-3 rounded-2xl border border-brand-navy bg-brand-pale p-4">
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-navy text-brand-mint">
                         <MapPin size={18} aria-hidden="true" />
                       </span>
                       <div className="min-w-0">
                         <p className="text-sm font-extrabold text-content">
-                          {currentDestination.label}
+                          {currentDestination?.label}
                         </p>
                         <p className="mt-1 break-words text-sm leading-6 text-content-muted">
-                          {currentDestination.description ||
+                          {currentDestination?.description ||
                             "Address details unavailable"}
                         </p>
                         <p className="mt-2 text-xs font-semibold text-success-dark">
@@ -1663,9 +1949,9 @@ export default function ErrandForm({
                         </p>
                       </div>
                     </div>
-                  ) : null}
+                  </Reveal>
 
-                  {destinationMode === "saved" && addresses.length > 0 ? (
+                  <Reveal show={destinationMode === "saved" && addresses.length > 0}>
                     <ul
                       className="max-h-80 space-y-2 overflow-y-auto pr-1"
                       role="radiogroup"
@@ -1733,10 +2019,10 @@ export default function ErrandForm({
                         );
                       })}
                     </ul>
-                  ) : null}
+                  </Reveal>
 
-                  {destinationMode === "new" ? (
-                    <div className="rounded-2xl border border-line bg-surface-muted/40 p-4 sm:p-6">
+                  <Reveal show={destinationMode === "new"}>
+                    <div className="rounded-2xl border border-line bg-[color-mix(in_srgb,var(--erander-surface-muted)_40%,transparent)] p-4 sm:p-6">
                       <h3 className="text-base font-extrabold text-content">
                         New destination
                       </h3>
@@ -1859,10 +2145,8 @@ export default function ErrandForm({
                                 )
                               }
                               placeholder="Choose location type"
-                              aria-label="Location type"
-                              aria-invalid={Boolean(
-                                errors.address_location_type,
-                              )}
+                              clearable={false}
+                              disabled={locked}
                             />
                           </FormField>
                         </div>
@@ -1881,7 +2165,7 @@ export default function ErrandForm({
                             }}
                           />
 
-                          {saveAddress ? (
+                          <Reveal show={saveAddress}>
                             <Switch
                               label="Make this my default address"
                               description="Preselect it for future requests."
@@ -1891,11 +2175,11 @@ export default function ErrandForm({
                                 clearErrorsFor("destination", "form");
                               }}
                             />
-                          ) : null}
+                          </Reveal>
                         </div>
                       ) : null}
                     </div>
-                  ) : null}
+                  </Reveal>
                 </div>
               )}
 
@@ -1913,7 +2197,7 @@ export default function ErrandForm({
                 description="List the items you need and their estimated prices."
               >
                 {items.length === 0 ? (
-                  <div className="flex flex-col items-center rounded-2xl border border-dashed border-line-strong bg-surface-muted/40 px-6 py-10 text-center">
+                  <div className="flex flex-col items-center rounded-2xl border border-dashed border-line-strong bg-[color-mix(in_srgb,var(--erander-surface-muted)_40%,transparent)] px-6 py-10 text-center">
                     <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-pale text-brand-navy">
                       <ShoppingBag size={22} aria-hidden="true" />
                     </span>
@@ -1960,8 +2244,11 @@ export default function ErrandForm({
                         );
 
                         return (
-                          <li
+                          <motion.li
                             key={index}
+                            initial={justAddedIndex === index ? { opacity: 0, y: 12, scale: 0.98 } : false}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
                             className="rounded-2xl border border-line bg-surface-white p-4 sm:p-5"
                           >
                             <div className="mb-4 flex items-center justify-between gap-3">
@@ -2097,7 +2384,7 @@ export default function ErrandForm({
                                 />
                               </div>
                             </details>
-                          </li>
+                          </motion.li>
                         );
                       })}
                     </ul>
@@ -2176,7 +2463,7 @@ export default function ErrandForm({
                 </div>
               </FormField>
 
-              {isShopping && itemSubtotal > 0 ? (
+              <Reveal show={isShopping && itemSubtotal > 0}>
                 <button
                   type="button"
                   onClick={() =>
@@ -2187,9 +2474,9 @@ export default function ErrandForm({
                   <ClipboardList size={13} aria-hidden="true" />
                   Use items total ({formatCurrency(itemSubtotal, currency)})
                 </button>
-              ) : null}
+              </Reveal>
 
-              {isShopping && totalIsValid && itemSubtotal > 0 ? (
+              <Reveal show={isShopping && totalIsValid && itemSubtotal > 0}>
                 <div className="mt-5 sm:max-w-sm">
                   <div className="flex items-baseline justify-between gap-3 text-sm">
                     <span className="text-content-muted">
@@ -2218,7 +2505,7 @@ export default function ErrandForm({
                     />
                   </div>
                 </div>
-              ) : null}
+              </Reveal>
 
               <div className="mt-5">
                 <Callout icon={Info} tone="amber">
@@ -2264,7 +2551,7 @@ export default function ErrandForm({
                       aria-invalid={Boolean(errors.scheduled_for)}
                     />
                   </div>
-                  {form.scheduled_for ? (
+                  <Reveal show={!!form.scheduled_for}>
                     <button
                       type="button"
                       onClick={() => updateField("scheduled_for", "")}
@@ -2273,7 +2560,7 @@ export default function ErrandForm({
                       <X size={12} aria-hidden="true" />
                       Clear, my timing is flexible
                     </button>
-                  ) : null}
+                  </Reveal>
                 </FormField>
 
                 <FormField
@@ -2301,7 +2588,7 @@ export default function ErrandForm({
                       aria-invalid={Boolean(errors.expires_at)}
                     />
                   </div>
-                  {form.expires_at ? (
+                  <Reveal show={!!form.expires_at}>
                     <button
                       type="button"
                       onClick={() => updateField("expires_at", "")}
@@ -2310,8 +2597,23 @@ export default function ErrandForm({
                       <X size={12} aria-hidden="true" />
                       Clear, use the default expiry
                     </button>
-                  ) : null}
+                  </Reveal>
                 </FormField>
+              </div>
+
+              <div className="mt-6 rounded-2xl border border-line bg-surface-white p-4">
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={form.listed_publicly !== false}
+                    onChange={(event) => updateField("listed_publicly", event.target.checked)}
+                    className="mt-1 h-4 w-4 rounded border-line text-brand-green focus:ring-brand-green"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-bold text-content">List this errand publicly</span>
+                    <span className="mt-1 block text-xs leading-5 text-content-muted">When enabled, eligible eranders can discover this errand in public listings. Turn it off to keep it private and use invitations instead.</span>
+                  </span>
+                </label>
               </div>
 
               <div className="mt-6">
@@ -2407,87 +2709,36 @@ export default function ErrandForm({
               </FormField>
             </FormSection>
 
-            {/* Locations */}
+            {/* Pickup locations (B) */}
             <FormSection
               id="errand-locations"
               icon={MapPin}
               optional
               hasError={sectionHasError("errand-locations")}
-              title="Route and service locations"
-              description="Add multiple pickup, drop-off or service locations. Each stop keeps its own contact and directions."
+              title="Pickup locations"
+              description="Where the erander should collect items. Add one for each place, each with its own contact and directions."
             >
-              <div className="space-y-3">
-                {stops.map((stop, index) => (
-                  <div
-                    key={index}
-                    className="rounded-2xl border border-line p-3"
-                  >
-                    <div className="mb-3 flex items-center justify-between">
-                      <strong className="text-xs">Location {index + 1}</strong>
-                      <button
-                        type="button"
-                        onClick={() => removeStop(index)}
-                        className="text-xs font-bold text-rose-600"
-                      >
-                        Remove
-                      </button>
-                    </div>
+              {renderStopList("pickup", "Add pickup location")}
+            </FormSection>
 
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <select
-                        value={stop.stop_type}
-                        onChange={(event) =>
-                          updateStop(index, "stop_type", event.target.value)
-                        }
-                        aria-label={`Location ${index + 1} type`}
-                        className={inputClass}
-                      >
-                        {STOP_TYPE_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-
-                      {STOP_FIELDS.map((field) => {
-                        const Control = field.multiline ? "textarea" : "input";
-
-                        return (
-                          <Control
-                            key={field.name}
-                            value={stop[field.name] || ""}
-                            onChange={(event) =>
-                              updateStop(
-                                index,
-                                field.name,
-                                field.name === "country_code"
-                                  ? event.target.value.toUpperCase().slice(0, 2)
-                                  : event.target.value,
-                              )
-                            }
-                            placeholder={field.label}
-                            aria-label={`Location ${index + 1}: ${field.label}`}
-                            inputMode={field.inputMode}
-                            rows={field.multiline ? 2 : undefined}
-                            className={`${inputClass} ${field.wide ? "sm:col-span-2" : ""}`}
-                          />
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-
-                <FieldError>{errors.stops}</FieldError>
-
-                <button
-                  type="button"
-                  disabled={stops.length >= MAX_STOPS}
-                  onClick={addStop}
-                  className="rounded-full bg-brand-pale px-4 py-2 text-xs font-extrabold text-brand-navy disabled:opacity-50"
-                >
-                  Add location
-                </button>
-              </div>
+            {/* Drop-off locations (C) */}
+            <FormSection
+              id="errand-dropoffs"
+              icon={MapPin}
+              optional
+              hasError={sectionHasError("errand-locations")}
+              title="Drop-off locations"
+              description={
+                businessMode
+                  ? "Where items should be delivered. This can be your business address or any other address, and you can add more than one."
+                  : "Where items should be delivered. You can add more than one drop-off."
+              }
+            >
+              {renderStopList("dropoff", "Add drop-off location")}
+              {stops.some((stop) => !["pickup", "dropoff"].includes(stop.stop_type))
+                ? renderStopList("intermediate", "Add other stop", { legacy: true })
+                : null}
+              <FieldError>{errors.stops}</FieldError>
             </FormSection>
 
             {/* Reference images */}
@@ -2498,35 +2749,18 @@ export default function ErrandForm({
               title="Reference images"
               description={`Attach up to ${MAX_IMAGES} images to help eranders understand the errand. Do not upload confidential documents or sensitive personal information.`}
             >
-              <input
-                type="file"
+              <FileInput
+                label="Reference images"
+                value={mediaFiles}
+                onChange={setMediaFiles}
+                onReject={(messages) => toast.error(messages[0])}
                 accept={ALLOWED_IMAGE_TYPES.join(",")}
-                multiple
+                allowedTypes={ALLOWED_IMAGE_TYPES}
+                maxFiles={MAX_IMAGES}
+                maxSizeMB={MAX_IMAGE_BYTES / (1024 * 1024)}
+                hint={`JPEG, PNG, WEBP or GIF · up to ${MAX_IMAGE_BYTES / (1024 * 1024)} MB each · max ${MAX_IMAGES} images`}
                 disabled={mediaFiles.length >= MAX_IMAGES}
-                onChange={selectImages}
-                aria-label="Reference images"
-                className={inputClass}
               />
-
-              {mediaFiles.length ? (
-                <ul className="mt-2 space-y-1">
-                  {mediaFiles.map((file, index) => (
-                    <li
-                      key={`${file.name}-${index}`}
-                      className="flex justify-between gap-2 text-xs"
-                    >
-                      <span className="truncate">{file.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => removeImage(index)}
-                        className="font-bold text-rose-600"
-                      >
-                        Remove
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
             </FormSection>
           </fieldset>
 
@@ -2542,6 +2776,31 @@ export default function ErrandForm({
           {actionBar}
         </div>
       </form>
+
+      <ConfirmDialog
+        open={savePrompt}
+        onClose={() => setSavePrompt(false)}
+        onConfirm={() => {
+          setSavePrompt(false);
+          handleSubmit(true);
+        }}
+        title="Save this as a business address?"
+        description="This errand will take place at a new address."
+        confirmLabel="Save and continue"
+        cancelLabel="Back to form"
+      >
+        Saving keeps it in your business address book as an additional address, so you can pick it for future errands.
+        <button
+          type="button"
+          onClick={() => {
+            setSavePrompt(false);
+            handleSubmit(false);
+          }}
+          className="mt-3 block text-xs font-extrabold text-brand-navy underline"
+        >
+          Continue without saving
+        </button>
+      </ConfirmDialog>
 
       {/* Review modal */}
       <Modal
@@ -2571,7 +2830,7 @@ export default function ErrandForm({
               Go back and edit
             </button>
 
-            <button
+              <button
               type="button"
               disabled={submitting}
               onClick={handleSubmit}
@@ -2602,14 +2861,14 @@ export default function ErrandForm({
         }
       >
         <div className="space-y-5 pb-1">
-          <div className="rounded-3xl bg-brand-navy p-5 text-white sm:p-6">
-            <p className="text-xs font-semibold text-white/70">
+          <div className="rounded-3xl bg-[var(--erander-brand)] p-5 text-content-inverse sm:p-6">
+            <p className="text-xs font-semibold text-[var(--erander-inverse-70)]">
               Estimated total budget
             </p>
             <p className="mt-1 break-words text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
               {formatCurrency(estimatedTotal, currency)}
             </p>
-            <p className="mt-2 text-xs leading-5 text-white/70">
+            <p className="mt-2 text-xs leading-5 text-[var(--erander-inverse-70)]">
               An estimate only. It does not authorise payment.
             </p>
           </div>

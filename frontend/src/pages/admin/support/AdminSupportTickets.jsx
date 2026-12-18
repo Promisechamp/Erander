@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import Select from "@/components/Select";
 import { listAdminSupportTickets } from "@/services/support/supportApi";
 import UserProfileModal from "../users/UserProfileModal";
-import RecordsCards from "../shared/data-table/RecordsCards";
+import RecordsCards from "@/components/data-table/RecordsCards";
 import {
 	Avatar,
 	CopyButton,
@@ -28,13 +28,13 @@ import {
 	SkeletonRows,
 	StatCard,
 	TruncatedText,
-} from "../shared/data-table/RecordsUI";
-import RecordsTable from "../shared/data-table/RecordsTable";
-import RecordsToolbar from "../shared/data-table/RecordsToolbar";
-import TextDialog from "../shared/data-table/TextDialog";
-import { BTN_GHOST, BTN_NAVY } from "../shared/data-table/recordsStyles";
-import useEntityDetails from "../shared/data-table/useEntityDetails";
-import useViewPrefs from "../shared/data-table/useViewPrefs";
+} from "@/components/data-table/RecordsUi";
+import RecordsTable from "@/components/data-table/RecordsTable";
+import RecordsToolbar from "@/components/data-table/RecordsToolbar";
+import TextDialog from "@/components/data-table/TextDialog";
+import { BTN_GHOST, BTN_NAVY } from "@/components/data-table/recordsStyles";
+import useEntityDetails from "../shared/records/useEntityDetails";
+import useViewPrefs from "@/components/data-table/useViewPrefs";
 import {
 	MAX_CARD_FIELDS,
 	PAGE_SIZES,
@@ -42,7 +42,7 @@ import {
 	copyText,
 	exportRows,
 	humanize,
-} from "../shared/data-table/recordsUtils";
+} from "@/components/data-table/recordsUtils";
 import AdminSupportTicketDetails from "./AdminSupportTicketDetails";
 import {
 	extractPagination,
@@ -1119,7 +1119,7 @@ export default function AdminSupportTickets() {
 			<section className="overflow-hidden rounded-3xl border border-line bg-surface-white">
 				<RecordsToolbar
 					title="Support ticket queue"
-					subtitle="Live support requests from ERANDER customers"
+					subtitle="Support requests from ERANDER customers"
 					searchInput={searchInput}
 					onSearchInput={setSearchInput}
 					searchRef={searchRef}
@@ -1246,7 +1246,7 @@ export default function AdminSupportTickets() {
 				{/* Loading, error and data */}
 
 				{loading ? (
-					prefs.view === "cards" ? (
+					(prefs.view === "cards" || prefs.view === "list") ? (
 						<SkeletonCards />
 					) : (
 						<SkeletonRows />
@@ -1279,8 +1279,9 @@ export default function AdminSupportTickets() {
 						onClear={clearFilters}
 						hasFilters={hasFilters}
 					/>
-				) : prefs.view === "cards" ? (
+				) : (prefs.view === "cards" || prefs.view === "list") ? (
 					<RecordsCards
+						layout={prefs.view === "list" ? "list" : "cards"}
 						rows={sortedRows}
 						fields={cardFields}
 						section="support"
@@ -1326,7 +1327,7 @@ export default function AdminSupportTickets() {
 										? totalRecords.toLocaleString()
 										: tickets.length.toLocaleString()
 								} records`
-							: "Live database records"}
+							: "Database records"}
 
 						{sortKey && prefs.view === "table"
 							? ` · sorted by ${humanize(sortKey)} (this page)`

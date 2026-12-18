@@ -870,19 +870,19 @@ export default function Modal({
 
               {/* Body */}
               <div
-                onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 4)}
-                className={`min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain bg-surface-white ${
-                  padded
-                    ? `px-5 pt-4 sm:px-7 ${
-                        footer
-                          ? "pb-5"
-                          : "pb-[max(1.25rem,env(safe-area-inset-bottom))]"
-                      }`
-                    : ""
-                } ${bodyClassName}`}
-              >
-                {children}
-              </div>
+  onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 4)}
+  className={`flex min-h-0 flex-1 flex-col bg-surface-white ${
+    padded
+      ? `overflow-y-auto touch-pan-y px-5 pt-4 sm:px-7 ${
+          footer
+            ? "pb-5"
+            : "pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+        }`
+      : "overflow-hidden"
+  } ${bodyClassName}`}
+>
+  {children}
+</div>
 
               {/* Footer */}
               {footer ? (

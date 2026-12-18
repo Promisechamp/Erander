@@ -40,8 +40,9 @@ export function groupByMonth(items) {
 /*                                 ATTACHMENTS                                */
 /* -------------------------------------------------------------------------- */
 
-export function attachmentUrl(attachmentId) {
-  return `${import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, "")}/chats/attachments/${attachmentId}`;
+export function attachmentUrl(attachmentId, business = false) {
+  const base = business ? "/business/chats" : "/chats";
+  return `${import.meta.env.VITE_API_BASE_URL?.replace(/\/+$/, "")}${base}/attachments/${attachmentId}`;
 }
 
 /** Attachments are private (cookie-authenticated), so a plain <a download> will not work. */
@@ -60,14 +61,14 @@ export async function downloadAttachment(src, filename = "chat-image") {
 }
 
 /** Turns thread messages into lightbox / grid items (oldest → newest). */
-export function buildMediaItems(messages, { userId, otherName } = {}) {
+export function buildMediaItems(messages, { userId, otherName, business = false, urlFor } = {}) {
   return messages
     .filter((message) => message.attachment_id)
     .map((message) => {
       const mine = message.sender_id === userId;
       return {
         id: message.id,
-        src: attachmentUrl(message.attachment_id),
+        src: typeof urlFor === "function" ? urlFor(message.attachment_id) : attachmentUrl(message.attachment_id, business),
         alt: message.original_filename || "Chat image",
         filename: message.original_filename || "chat-image",
         createdAt: message.created_at,
@@ -185,4 +186,29 @@ export async function fetchAllChatMessages(chatId, { pageSize = 100, maxPages = 
 
   const messages = [...byId.values()].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   return { chat, messages };
+}
+
+/**
+ * Same walk-backwards loader as `fetchAllChatMessages`, but source-agnostic:
+ * `fetchPage({ before, limit })` must resolve to an array of messages
+ * (oldest → newest) with `id` and `created_at`. Used by the team discussion.
+ */
+export async function fetchAllPagedMessages(fetchPage, { pageSize = 100, maxPages = 50, onProgress } = {}) {
+  const byId = new Map();
+  let batch = (await fetchPage({ limit: pageSize })) || [];
+  batch.forEach((message) => byId.set(message.id, message));
+  onProgress?.(byId.size);
+
+  let pages = 1;
+  while (batch.length === pageSize && pages < maxPages) {
+    const oldest = batch.reduce((a, b) => (new Date(a.created_at) <= new Date(b.created_at) ? a : b));
+    batch = (await fetchPage({ before: oldest.created_at, limit: pageSize })) || [];
+    const sizeBefore = byId.size;
+    batch.forEach((message) => byId.set(message.id, message));
+    if (byId.size === sizeBefore) break;
+    pages += 1;
+    onProgress?.(byId.size);
+  }
+
+  return [...byId.values()].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
 }

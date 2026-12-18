@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Check,
   AlertTriangle,
@@ -6,6 +8,7 @@ import {
   Wallet,
   UserRound,
   ChevronDown,
+  History,
 } from "lucide-react";
 
 import {
@@ -214,6 +217,17 @@ const getCustomerName = (errand) =>
     getValue(errand, ["customer", "requested_by_profile", "requester"], null)
   );
 
+/**
+ * Resolve a person's label from the current viewer's perspective:
+ * - If the viewer IS that person, return "You".
+ * - Otherwise return the stored display name, or a sensible fallback.
+ */
+const viewerAdjustedCustomer = (customerName, viewerRole) =>
+  viewerRole === "customer" ? "You" : customerName || "The customer";
+
+const viewerAdjustedErander = (assignedEranderName, viewerRole) =>
+  viewerRole === "erander" ? "You" : assignedEranderName || "The erander";
+
 const getReleaseStatus = (fundRelease) => {
   const releaseRequest = getReleaseRequest(fundRelease);
 
@@ -415,6 +429,13 @@ const getMilestoneState = (index, completedIndex, currentStage) => {
   return "upcoming";
 };
 
+/**
+ * Viewer-aware, human milestone copy.
+ *
+ * Rules:
+ * - The viewer is shown as "You" when the milestone is about them.
+ * - Otherwise the other party's name is used, with sensible fallbacks.
+ */
 const getMilestoneDescription = ({
   milestone,
   currentStage,
@@ -434,171 +455,231 @@ const getMilestoneDescription = ({
     return "This errand has expired.";
   }
 
-  if (milestone.key === "created") {
-    return viewerRole === "customer"
-      ? "You created this errand."
-      : customerName
-        ? `${customerName} created this errand.`
-        : "The customer created this errand.";
-  }
+  const customer = viewerAdjustedCustomer(customerName, viewerRole);
+  const erander = viewerAdjustedErander(assignedEranderName, viewerRole);
 
-  if (milestone.key === "assigned") {
-    return viewerRole === "customer"
-      ? assignedEranderName
+  switch (milestone.key) {
+    case "created":
+      return `${customer} created this errand.`;
+
+    case "assigned":
+      if (viewerRole === "erander") {
+        return "You have been selected for this errand.";
+      }
+      return assignedEranderName
         ? `${assignedEranderName} was assigned to this errand.`
-        : "An erander was assigned to this errand."
-      : "You have been selected for this errand.";
-  }
+        : "An erander was assigned to this errand.";
 
-  return milestone.description;
+    case "funded":
+      return viewerRole === "customer"
+        ? "You funded the errand."
+        : `${customer} funded the errand.`;
+
+    case "release_requested":
+      return viewerRole === "erander"
+        ? "You requested release of the execution funds."
+        : `${erander} requested release of the execution funds.`;
+
+    case "release_approved":
+      return viewerRole === "customer"
+        ? "You approved the fund-release request."
+        : `${customer} approved the fund-release request.`;
+
+    case "release_processing":
+      return "The execution-fund transfer is being processed by the payment provider.";
+
+    case "funds_released":
+      return viewerRole === "erander"
+        ? "The execution funds were released to you."
+        : `The execution funds were released to ${erander}.`;
+
+    case "in_progress":
+      return viewerRole === "erander"
+        ? "You are carrying out this errand."
+        : `${erander} is carrying out this errand.`;
+
+    case "completed":
+      return viewerRole === "erander"
+        ? "You completed this errand."
+        : `${erander} completed this errand.`;
+
+    default:
+      return milestone.description;
+  }
 };
 
 /* -------------------------------------------------------------------------- */
-/*                                  RAIL NODE                                 */
+/*                         PRESENTATION (tokens only)                         */
 /* -------------------------------------------------------------------------- */
 
-function RailNode({ state }) {
+const EASE = [0.22, 1, 0.36, 1];
+
+/* ------------------------------- Rail node -------------------------------- */
+
+function RailNode({ state, reduce }) {
+  const base = "relative z-10 grid h-8 w-8 place-items-center rounded-full";
+
   if (state === "done") {
     return (
-      <span className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full bg-brand-navy text-brand-mint">
+      <motion.span
+        initial={reduce ? false : { scale: 0.5, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ type: "spring", stiffness: 380, damping: 22 }}
+        className={`${base} bg-[var(--erander-brand)] text-[color:var(--erander-action)]`}
+      >
         <Check size={15} strokeWidth={3} />
-      </span>
+      </motion.span>
     );
   }
 
   if (state === "current") {
     return (
-      <span className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full bg-brand-green text-brand-navy ring-4 ring-brand-pale">
-        <Check size={15} strokeWidth={3} />
+      <span className="relative z-10 grid h-8 w-8 place-items-center">
+        {!reduce ? (
+          <motion.span
+            aria-hidden="true"
+            className="absolute inset-0 rounded-full bg-[var(--erander-action)]"
+            animate={{ scale: [1, 1.9], opacity: [0.4, 0] }}
+            transition={{ duration: 1.8, repeat: Infinity, ease: "easeOut" }}
+          />
+        ) : null}
+        <motion.span
+          initial={reduce ? false : { scale: 0.5 }}
+          animate={{ scale: 1 }}
+          transition={{ type: "spring", stiffness: 380, damping: 20 }}
+          className={`${base} bg-[var(--erander-action)] text-[color:var(--erander-brand)] ring-4 ring-[color:var(--erander-action-ring)]`}
+        >
+          <Check size={15} strokeWidth={3} />
+        </motion.span>
       </span>
     );
   }
 
   if (state === "disputed") {
     return (
-      <span className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full bg-rose-50 text-rose-600 ring-1 ring-rose-200">
+      <span className={`${base} bg-[var(--erander-danger-soft)] text-[color:var(--erander-danger-text)] ring-1 ring-[color:var(--erander-danger-border)]`}>
         <AlertTriangle size={15} />
       </span>
     );
   }
 
-  if (state === "cancelled" || state === "expired") {
+  if (state === "cancelled" || state === "expired" || state === "closed") {
     return (
-      <span className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full bg-surface-muted text-content-muted">
+      <span className={`${base} bg-[var(--erander-surface-muted)] text-[color:var(--erander-text-muted)] ring-1 ring-[color:var(--erander-border)]`}>
         <XCircle size={15} />
       </span>
     );
   }
 
   return (
-    <span className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 border-dashed border-line-strong bg-surface-white" />
+    <span className={`${base} border-2 border-dashed border-[color:var(--erander-border-strong)] bg-surface-white`} />
   );
 }
 
-function RailStep({ milestone, state, index, total, completedIndex }) {
+function Connector({ side, filled, delay, reduce }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`absolute top-[15px] h-0.5 w-1/2 overflow-hidden bg-[var(--erander-border)] ${side === "left" ? "left-0" : "right-0"}`}
+    >
+      <motion.span
+        className="block h-full w-full origin-left bg-[var(--erander-brand)]"
+        initial={reduce ? false : { scaleX: 0 }}
+        animate={{ scaleX: filled ? 1 : 0 }}
+        transition={{ duration: 0.45, delay, ease: EASE }}
+      />
+    </span>
+  );
+}
+
+function RailStep({ milestone, state, index, total, completedIndex, reduce }) {
+  const ref = useRef(null);
   const leftFilled = index > 0 && index <= completedIndex && state !== "upcoming";
   const rightFilled = index < completedIndex && ["done", "current"].includes(state);
-
   const muted = state === "upcoming";
 
+  // Keep the current step in view on narrow screens.
+  useEffect(() => {
+    if (state === "current") {
+      ref.current?.scrollIntoView({ inline: "center", block: "nearest" });
+    }
+  }, [state]);
+
   return (
-    <li
-      className="mt-2 relative flex min-w-[96px] flex-1 snap-start flex-col items-center px-1 text-center"
+    <motion.li
+      ref={ref}
+      initial={reduce ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, delay: index * 0.06, ease: EASE }}
+      className="relative mt-3 flex min-w-[96px] flex-1 snap-start flex-col items-center px-1 text-center"
       aria-current={state === "current" ? "step" : undefined}
     >
-      {index > 0 && (
-        <span
-          aria-hidden="true"
-          className={`absolute left-0 top-[15px] h-0.5 w-1/2 ${
-            leftFilled ? "bg-brand-navy" : "bg-line"
-          }`}
-        />
-      )}
+      {index > 0 && <Connector side="left" filled={leftFilled} delay={index * 0.06} reduce={reduce} />}
+      {index < total - 1 && <Connector side="right" filled={rightFilled} delay={index * 0.06 + 0.1} reduce={reduce} />}
 
-      {index < total - 1 && (
-        <span
-          aria-hidden="true"
-          className={`absolute right-0 top-[15px] h-0.5 w-1/2 ${
-            rightFilled ? "bg-brand-navy" : "bg-line"
-          }`}
-        />
-      )}
-
-      <RailNode state={state} />
+      <RailNode state={state} reduce={reduce} />
 
       <span
-        className={`mt-2.5 text-xs text-nowrap leading-4 ${
+        className={`mt-2.5 text-nowrap text-xs leading-4 ${
           state === "current"
-            ? "font-extrabold text-content"
+            ? "font-extrabold text-[color:var(--erander-text)]"
             : muted
-              ? "font-medium text-content-subtle"
-              : "font-semibold text-content-muted"
+              ? "font-medium text-[color:var(--erander-text-subtle)]"
+              : "font-semibold text-[color:var(--erander-text-muted)]"
         }`}
       >
         {milestone.short}
       </span>
-    </li>
+    </motion.li>
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/*                               FOCUS + HISTORY                              */
-/* -------------------------------------------------------------------------- */
+/* ----------------------------- Focus + status ----------------------------- */
 
-function ExceptionalStatus({ status }) {
-  if (!["disputed", "cancelled", "expired"].includes(status)) {
-    return null;
-  }
-
+function ExceptionalStatus({ status, viewerRole }) {
   const config = {
     disputed: {
       title: "Errand under review",
       description:
-        "Progress is paused while the dispute is reviewed. Updates will appear here as the review progresses.",
-      className: "border-rose-400 bg-rose-50",
-      titleClassName: "text-rose-900",
-      descriptionClassName: "text-rose-800",
+        viewerRole === "erander"
+          ? "You are involved in a dispute on this errand. Progress is paused while the dispute is reviewed."
+          : "Progress is paused while the dispute is reviewed. Updates will appear here as the review progresses.",
+      box: "border-[color:var(--erander-danger)] bg-[var(--erander-danger-soft)]",
+      title_: "text-[color:var(--erander-danger-text)]",
+      text: "text-[color:var(--erander-danger-text)]/85",
       icon: AlertTriangle,
     },
     cancelled: {
       title: "Errand cancelled",
       description:
-        "This errand has been cancelled. Refer to the errand record for further details.",
-      className: "border-line-strong bg-surface",
-      titleClassName: "text-content",
-      descriptionClassName: "text-content-muted",
+        viewerRole === "customer"
+          ? "You cancelled this errand. Refer to the errand record for further details."
+          : "This errand has been cancelled. Refer to the errand record for further details.",
+      box: "border-[color:var(--erander-border-strong)] bg-[var(--erander-surface-muted)]",
+      title_: "text-[color:var(--erander-text)]",
+      text: "text-[color:var(--erander-text-muted)]",
       icon: XCircle,
     },
     expired: {
       title: "Errand expired",
       description: "This errand has expired and is no longer progressing.",
-      className: "border-amber-400 bg-amber-50",
-      titleClassName: "text-amber-900",
-      descriptionClassName: "text-amber-800",
+      box: "border-[color:var(--erander-warning)] bg-[var(--erander-warning-soft)]",
+      title_: "text-[color:var(--erander-warning-text)]",
+      text: "text-[color:var(--erander-warning-text)]/85",
       icon: AlertTriangle,
     },
   };
 
   const item = config[status];
+  if (!item) return null;
   const Icon = item.icon;
 
   return (
-    <div
-      role="status"
-      className={`mt-5 flex items-start gap-3 rounded-r-2xl border-l-4 p-4 ${item.className}`}
-    >
-      <Icon size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
-
+    <div role="status" className={`mt-6 flex items-start gap-3 rounded-r-2xl border-l-4 p-4 ${item.box}`}>
+      <Icon size={18} className={`mt-0.5 shrink-0 ${item.title_}`} aria-hidden="true" />
       <div className="min-w-0">
-        <p className={`text-sm font-bold ${item.titleClassName}`}>
-          {item.title}
-        </p>
-
-        <p
-          className={`mt-1 text-sm leading-6 ${item.descriptionClassName}`}
-        >
-          {item.description}
-        </p>
+        <p className={`text-sm font-extrabold ${item.title_}`}>{item.title}</p>
+        <p className={`mt-1 text-sm leading-6 ${item.text}`}>{item.description}</p>
       </div>
     </div>
   );
@@ -616,40 +697,43 @@ function FocusPanel({
   const formatted = formatDateTime(timestamp);
 
   return (
-    <div className="mt-6 flex flex-col gap-4 rounded-2xl bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-      <div className="min-w-0">
-        <p className="text-xs font-semibold text-content-muted">
-          Current stage
-        </p>
+    <div className="mt-6 flex flex-col gap-4 rounded-2xl border border-[color:var(--erander-border-soft)] bg-[var(--erander-surface)] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+      <div className="flex min-w-0 items-start gap-3.5">
+        <span
+          aria-hidden="true"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[var(--erander-action-soft)] text-[color:var(--erander-brand)] ring-1 ring-inset ring-[color:var(--erander-action-ring)]"
+        >
+          <Check size={19} strokeWidth={2.75} />
+        </span>
 
-        <p className="mt-1 text-lg font-extrabold tracking-tight text-content">
-          {milestone.label}
-        </p>
-
-        <p className="mt-1 max-w-xl text-sm leading-6 text-content-muted">
-          {description}
-        </p>
-
-        {formatted && (
-          <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-content-muted">
-            <Clock3 size={13} aria-hidden="true" />
-            <span className="font-bold text-content">
-              {formatted.relativeTime}
-            </span>
-            on {formatted.exactTime}
+        <div className="min-w-0">
+          <p className="text-[11px] font-extrabold uppercase tracking-wider text-[color:var(--erander-text-subtle)]">
+            Current stage
           </p>
-        )}
+          <p className="mt-0.5 text-lg font-extrabold tracking-tight text-[color:var(--erander-text)]">
+            {milestone.label}
+          </p>
+          <p className="mt-1 max-w-xl text-sm leading-6 text-[color:var(--erander-text-muted)]">
+            {description}
+          </p>
+
+          {formatted && (
+            <p className="mt-2 inline-flex flex-wrap items-center gap-1.5 text-xs font-medium text-[color:var(--erander-text-muted)]">
+              <Clock3 size={13} aria-hidden="true" />
+              <span className="font-bold text-[color:var(--erander-text)]">{formatted.relativeTime}</span>
+              <span>· {formatted.exactTime}</span>
+            </p>
+          )}
+        </div>
       </div>
 
       <div className="flex shrink-0 flex-col items-stretch gap-3 sm:items-end">
-        {showAssignedErander &&
-          viewerRole !== "erander" &&
-          assignedEranderName && (
-            <span className="inline-flex items-center gap-2 rounded-full bg-surface-white px-3 py-1.5 text-xs font-semibold text-content shadow-sm ring-1 ring-line-soft">
-              <UserRound size={14} aria-hidden="true" />
-              {assignedEranderName}
-            </span>
-          )}
+        {showAssignedErander && viewerRole !== "erander" && assignedEranderName && (
+          <span className="inline-flex items-center gap-2 self-start rounded-full bg-surface-white px-3 py-1.5 text-xs font-bold text-[color:var(--erander-text)] shadow-sm ring-1 ring-[color:var(--erander-border)] sm:self-auto">
+            <UserRound size={14} aria-hidden="true" />
+            {assignedEranderName}
+          </span>
+        )}
 
         {fundCta}
       </div>
@@ -657,44 +741,54 @@ function FocusPanel({
   );
 }
 
-function HistoryList({ items }) {
+/* --------------------------------- History -------------------------------- */
+
+function HistoryList({ items, reduce }) {
   return (
-    <ol className="divide-y divide-line-soft">
-      {items.map(({ milestone, state, timestamp, description }) => {
+    <ol className="relative mt-2 space-y-1 pl-7">
+      <span
+        aria-hidden="true"
+        className="absolute bottom-3 left-[9px] top-3 w-px bg-[var(--erander-border)]"
+      />
+
+      {items.map(({ milestone, state, timestamp, description }, i) => {
         const formatted = formatDateTime(timestamp);
         const reached = state === "done" || state === "current";
 
         return (
-          <li
+          <motion.li
             key={milestone.key}
-            className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1 py-3"
+            initial={reduce ? false : { opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.25, delay: i * 0.035, ease: EASE }}
+            className="relative flex flex-wrap items-start justify-between gap-x-6 gap-y-1 py-2.5"
           >
+            <span
+              aria-hidden="true"
+              className={`absolute -left-7 top-3.5 grid h-[19px] w-[19px] place-items-center rounded-full ring-4 ring-surface-white ${
+                state === "current"
+                  ? "bg-[var(--erander-action)] text-[color:var(--erander-brand)]"
+                  : reached
+                    ? "bg-[var(--erander-brand)] text-[color:var(--erander-action)]"
+                    : "border-2 border-dashed border-[color:var(--erander-border-strong)] bg-surface-white"
+              }`}
+            >
+              {reached ? <Check size={10} strokeWidth={3.5} /> : null}
+            </span>
+
             <div className="min-w-0 flex-1">
-              <p
-                className={`text-sm font-bold ${
-                  reached ? "text-content" : "text-content-subtle"
-                }`}
-              >
+              <p className={`text-sm font-bold ${reached ? "text-[color:var(--erander-text)]" : "text-[color:var(--erander-text-subtle)]"}`}>
                 {milestone.label}
               </p>
-
-              <p
-                className={`mt-0.5 text-xs leading-5 ${
-                  reached ? "text-content-muted" : "text-content-subtle"
-                }`}
-              >
+              <p className={`mt-0.5 text-xs leading-5 ${reached ? "text-[color:var(--erander-text-muted)]" : "text-[color:var(--erander-text-subtle)]"}`}>
                 {description}
               </p>
             </div>
 
-            <p className="shrink-0 text-xs font-medium text-content-muted sm:text-right">
-              {formatted
-                ? formatted.exactTime
-                : reached
-                  ? "Date and time not available"
-                  : "Not reached yet"}
+            <p className="shrink-0 text-xs font-medium text-[color:var(--erander-text-muted)] sm:text-right">
+              {formatted ? formatted.exactTime : reached ? "Date and time not available" : "Not reached yet"}
             </p>
-          </li>
+          </motion.li>
         );
       })}
     </ol>
@@ -717,35 +811,18 @@ export default function ProgressTracker({
   viewerRole = "customer",
   compact = false,
 }) {
-  const completedIndex = getCompletedMilestoneIndex(
-    errand,
-    payment,
-    fundRelease
-  );
+  const reduce = useReducedMotion();
+  const [historyOpen, setHistoryOpen] = useState(false);
 
+  const completedIndex = getCompletedMilestoneIndex(errand, payment, fundRelease);
   const currentStage = getCurrentStage(errand, payment, fundRelease);
-
-  const assignedEranderName = getAssignedEranderName(
-    errand,
-    suppliedEranderName
-  );
-
+  const assignedEranderName = getAssignedEranderName(errand, suppliedEranderName);
   const customerName = getCustomerName(errand);
-
-  const exceptional = ["disputed", "cancelled", "expired"].includes(
-    currentStage
-  );
+  const exceptional = ["disputed", "cancelled", "expired", "closed"].includes(currentStage);
 
   const visibleMilestones = compact
     ? MILESTONES.filter((milestone) =>
-        [
-          "created",
-          "assigned",
-          "funded",
-          "funds_released",
-          "in_progress",
-          "completed",
-        ].includes(milestone.key)
+        ["created", "assigned", "funded", "funds_released", "in_progress", "completed"].includes(milestone.key)
       )
     : MILESTONES;
 
@@ -756,12 +833,7 @@ export default function ProgressTracker({
       milestone,
       index,
       state: getMilestoneState(index, completedIndex, currentStage),
-      timestamp: getMilestoneTimestamp(
-        milestone.key,
-        timestamps,
-        errand,
-        fundRelease
-      ),
+      timestamp: getMilestoneTimestamp(milestone.key, timestamps, errand, fundRelease),
       description: getMilestoneDescription({
         milestone,
         currentStage,
@@ -772,39 +844,74 @@ export default function ProgressTracker({
     };
   });
 
-  const focusMilestone =
-    MILESTONES[completedIndex] || MILESTONES[0];
-
+  const focusMilestone = MILESTONES[completedIndex] || MILESTONES[0];
   const focusRow =
-    rows.find((row) => row.milestone.key === focusMilestone.key) ||
-    rows[rows.length - 1];
+    rows.find((row) => row.milestone.key === focusMilestone.key) || rows[rows.length - 1];
+
+  const railCompleted =
+    rows.findIndex((item) => item.state === "current") >= 0
+      ? rows.findIndex((item) => item.state === "current")
+      : exceptional
+        ? rows.findIndex((item) => item.index === completedIndex)
+        : completedIndex;
+
+  const stepNumber = Math.max(0, railCompleted) + 1;
+  const percent = Math.min(100, Math.round((stepNumber / rows.length) * 100));
 
   const fundCta =
     canFund && currentStage === "assigned" && onFundNow ? (
-      <button
+      <motion.button
         type="button"
         onClick={onFundNow}
-        className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-navy px-5 py-2.5 text-sm font-bold text-content-inverse shadow-sm transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint focus-visible:ring-offset-2"
+        whileHover={reduce ? undefined : { y: -1 }}
+        whileTap={reduce ? undefined : { scale: 0.97 }}
+        className="btn-primary"
       >
         <Wallet size={16} aria-hidden="true" />
         Fund this errand
-      </button>
+      </motion.button>
     ) : null;
 
+  const stageKey = exceptional ? currentStage : focusRow.milestone.key;
+
   return (
-    <section
+    <motion.section
       aria-label="Errand progress"
-      className="rounded-3xl border border-line bg-surface-white p-5 shadow-erander-card sm:p-6"
+      initial={reduce ? false : { opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: EASE }}
+      className="erander-card p-5 sm:p-6"
     >
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-lg font-extrabold tracking-tight text-content">
-          Errand progress
-        </h3>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="section-title">Errand progress</h3>
+          <p className="section-subtitle tabular-nums">
+            {exceptional ? "Progress paused" : `Step ${stepNumber} of ${rows.length}`}
+          </p>
+        </div>
 
         <StatusBadge status={getValue(errand, ["status"], "unknown")} />
       </div>
 
-      <div className="-mx-1 overflow-x-auto pb-2">
+      {/* Overall progress */}
+      <div
+        className="mt-4 h-1.5 overflow-hidden rounded-full bg-[var(--erander-surface-muted)]"
+        role="progressbar"
+        aria-label="Errand progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={exceptional ? undefined : percent}
+      >
+        <motion.div
+          className={`h-full rounded-full ${exceptional ? "bg-[var(--erander-border-strong)]" : "bg-[var(--erander-action)]"}`}
+          initial={reduce ? false : { width: 0 }}
+          animate={{ width: `${percent}%` }}
+          transition={{ duration: 0.7, ease: EASE }}
+        />
+      </div>
+
+      {/* Rail */}
+      <div className="-mx-1 mt-4 overflow-x-auto pb-2">
         <ol className="flex min-w-max snap-x sm:min-w-0">
           {rows.map((row, position) => (
             <RailStep
@@ -813,48 +920,73 @@ export default function ProgressTracker({
               state={row.state}
               index={position}
               total={rows.length}
-              completedIndex={
-                rows.findIndex((item) => item.state === "current") >= 0
-                  ? rows.findIndex((item) => item.state === "current")
-                  : exceptional
-                    ? rows.findIndex(
-                        (item) => item.index === completedIndex
-                      )
-                    : completedIndex
-              }
+              completedIndex={railCompleted}
+              reduce={reduce}
             />
           ))}
         </ol>
       </div>
 
-      {exceptional ? (
-        <ExceptionalStatus status={currentStage} />
-      ) : (
-        <FocusPanel
-          milestone={focusRow.milestone}
-          description={focusRow.description}
-          timestamp={focusRow.timestamp}
-          assignedEranderName={assignedEranderName}
-          showAssignedErander={showAssignedErander}
-          viewerRole={viewerRole}
-          fundCta={fundCta}
-        />
-      )}
+      {/* Focus / exceptional status cross-fades when the stage changes */}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={stageKey}
+          initial={reduce ? false : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.25, ease: EASE }}
+        >
+          {exceptional ? (
+            <ExceptionalStatus status={currentStage} viewerRole={viewerRole} />
+          ) : (
+            <FocusPanel
+              milestone={focusRow.milestone}
+              description={focusRow.description}
+              timestamp={focusRow.timestamp}
+              assignedEranderName={assignedEranderName}
+              showAssignedErander={showAssignedErander}
+              viewerRole={viewerRole}
+              fundCta={fundCta}
+            />
+          )}
+        </motion.div>
+      </AnimatePresence>
 
-      <details className="group mt-5">
-        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-content-muted transition hover:text-content [&::-webkit-details-marker]:hidden">
-          <ChevronDown
-            size={16}
+      {/* History */}
+      <div className="mt-5 border-t border-[color:var(--erander-border-soft)] pt-4">
+        <button
+          type="button"
+          onClick={() => setHistoryOpen((open) => !open)}
+          aria-expanded={historyOpen}
+          className="flex min-h-10 w-full items-center gap-2 rounded-lg text-sm font-bold text-[color:var(--erander-text-muted)] transition hover:text-[color:var(--erander-text)] focus-visible:outline-none"
+        >
+          <History size={16} aria-hidden="true" />
+          {historyOpen ? "Hide full history" : "Show full history"}
+          <motion.span
             aria-hidden="true"
-            className="transition-transform group-open:rotate-180"
-          />
-          Show full history
-        </summary>
+            className="ml-auto"
+            animate={{ rotate: historyOpen ? 180 : 0 }}
+            transition={{ duration: 0.25, ease: EASE }}
+          >
+            <ChevronDown size={16} />
+          </motion.span>
+        </button>
 
-        <div className="mt-3">
-          <HistoryList items={rows} />
-        </div>
-      </details>
-    </section>
+        <AnimatePresence initial={false}>
+          {historyOpen ? (
+            <motion.div
+              key="history"
+              initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+              animate={reduce ? { opacity: 1 } : { height: "auto", opacity: 1 }}
+              exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+              transition={{ duration: 0.3, ease: EASE }}
+              className="overflow-hidden"
+            >
+              <HistoryList items={rows} reduce={reduce} />
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
+    </motion.section>
   );
 }

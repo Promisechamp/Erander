@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { SelectInput } from "@/components/ui";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import Checkbox from "@/components/Checkbox";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertCircle,
@@ -24,7 +28,7 @@ import {
   Mail,
 } from "lucide-react";
 
-import DashboardLayout from "@/components/layout/DashboardLayout";
+import { PersonalShell } from "@/workspaces/shells";
 import Modal from "@/components/Modal";
 
 import {
@@ -35,6 +39,7 @@ import {
   setMyDefaultAddress,
   updateMyAddress,
   updateMyProfile,
+  uploadMyProfileImage,
 } from "@/services/profiles/profilesApi";
 
 import {
@@ -43,17 +48,16 @@ import {
 } from "@/services/errands/eranderDiscoveryApi";
 
 /* =========================================================
-   DESIGN PRIMITIVES (all colours come from index.css tokens)
+   DESIGN PRIMITIVES
 ========================================================= */
 
 const CARD_SHADOW = "shadow-[var(--shadow-erander-card)]";
 
 const inputClass =
-  "w-full rounded-2xl bg-[var(--erander-surface-muted)] px-4 py-3.5 text-sm font-medium text-[var(--erander-text)] outline-none transition placeholder:text-[var(--erander-text-subtle)] focus:bg-white focus:shadow-[var(--ring-action)] focus-visible:outline-none read-only:cursor-not-allowed read-only:opacity-70";
+  "w-full rounded-2xl bg-[var(--erander-surface-muted)] px-4 py-3.5 text-sm font-medium text-[var(--erander-text)] outline-none transition placeholder:text-[var(--erander-text-subtle)] focus:bg-surface-white focus:shadow-[var(--ring-action)] focus-visible:outline-none read-only:cursor-not-allowed read-only:opacity-70";
 
-// Same input, for use on top of a muted tile
 const inputOnTile =
-  "w-full rounded-2xl bg-white px-4 py-3.5 text-sm font-medium text-[var(--erander-text)] outline-none transition placeholder:text-[var(--erander-text-subtle)] focus:shadow-[var(--ring-action)] focus-visible:outline-none";
+  "w-full rounded-2xl bg-surface-white px-4 py-3.5 text-sm font-medium text-[var(--erander-text)] outline-none transition placeholder:text-[var(--erander-text-subtle)] focus:shadow-[var(--ring-action)] focus-visible:outline-none";
 
 const labelClass =
   "mb-1.5 block text-[13px] font-bold text-[var(--erander-text)]";
@@ -62,7 +66,7 @@ const tileLabelClass =
   "block text-xs font-bold text-[var(--erander-text-muted)]";
 
 const pillAction =
-  "inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-bold transition hover:brightness-95 disabled:opacity-50";
+  "inline-flex items-center gap-1.5 rounded-full bg-surface-white px-3 py-2 text-xs font-bold transition hover:brightness-95 disabled:opacity-50";
 
 const CATEGORIES = [
   ["shopping", "Shopping & groceries"],
@@ -298,7 +302,7 @@ function SectionCard({ id, children, className = "" }) {
   return (
     <section
       id={id}
-      className={`rounded-[1.75rem] bg-white p-5 sm:p-7 ${CARD_SHADOW} ${className}`}
+      className={`rounded-[1.75rem] bg-surface-white p-5 sm:p-7 ${CARD_SHADOW} ${className}`}
     >
       {children}
     </section>
@@ -350,7 +354,7 @@ function Switch({ checked, onChange, label }) {
       }`}
     >
       <span
-        className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+        className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-surface-white shadow transition-transform ${
           checked ? "translate-x-5" : ""
         }`}
       />
@@ -371,7 +375,6 @@ function StatTile({ value, label }) {
   );
 }
 
-/* Read-only value tile used in view mode */
 function ReadField({ label, value, className = "" }) {
   return (
     <div
@@ -416,14 +419,14 @@ function WeekStrip({ availability }) {
             key={day}
             className={`rounded-2xl px-1 py-3 text-center transition ${
               on
-                ? "bg-[var(--erander-brand)] text-white"
+                ? "bg-[var(--erander-brand)] text-content-inverse"
                 : "bg-[var(--erander-surface-muted)] text-[var(--erander-text-subtle)]"
             }`}
           >
             <p className="text-xs font-extrabold">{day.slice(0, 3)}</p>
             <p
               className={`mt-1 text-[10px] font-bold ${
-                on ? "text-[var(--erander-signal)]" : ""
+                on ? "text-[var(--erander-action)]" : ""
               }`}
             >
               {on ? formatHours(minutes) : "Off"}
@@ -456,7 +459,7 @@ function AddressFields({ value, onChange }) {
 
       <div>
         <label className={labelClass}>Location type</label>
-        <select
+        <SelectInput
           className={inputClass}
           value={value.location_type}
           onChange={(event) => setField("location_type", event.target.value)}
@@ -465,7 +468,7 @@ function AddressFields({ value, onChange }) {
           <option value="business">Business</option>
           <option value="public">Public place</option>
           <option value="other">Other</option>
-        </select>
+        </SelectInput>
       </div>
 
       {[
@@ -514,8 +517,6 @@ function AddressFields({ value, onChange }) {
 ========================================================= */
 
 export default function EranderProfilePage() {
-  /* ---------------- Personal profile ---------------- */
-
   const [profile, setProfile] = useState({
     first_name: "",
     last_name: "",
@@ -536,16 +537,14 @@ export default function EranderProfilePage() {
 
   const [loading, setLoading] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
-
-  /* ---------------- View / edit mode ---------------- */
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const avatarInputRef = useRef(null);
 
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileSnapshot, setProfileSnapshot] = useState(null);
 
   const [editingMarket, setEditingMarket] = useState(false);
   const [marketSnapshot, setMarketSnapshot] = useState(null);
-
-  /* ---------------- Address management ---------------- */
 
   const [addressModalOpen, setAddressModalOpen] = useState(false);
   const [editingAddressId, setEditingAddressId] = useState(null);
@@ -555,8 +554,6 @@ export default function EranderProfilePage() {
   const [deletingAddressId, setDeletingAddressId] = useState(null);
   const [settingDefaultId, setSettingDefaultId] = useState(null);
 
-  /* ---------------- Marketplace configuration ---------------- */
-
   const [categories, setCategories] = useState([]);
   const [areas, setAreas] = useState([{ ...EMPTY_AREA, is_primary: true }]);
   const [availability, setAvailability] = useState(DEFAULT_AVAILABILITY);
@@ -564,8 +561,6 @@ export default function EranderProfilePage() {
   const [radius, setRadius] = useState(25);
   const [timezoneConfirmed, setTimezoneConfirmed] = useState(false);
   const [savingDiscovery, setSavingDiscovery] = useState(false);
-
-  /* ---------------- Section nav ---------------- */
 
   const [activeSection, setActiveSection] = useState("personal");
 
@@ -583,8 +578,6 @@ export default function EranderProfilePage() {
           getMyAddresses(),
           getMyEranderDiscoverySettings(),
         ]);
-
-      /* Profile */
 
       const {
         data: profileData,
@@ -613,8 +606,6 @@ export default function EranderProfilePage() {
       });
 
       setAddresses(getAddressesPayload(addressResult));
-
-      /* Discovery configuration */
 
       const discovery = unwrap(discoveryResult);
 
@@ -653,7 +644,6 @@ export default function EranderProfilePage() {
       setRadius(loadedRadius);
       setAvailability(loadedAvailability);
 
-      /* First-time setup: open marketplace settings in edit mode */
       if (!loadedCategories.length) {
         setMarketSnapshot({
           categories: loadedCategories,
@@ -676,7 +666,6 @@ export default function EranderProfilePage() {
     loadPage();
   }, [loadPage]);
 
-  /* Highlight the nav item for the section in view */
   useEffect(() => {
     if (loading) return undefined;
 
@@ -736,6 +725,80 @@ export default function EranderProfilePage() {
     );
   }
 
+  async function handleAvatarFileChange(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (
+      !/^image\/(jpeg|png|webp)$/.test(file.type) ||
+      file.size > 5 * 1024 * 1024
+    ) {
+      toast.error("Choose a JPEG, PNG or WEBP image up to 5 MB.");
+      event.target.value = "";
+      return;
+    }
+
+    setUploadingAvatar(true);
+
+    try {
+      const result = await uploadMyProfileImage(file);
+      const data = unwrap(result);
+      const url = data.avatar_url || data.data?.avatar_url;
+
+      if (!url) {
+        throw new Error("The server did not return your profile picture.");
+      }
+
+      setProfile((current) => ({ ...current, avatar_url: url }));
+      toast.success("Profile picture updated.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Unable to upload your profile picture."));
+    } finally {
+      setUploadingAvatar(false);
+      event.target.value = "";
+    }
+  }
+
+  function toggleProfileRole(role) {
+    setAccount((current) => {
+      const roles = current.user_roles || [];
+      const next = roles.includes(role)
+        ? roles.filter((item) => item !== role)
+        : [...roles, role];
+
+      if (!next.length) return current;
+      return { ...current, user_roles: next };
+    });
+  }
+
+  async function saveProfileRoles() {
+    if (!account.user_roles.length || savingProfile) return;
+
+    setSavingProfile(true);
+
+    try {
+      const result = await updateMyProfile({
+        user_roles: account.user_roles,
+      });
+
+      const data = unwrap(result);
+      const updated = data.profile ?? data;
+
+      setAccount((current) => ({
+        ...current,
+        user_roles: Array.isArray(updated.user_roles)
+          ? updated.user_roles
+          : current.user_roles,
+      }));
+
+      toast.success("Your account roles have been updated.");
+    } catch (error) {
+      toast.error(errorMessage(error, "Unable to update your account roles."));
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
   async function handleProfileSubmit(event) {
     event.preventDefault();
 
@@ -754,6 +817,9 @@ export default function EranderProfilePage() {
         display_name: profile.display_name.trim(),
         phone: profile.phone.trim(),
         avatar_url: profile.avatar_url.trim(),
+        user_roles: account.user_roles.length
+          ? account.user_roles
+          : ["customer"],
       });
 
       const data = unwrap(result);
@@ -767,6 +833,13 @@ export default function EranderProfilePage() {
         display_name: asString(updated.display_name, current.display_name),
         phone: asString(updated.phone, current.phone),
         avatar_url: asString(updated.avatar_url, current.avatar_url),
+      }));
+
+      setAccount((current) => ({
+        ...current,
+        user_roles: Array.isArray(updated.user_roles)
+          ? updated.user_roles
+          : current.user_roles,
       }));
 
       toast.success("Your personal profile has been updated.");
@@ -794,6 +867,7 @@ export default function EranderProfilePage() {
       toast.error("This address cannot be edited because its ID is missing.");
       return;
     }
+
     setEditingAddressId(address.id);
     setAddressForm(toAddressForm(address));
     setAddressModalOpen(true);
@@ -888,7 +962,6 @@ export default function EranderProfilePage() {
       );
 
       toast.success("Default address updated.");
-
       await refreshAddresses();
     } catch (error) {
       toast.error(errorMessage(error, "Unable to set the default address."));
@@ -901,7 +974,6 @@ export default function EranderProfilePage() {
     if (!deleteTarget?.id) return;
 
     const targetId = deleteTarget.id;
-
     setDeletingAddressId(targetId);
 
     try {
@@ -912,7 +984,6 @@ export default function EranderProfilePage() {
       );
 
       setDeleteTarget(null);
-
       toast.success("Address deleted.");
 
       await refreshAddresses();
@@ -941,6 +1012,7 @@ export default function EranderProfilePage() {
 
   function cancelEditMarket() {
     if (savingDiscovery) return;
+
     if (marketSnapshot) {
       setCategories(marketSnapshot.categories);
       setAreas(marketSnapshot.areas);
@@ -949,6 +1021,7 @@ export default function EranderProfilePage() {
       setRadius(marketSnapshot.radius);
       setTimezoneConfirmed(marketSnapshot.timezoneConfirmed);
     }
+
     setEditingMarket(false);
   }
 
@@ -1160,9 +1233,7 @@ export default function EranderProfilePage() {
   ========================================================= */
 
   const fullName = useMemo(() => getFullName(profile), [profile]);
-
   const displayName = profile.display_name.trim() || fullName;
-
   const primaryArea = areas.find((area) => area.is_primary);
 
   const selectedCategoryLabels = CATEGORIES.filter(([value]) =>
@@ -1187,7 +1258,7 @@ export default function EranderProfilePage() {
 
   if (loading) {
     return (
-      <DashboardLayout>
+      <PersonalShell title="Erander Profile">
         <main className="mx-auto w-full max-w-[var(--container-erander)] px-3 py-5 sm:px-5 lg:px-6 lg:py-8">
           <div className="animate-pulse space-y-5">
             <div className="h-80 rounded-[1.75rem] bg-[var(--erander-surface-muted)]" />
@@ -1200,7 +1271,7 @@ export default function EranderProfilePage() {
             </div>
           </div>
         </main>
-      </DashboardLayout>
+      </PersonalShell>
     );
   }
 
@@ -1209,53 +1280,58 @@ export default function EranderProfilePage() {
   ========================================================= */
 
   return (
-    <DashboardLayout>
-      <main className="mx-auto w-full max-w-[var(--container-erander)] px-3 pb-14 pt-5 sm:px-5 sm:pt-7 lg:px-6 lg:pt-8">
-        {/* =================================================
-            PROFILE HERO
-        ================================================= */}
+    <PersonalShell title="Erander Profile">
+      <main className="mx-auto w-full max-w-[var(--container-erander)] px-0 pb-14 sm:px-5 sm:pt-7 lg:px-6 lg:pt-8">
+        {/* PROFILE HERO */}
 
         <section
-          className={`overflow-hidden rounded-[1.75rem] bg-white ${CARD_SHADOW}`}
+          className={`overflow-hidden rounded-[1.75rem] bg-surface-white ${CARD_SHADOW}`}
         >
-          {/* Cover */}
           <div className="relative h-36 overflow-hidden bg-[var(--erander-brand)] sm:h-44">
             <div
               aria-hidden="true"
               className="absolute inset-0"
               style={{
                 background:
-                  "radial-gradient(circle at 85% 0%, rgb(0 196 140 / 0.35), transparent 45%), radial-gradient(circle at 10% 110%, rgb(198 242 78 / 0.18), transparent 40%)",
+                  "radial-gradient(circle at 85% 0%, color-mix(in srgb, var(--erander-action) 35%, transparent), transparent 45%), radial-gradient(circle at 10% 110%, color-mix(in srgb, var(--erander-action) 18%, transparent), transparent 40%)",
               }}
             />
             <div
               aria-hidden="true"
               className="absolute -right-16 top-6 h-64 w-64 rounded-full"
-              style={{ background: "rgb(255 255 255 / 0.04)" }}
+              style={{
+                background:
+                  "color-mix(in srgb, var(--erander-text-inverse) 4%, transparent)",
+              }}
             />
             <div
               aria-hidden="true"
               className="absolute right-24 top-20 h-28 w-28 rounded-full"
-              style={{ background: "rgb(255 255 255 / 0.05)" }}
+              style={{
+                background:
+                  "color-mix(in srgb, var(--erander-text-inverse) 5%, transparent)",
+              }}
             />
 
             <div className="relative p-5 sm:p-7">
               <span
-                className="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-bold text-white/85"
-                style={{ background: "rgb(255 255 255 / 0.1)" }}
+                className="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[11px] font-bold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_85%,transparent)]"
+                style={{
+                  background:
+                    "color-mix(in srgb, var(--erander-text-inverse) 10%, transparent)",
+                }}
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-[var(--erander-signal)]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--erander-action)]" />
                 Erander profile
               </span>
             </div>
           </div>
 
-          {/* Identity */}
           <div className="px-5 pb-6 sm:px-8 sm:pb-8">
             <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-5">
                 <div className="relative -mt-14 shrink-0 sm:-mt-16">
-                  <div className="h-28 w-28 rounded-full bg-white p-1.5 shadow-[var(--shadow-erander-pop)] sm:h-32 sm:w-32">
+                  <div className="h-28 w-28 rounded-full bg-surface-white p-1.5 shadow-[var(--shadow-erander-pop)] sm:h-32 sm:w-32">
                     <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[var(--erander-action-soft)] text-3xl font-extrabold text-[var(--erander-brand)]">
                       {profile.avatar_url ? (
                         <img
@@ -1275,11 +1351,24 @@ export default function EranderProfilePage() {
                   <button
                     type="button"
                     aria-label="Change profile image"
-                    onClick={focusAvatarField}
-                    className="absolute bottom-1 right-1 flex h-9 w-9 items-center justify-center rounded-full bg-[var(--erander-signal)] text-[var(--erander-brand)] shadow-[var(--shadow-erander-pop)] transition hover:bg-[var(--erander-signal-hover)] active:scale-95"
+                    onClick={() => avatarInputRef.current?.click()}
+                    disabled={uploadingAvatar}
+                    className="absolute bottom-1 right-1 flex h-9 w-9 items-center justify-center rounded-full bg-[var(--erander-action)] text-[var(--erander-brand)] shadow-[var(--shadow-erander-pop)] transition hover:bg-[var(--erander-action-hover)] active:scale-95"
                   >
-                    <Camera size={16} />
+                    {uploadingAvatar ? (
+                      <span className="text-[10px] font-bold">…</span>
+                    ) : (
+                      <Camera size={16} />
+                    )}
                   </button>
+
+                  <input
+                    ref={avatarInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={handleAvatarFileChange}
+                  />
                 </div>
 
                 <div className="min-w-0 pb-1">
@@ -1299,20 +1388,64 @@ export default function EranderProfilePage() {
                       <ShieldCheck size={13} />
                       {account.account_status || "Active"}
                     </span>
+
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--erander-surface-muted)] px-3 py-1.5 text-xs font-bold capitalize text-[var(--erander-text-muted)]">
                       <UserRound size={13} />
                       {formatRoles(account.user_roles)}
                     </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--erander-brand)] px-3 py-1.5 text-xs font-bold text-white">
+
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--erander-brand)] px-3 py-1.5 text-xs font-bold text-content-inverse">
                       <BriefcaseBusiness size={13} />
                       Erander
                     </span>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="mr-1 text-xs font-bold text-[var(--erander-text-muted)]">
+                      Account roles
+                    </span>
+
+                    {[
+                      { id: "customer", label: "Customer" },
+                      { id: "erander", label: "Erander" },
+                    ].map((role) => {
+                      const active = account.user_roles.includes(role.id);
+
+                      return (
+                        <button
+                          key={role.id}
+                          type="button"
+                          onClick={() => toggleProfileRole(role.id)}
+                          className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                            active
+                              ? "bg-[var(--erander-action)] text-content-inverse"
+                              : "bg-[var(--erander-surface-muted)] text-[var(--erander-text-muted)]"
+                          }`}
+                        >
+                          {active ? "✓ " : "+ "}
+                          {role.label}
+                        </button>
+                      );
+                    })}
+
+                    <span className="basis-full text-[11px] text-[var(--erander-text-muted)]">
+                      Choose one role or both. Save to apply the change.
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={saveProfileRoles}
+                      disabled={savingProfile || !account.user_roles.length}
+                      className="mt-1 rounded-full bg-[var(--erander-brand)] px-3 py-2 text-[11px] font-extrabold text-content-inverse disabled:opacity-50"
+                    >
+                      {savingProfile ? "Saving…" : "Save roles"}
+                    </button>
                   </div>
                 </div>
               </div>
 
               <div className="flex items-center gap-3 rounded-2xl bg-[var(--erander-surface-muted)] px-4 py-3.5 lg:min-w-60">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[var(--erander-success-dark)]">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-white text-[var(--erander-success-dark)]">
                   <MapPin size={18} />
                 </span>
                 <div className="min-w-0">
@@ -1329,11 +1462,13 @@ export default function EranderProfilePage() {
               </div>
             </div>
 
-            {/* Stats */}
             <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
               <StatTile value={categories.length} label="Services offered" />
               <StatTile value={configuredAreas} label="Service areas" />
-              <StatTile value={formatHours(weeklyMinutes)} label="Hours per week" />
+              <StatTile
+                value={formatHours(weeklyMinutes)}
+                label="Hours per week"
+              />
               <StatTile value={addresses.length} label="Saved addresses" />
             </div>
 
@@ -1352,17 +1487,16 @@ export default function EranderProfilePage() {
           </div>
         </section>
 
-        {/* =================================================
-            NAV + CONTENT
-        ================================================= */}
+        {/* NAVIGATION AND CONTENT */}
 
         <div className="mt-6 grid items-start gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
           <nav
             aria-label="Profile sections"
-            className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:-mx-5 sm:px-5 lg:sticky lg:top-24 lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:rounded-[1.75rem] lg:bg-white lg:p-3 lg:shadow-[var(--shadow-erander-card)]"
+            className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:-mx-5 sm:px-5 lg:sticky lg:top-24 lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:rounded-[1.75rem] lg:bg-surface-white lg:p-3 lg:shadow-[var(--shadow-erander-card)]"
           >
             {NAV.map(({ id, label, icon: Icon }) => {
               const active = activeSection === id;
+
               return (
                 <button
                   key={id}
@@ -1371,8 +1505,8 @@ export default function EranderProfilePage() {
                   aria-current={active ? "true" : undefined}
                   className={`inline-flex shrink-0 items-center gap-2.5 rounded-full px-4 py-2.5 text-[13px] font-bold transition lg:w-full lg:rounded-2xl lg:py-3 ${
                     active
-                      ? "bg-[var(--erander-brand)] text-white"
-                      : "bg-white text-[var(--erander-text-muted)] shadow-sm hover:bg-[var(--erander-surface-muted)] lg:bg-transparent lg:shadow-none"
+                      ? "bg-[var(--erander-brand)] text-content-inverse"
+                      : "bg-surface-white text-[var(--erander-text-muted)] shadow-sm hover:bg-[var(--erander-surface-muted)] lg:bg-transparent lg:shadow-none"
                   }`}
                 >
                   <Icon size={16} />
@@ -1383,9 +1517,7 @@ export default function EranderProfilePage() {
           </nav>
 
           <div className="min-w-0 space-y-5">
-            {/* =================================================
-                PERSONAL INFORMATION
-            ================================================= */}
+            {/* PERSONAL INFORMATION */}
 
             <SectionCard id="personal">
               <SectionHeader
@@ -1402,7 +1534,10 @@ export default function EranderProfilePage() {
                   <ReadField label="First name" value={profile.first_name} />
                   <ReadField label="Last name" value={profile.last_name} />
                   <ReadField label="Other names" value={profile.other_names} />
-                  <ReadField label="Display name" value={profile.display_name} />
+                  <ReadField
+                    label="Display name"
+                    value={profile.display_name}
+                  />
                   <ReadField label="Phone number" value={profile.phone} />
                   <ReadField label="Email address" value={account.email} />
                 </div>
@@ -1415,7 +1550,6 @@ export default function EranderProfilePage() {
                       ["other_names", "Other names", false],
                       ["display_name", "Display name", false],
                       ["phone", "Phone number", false],
-                      ["avatar_url", "Profile image URL", false],
                     ].map(([field, label, required]) => (
                       <div key={field}>
                         <label
@@ -1434,18 +1568,12 @@ export default function EranderProfilePage() {
                           id={`profile-${field}`}
                           name={field}
                           className={inputClass}
-                          type={
-                            field === "phone"
-                              ? "tel"
-                              : field === "avatar_url"
-                                ? "url"
-                                : "text"
-                          }
+                          type={field === "phone" ? "tel" : "text"}
                           value={profile[field]}
                           onChange={(event) =>
                             changeProfile(field, event.target.value)
                           }
-                          maxLength={field === "avatar_url" ? 1000 : 150}
+                          maxLength={150}
                           required={required}
                           autoComplete={
                             field === "first_name"
@@ -1456,13 +1584,7 @@ export default function EranderProfilePage() {
                                   ? "tel"
                                   : undefined
                           }
-                          placeholder={
-                            field === "phone"
-                              ? "+234..."
-                              : field === "avatar_url"
-                                ? "https://..."
-                                : ""
-                          }
+                          placeholder={field === "phone" ? "+234..." : ""}
                         />
                       </div>
                     ))}
@@ -1497,22 +1619,23 @@ export default function EranderProfilePage() {
                       <X size={16} />
                       Cancel
                     </button>
+
                     <button
                       type="submit"
                       disabled={savingProfile}
                       className="btn-primary"
                     >
                       <Check size={16} />
-                      {savingProfile ? "Saving..." : "Save personal information"}
+                      {savingProfile
+                        ? "Saving..."
+                        : "Save personal information"}
                     </button>
                   </div>
                 </form>
               )}
             </SectionCard>
 
-            {/* =================================================
-                SAVED ADDRESSES
-            ================================================= */}
+            {/* SAVED ADDRESSES */}
 
             <SectionCard id="addresses">
               <SectionHeader
@@ -1541,7 +1664,7 @@ export default function EranderProfilePage() {
 
               {addresses.length === 0 ? (
                 <div className="flex flex-col items-center rounded-3xl bg-[var(--erander-surface-muted)] px-5 py-12 text-center">
-                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-[var(--erander-success-dark)]">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-white text-[var(--erander-success-dark)]">
                     <MapPin size={24} />
                   </span>
                   <h3 className="mt-4 text-base font-extrabold text-[var(--erander-text)]">
@@ -1574,7 +1697,7 @@ export default function EranderProfilePage() {
                         }`}
                       >
                         <div className="flex items-start gap-3.5">
-                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-[var(--erander-success-dark)]">
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-surface-white text-[var(--erander-success-dark)]">
                             {address.location_type === "business" ? (
                               <Building2 size={19} />
                             ) : address.location_type === "residential" ? (
@@ -1591,7 +1714,7 @@ export default function EranderProfilePage() {
                               </h3>
 
                               {isDefault && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--erander-brand)] px-2.5 py-1 text-[11px] font-bold text-white">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--erander-brand)] px-2.5 py-1 text-[11px] font-bold text-content-inverse">
                                   <Star size={10} />
                                   Default
                                 </span>
@@ -1650,9 +1773,7 @@ export default function EranderProfilePage() {
               )}
             </SectionCard>
 
-            {/* =================================================
-                MARKETPLACE CONFIGURATION
-            ================================================= */}
+            {/* MARKETPLACE CONFIGURATION */}
 
             <form onSubmit={handleDiscoverySubmit} className="space-y-5">
               {/* SERVICES */}
@@ -1684,17 +1805,17 @@ export default function EranderProfilePage() {
 
                         return (
                           <label key={value} className="cursor-pointer">
-                            <input
-                              type="checkbox"
+                            <Checkbox bare
+                              
                               checked={selected}
                               onChange={() => toggleCategory(value)}
                               className="peer sr-only"
                             />
-                            <span className="inline-flex items-center gap-2 rounded-full bg-[var(--erander-surface-muted)] px-4 py-3 text-[13px] font-bold text-[var(--erander-text-muted)] transition hover:bg-[var(--erander-border-soft)] peer-checked:bg-[var(--erander-brand)] peer-checked:text-white peer-focus-visible:shadow-[var(--ring-action)]">
+                            <span className="inline-flex items-center gap-2 rounded-full bg-[var(--erander-surface-muted)] px-4 py-3 text-[13px] font-bold text-[var(--erander-text-muted)] transition hover:bg-[var(--erander-border-soft)] peer-checked:bg-[var(--erander-brand)] peer-checked:text-content-inverse peer-focus-visible:shadow-[var(--ring-action)]">
                               {selected && (
                                 <Check
                                   size={14}
-                                  className="text-[var(--erander-signal)]"
+                                  className="text-[var(--erander-action)]"
                                 />
                               )}
                               {label}
@@ -1787,7 +1908,7 @@ export default function EranderProfilePage() {
                       >
                         <div className="mb-4 flex items-center justify-between gap-3">
                           <div className="flex min-w-0 items-center gap-3">
-                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[var(--erander-success-dark)]">
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-white text-[var(--erander-success-dark)]">
                               <MapPin size={17} />
                             </span>
                             <div className="min-w-0">
@@ -1809,7 +1930,7 @@ export default function EranderProfilePage() {
                             <button
                               type="button"
                               onClick={() => removeArea(index)}
-                              className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[var(--erander-danger-text)] transition hover:brightness-95"
+                              className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface-white text-[var(--erander-danger-text)] transition hover:brightness-95"
                               aria-label="Remove service area"
                             >
                               <Trash2 size={16} />
@@ -1910,7 +2031,7 @@ export default function EranderProfilePage() {
                                 onChange={() => setPrimaryArea(index)}
                                 className="peer sr-only"
                               />
-                              <span className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-xs font-bold text-[var(--erander-text-muted)] transition peer-checked:bg-[var(--erander-brand)] peer-checked:text-white peer-focus-visible:shadow-[var(--ring-action)]">
+                              <span className="inline-flex items-center gap-2 rounded-full bg-surface-white px-4 py-2.5 text-xs font-bold text-[var(--erander-text-muted)] transition peer-checked:bg-[var(--erander-brand)] peer-checked:text-content-inverse peer-focus-visible:shadow-[var(--ring-action)]">
                                 <Star size={13} />
                                 {area.is_primary
                                   ? "Primary service area"
@@ -1987,7 +2108,7 @@ export default function EranderProfilePage() {
                         <Globe2 size={14} />
                         Your local time zone
                       </span>
-                      <select
+                      <SelectInput
                         value={timezone}
                         onChange={(event) => {
                           setTimezone(event.target.value);
@@ -2000,7 +2121,7 @@ export default function EranderProfilePage() {
                             {zone}
                           </option>
                         ))}
-                      </select>
+                      </SelectInput>
                       <span className="mt-1.5 block text-xs font-normal leading-5 text-[var(--erander-text-muted)]">
                         The time zone where you follow these working hours.
                       </span>
@@ -2051,7 +2172,7 @@ export default function EranderProfilePage() {
                           <div className="grid items-end gap-3 sm:grid-cols-[1.2fr_1fr_1fr_auto]">
                             <label className={tileLabelClass}>
                               Day
-                              <select
+                              <SelectInput
                                 value={slot.day_of_week}
                                 onChange={(event) =>
                                   updateAvailabilitySlot(
@@ -2067,7 +2188,7 @@ export default function EranderProfilePage() {
                                     {day}
                                   </option>
                                 ))}
-                              </select>
+                              </SelectInput>
                             </label>
 
                             <label className={tileLabelClass}>
@@ -2106,7 +2227,7 @@ export default function EranderProfilePage() {
                               type="button"
                               onClick={() => removeAvailabilitySlot(index)}
                               disabled={availability.length === 1}
-                              className="flex h-[46px] items-center justify-center rounded-2xl bg-white px-4 text-[var(--erander-danger-text)] transition hover:brightness-95 disabled:opacity-40"
+                              className="flex h-[46px] items-center justify-center rounded-2xl bg-surface-white px-4 text-[var(--erander-danger-text)] transition hover:brightness-95 disabled:opacity-40"
                               aria-label={`Remove working period ${index + 1}`}
                             >
                               <Trash2 size={16} />
@@ -2135,7 +2256,7 @@ export default function EranderProfilePage() {
                               className={`hidden rounded-full px-3 py-1 text-xs font-bold sm:inline-block ${
                                 available
                                   ? "bg-[var(--erander-action-soft)] text-[var(--erander-success-dark)]"
-                                  : "bg-white text-[var(--erander-text-subtle)]"
+                                  : "bg-surface-white text-[var(--erander-text-subtle)]"
                               }`}
                             >
                               {available ? "Available" : "Unavailable"}
@@ -2149,19 +2270,19 @@ export default function EranderProfilePage() {
 
                 {/* RESPONSE EXPECTATIONS */}
 
-                <div className="relative mt-6 overflow-hidden rounded-3xl bg-[var(--erander-brand)] p-5 text-white sm:p-6">
+                <div className="relative mt-6 overflow-hidden rounded-3xl bg-[var(--erander-brand)] p-5 text-content-inverse sm:p-6">
                   <div
                     aria-hidden="true"
                     className="absolute -right-10 -top-12 h-44 w-44 rounded-full"
                     style={{
                       background:
-                        "radial-gradient(circle, rgb(0 196 140 / 0.35), transparent 70%)",
+                        "radial-gradient(circle, color-mix(in srgb, var(--erander-action) 35%, transparent), transparent 70%)",
                     }}
                   />
 
                   <div className="relative">
                     <div className="flex items-center gap-3">
-                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--erander-signal)] text-[var(--erander-brand)]">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--erander-action)] text-[var(--erander-brand)]">
                         <Clock3 size={18} />
                       </span>
                       <h3 className="text-base font-extrabold">
@@ -2169,38 +2290,38 @@ export default function EranderProfilePage() {
                       </h3>
                     </div>
 
-                    <p className="mt-4 text-sm leading-6 text-white/85">
-                      When a customer starts a chat during your declared working
-                      hours, you have{" "}
-                      <strong className="text-[var(--erander-signal)]">
+                    <p className="mt-4 text-sm leading-6 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_85%,transparent)]">
+                      When a customer starts a chat during your declared
+                      working hours, you have{" "}
+                      <strong className="text-[var(--erander-action)]">
                         30 minutes of active availability
                       </strong>{" "}
                       to respond.
                     </p>
 
-                    <p className="mt-2 text-sm leading-6 text-white/75">
+                    <p className="mt-2 text-sm leading-6 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_75%,transparent)]">
                       Time outside your schedule doesn't count. The clock
-                      resumes during your next working period, and chats started
-                      outside your declared hours don't affect response
+                      resumes during your next working period, and chats
+                      started outside your declared hours don't affect response
                       reliability.
                     </p>
 
-                    <p className="mt-3 text-xs leading-5 text-white/60">
+                    <p className="mt-3 text-xs leading-5 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_60%,transparent)]">
                       Repeated eligible missed responses may gradually reduce
                       your visibility in customer discovery and can result in a
-                      temporary discovery pause. This private reliability measure
-                      is separate from customer ratings and is never shown as a
-                      public score.
+                      temporary discovery pause. This private reliability
+                      measure is separate from customer ratings and is never
+                      shown as a public score.
                     </p>
                   </div>
                 </div>
               </SectionCard>
 
-              {/* SAVE MARKETPLACE CONFIGURATION (edit mode only) */}
+              {/* SAVE MARKETPLACE CONFIGURATION */}
 
               {editingMarket && (
                 <div
-                  className={`flex flex-col gap-4 rounded-[1.75rem] bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6 ${CARD_SHADOW}`}
+                  className={`flex flex-col gap-4 rounded-[1.75rem] bg-surface-white p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6 ${CARD_SHADOW}`}
                 >
                   <div>
                     <h3 className="font-extrabold text-[var(--erander-text)]">
@@ -2228,16 +2349,16 @@ export default function EranderProfilePage() {
                       className="btn-green min-h-12 px-7"
                     >
                       <Save size={17} />
-                      {savingDiscovery ? "Saving..." : "Save marketplace settings"}
+                      {savingDiscovery
+                        ? "Saving..."
+                        : "Save marketplace settings"}
                     </button>
                   </div>
                 </div>
               )}
             </form>
 
-            {/* =================================================
-                ACCOUNT INFORMATION
-            ================================================= */}
+            {/* ACCOUNT INFORMATION */}
 
             <SectionCard id="account">
               <SectionHeader
@@ -2280,9 +2401,7 @@ export default function EranderProfilePage() {
         </div>
       </main>
 
-      {/* =====================================================
-          ADD / EDIT ADDRESS MODAL
-      ===================================================== */}
+      {/* ADD / EDIT ADDRESS MODAL */}
 
       <Modal
         isOpen={addressModalOpen}
@@ -2290,8 +2409,8 @@ export default function EranderProfilePage() {
         closeOnOverlayClick={!savingAddress}
         closeOnEscape={!savingAddress}
         title={editingAddressId ? "Edit address" : "Add saved address"}
-								size="md"
-								position="center"
+        size="md"
+        position="center"
       >
         <form onSubmit={handleAddressSubmit} className="space-y-5">
           <AddressFields value={addressForm} onChange={setAddressForm} />
@@ -2319,53 +2438,19 @@ export default function EranderProfilePage() {
         </form>
       </Modal>
 
-      {/* =====================================================
-          DELETE ADDRESS MODAL
-      ===================================================== */}
+      {/* DELETE ADDRESS MODAL */}
 
-      <Modal
-        isOpen={Boolean(deleteTarget)}
-        onClose={() => {
-          if (!deletingAddressId) setDeleteTarget(null);
-        }}
-        closeOnOverlayClick={!deletingAddressId}
-        closeOnEscape={!deletingAddressId}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteAddress}
+        loading={Boolean(deletingAddressId)}
+        tone="danger"
         title="Delete saved address?"
-								size="sm"
-								position="bottom"
+        confirmLabel="Delete address"
       >
-        <div className="space-y-4">
-          <div className="flex items-start gap-3 rounded-2xl bg-[var(--erander-danger-soft)] p-4 text-[var(--erander-danger-text)]">
-            <AlertCircle className="mt-0.5 shrink-0" size={20} />
-            <p className="text-sm leading-6">
-              Delete <strong>{deleteTarget?.label || "this address"}</strong>?
-              This cannot be undone. Existing errands should retain their saved
-              location snapshot.
-            </p>
-          </div>
-
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              className="btn-secondary"
-              disabled={Boolean(deletingAddressId)}
-              onClick={() => setDeleteTarget(null)}
-            >
-              Cancel
-            </button>
-
-            <button
-              type="button"
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--erander-danger)] px-5 py-3 text-sm font-bold text-white transition hover:brightness-95 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={Boolean(deletingAddressId)}
-              onClick={handleDeleteAddress}
-            >
-              <Trash2 size={16} />
-              {deletingAddressId ? "Deleting..." : "Delete address"}
-            </button>
-          </div>
-        </div>
-      </Modal>
-    </DashboardLayout>
+        Delete <strong>{deleteTarget?.label || "this address"}</strong>? This cannot be undone. Existing errands keep their saved location snapshot.
+      </ConfirmDialog>
+    </PersonalShell>
   );
 }

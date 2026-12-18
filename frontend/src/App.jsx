@@ -1,16 +1,17 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Toaster from "@/components/Toaster";
 import LandingPage from "@/LandingPage";
+import Terms from "@/pages/legal/Terms";
+import Privacy from "@/pages/legal/Privacy";
 import { LoginPage, RegisterPage } from "@/pages/auth/AuthPages";
 import AdminLoginPage from "@/pages/admin/auth/AdminLoginPage";
 import { BusinessLoginPage, BusinessRegisterPage } from "@/pages/business/auth/BusinessAuthPages";
 import BusinessHomePage from "@/pages/business/BusinessHomePage";
-import BusinessErrandsPage from "@/pages/business/BusinessErrandsPage";
-import BusinessCreateErrandPage from "@/pages/business/BusinessCreateErrandPage";
+import BusinessCreateErrandPage from "@/pages/business/create-errand/BusinessCreateErrandPage";
 import BusinessSettingsPage from "@/pages/business/BusinessSettingsPage";
-import BusinessFavoriteErrandersPage from "@/pages/business/BusinessFavoriteErrandersPage";
-import BusinessOperationsPage from "@/pages/business/BusinessOperationsPage";
-import BusinessFinancePage from "@/pages/business/BusinessFinancePage";
+import BusinessStaffPage from "@/pages/business/operations/BusinessStaffPage";
+import BusinessBudgetsPage from "@/pages/business/operations/BusinessBudgetsPage";
+import BusinessApprovalsPage from "@/pages/business/operations/BusinessApprovalsPage";
 import BusinessReportsPage from "@/pages/business/BusinessReportsPage";
 import BusinessInvitationAcceptPage from "@/pages/business/BusinessInvitationAcceptPage";
 import DirectAssignmentsPage from "@/pages/directAssignment/DirectAssignmentsPage";
@@ -18,15 +19,17 @@ import BusinessRoute from "@/routes/BusinessRoute";
 import DashboardPage from "@/pages/dashboard/DashboardPage";
 import NotificationsPage from "@/pages/notification/NotificationsPage";
 import ProfilePage from "@/pages/profile/ProfilePage";
+import PublicProfilePage from "@/pages/profile/PublicProfilePage";
 import FavoriteErrandersPage from "@/pages/favorites/FavoriteErrandersPage";
+import AccountSettingsPage from "@/pages/settings/SettingsPage";
 import WalletPage from "@/pages/wallet/WalletPage";
 import AvailableErrandsPage from "@/features/errands/erander/available/AvailableErrandsPage";
 import AvailableErrandersPage from "@/features/errands/customer/available-erranders/AvailableErrandersPage";
 import EditErrandPage from "@/features/errands/creation/EditErrandPage";
 
-import PlaceRequestPage from "@/features/errands/creation/PlaceRequestPage";
-import MyErrandsPage from "@/features/errands/customer/MyErrandsPage";
-import MyErrandOffers from "@/features/errands/customer/offers-received/ErrandOffers";
+import CreateErrandPage from "@/features/errands/creation/CreateErrandPage";
+import ErrandsListPage from "@/features/errands/list/ErrandsListPage";
+import ErrandOffers from "@/features/errands/offers-received/ErrandOffers";
 import ErrandDetailsPage from "@/features/errands/details/ErrandDetails";
 import OfferSubmissionPage from "@/features/offers/erander/submission/OfferSubmissionPage";
 import OfferDetailsPage from "@/features/offers/erander/details/OfferDetails";
@@ -36,6 +39,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { AdminAuthProvider } from "@/contexts/AdminAuthContext";
 import { BusinessAuthProvider } from "@/contexts/BusinessAuthContext";
 import { ChatProvider } from "@/contexts/ChatContext";
+import ThemeSync from "@/components/ThemeSync";
 import ChatPage from "@/pages/chat/ChatPage";
 import ProtectedRoute from "@/routes/ProtectedRoute";
 import SupportCenter from "@/pages/support/SupportCenter";
@@ -47,8 +51,10 @@ import SupportTicketDetails from "@/pages/support/SupportTicketDetails";
 import AdminRoute from "@/routes/AdminRoute";
 import AdminLayout from "@/components/layout/AdminLayout";
 import AdminDashboardPage from "@/pages/admin/DashboardPage";
+import AdminAnalyticsPage from "@/pages/admin/analytics/AdminAnalyticsPage";
 import UsersPage from "@/pages/admin/users/UsersPage";
 import VerificationPage from "@/pages/admin/users/VerificationPage";
+import BusinessesPage from "@/pages/admin/BusinessesPage";
 import ErrandsPage from "@/pages/admin/errands/ErrandsPage";
 import DisputesPage from "@/pages/admin/errands/DisputesPage";
 import AdminWalletPage from "@/pages/admin/wallet/WalletPage";
@@ -71,28 +77,55 @@ return (
 <BusinessAuthProvider>
 <ChatProvider>
 <Toaster />
+<ThemeSync />
 <Routes>
 <Route path="/" element={<LandingPage />} />
 <Route path="/login" element={<LoginPage />} />
 <Route path="/register" element={<RegisterPage />} />
 
+<Route path="/terms" element={<Terms />} />
+<Route path="/privacy" element={<Privacy />} />
+
           <Route path="/admin/login" element={<AdminLoginPage />} />
           <Route path="/business/login" element={<BusinessLoginPage />} />
           <Route path="/business/register" element={<BusinessRegisterPage />} />
+          <Route path="/profiles/:profileId" element={<PublicProfilePage />} />
+          <Route path="/eranders/:eranderId" element={<PublicProfilePage />} />
+          <Route path="/businesses/:businessId" element={<PublicProfilePage />} />
           <Route path="/business/invitations/accept" element={<BusinessInvitationAcceptPage />} />
           <Route element={<BusinessRoute />}>
             <Route path="/business" element={<BusinessHomePage />} />
-            <Route path="/business/errands" element={<BusinessErrandsPage />} />
+            <Route path="/business/errands" element={<ErrandsListPage />} />
             <Route path="/business/errands/new" element={<BusinessCreateErrandPage />} />
+												
+            <Route path="/business/errands/:errandId/offers" element={<ErrandOffers />} /> 
+												
+												
+            <Route path="/business/errands/:errandId/edit" element={<EditErrandPage />} />
+            <Route path="/business/errands/:errandId" element={<ErrandDetailsPage />} />
+            <Route path="/business/activity" element={<NotificationsPage />} />
+            <Route path="/business/messages" element={<ChatPage />} />
+            <Route path="/business/messages/:chatId" element={<ChatPage />} />
+            <Route path="/business/support" element={<SupportCenter />} />
+            <Route path="/business/support/new" element={<CreateSupportTicket />} />
+            <Route path="/business/support/:ticketId" element={<SupportTicketDetails />} />
+            <Route path="/business/profile" element={<BusinessSettingsPage />} />
             <Route path="/business/settings" element={<BusinessSettingsPage />} />
-            <Route path="/business/favorites" element={<BusinessFavoriteErrandersPage />} />
-            <Route path="/business/operations" element={<BusinessOperationsPage />} />
-            <Route path="/business/finance" element={<BusinessFinancePage />} />
+            <Route path="/business/favorites" element={<FavoriteErrandersPage />} />
+            <Route path="/business/staff" element={<BusinessStaffPage />} />
+            <Route path="/business/budgets" element={<BusinessBudgetsPage />} />
+            <Route path="/business/approvals" element={<BusinessApprovalsPage />} />
+            <Route path="/business/operations" element={<Navigate to="/business/staff" replace />} />
+            <Route path="/business/wallet" element={<WalletPage />} />
+            <Route path="/business/finance" element={<Navigate to="/business/wallet" replace />} />
+            <Route path="/business/errands/:errandId/available-erranders" element={<AvailableErrandersPage />} />
             <Route path="/business/reports" element={<BusinessReportsPage />} />
           </Route>
           <Route element={<AdminRoute />}>
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<AdminDashboardPage />} />
+              <Route path="analytics" element={<AdminAnalyticsPage />} />
+              <Route path="analytics/:section" element={<AdminAnalyticsPage />} />
               <Route path="users" element={<UsersPage />} />
               <Route path="errands" element={<ErrandsPage />} />
               <Route path="finance" element={<FinancePage />} />
@@ -102,6 +135,7 @@ return (
               <Route path="security-deposits" element={<SecurityDepositsPage />} />
               <Route path="disputes" element={<DisputesPage />} />
               <Route path="verification" element={<VerificationPage />} />
+              <Route path="businesses" element={<BusinessesPage />} />
               <Route path="reconciliation" element={<ReconciliationPage />} />
               <Route path="audit-logs" element={<AuditLogsPage />} />
               <Route path="chats" element={<AdminChatsPage />} />
@@ -111,24 +145,30 @@ return (
             </Route>
           </Route>
 
+          <Route path="/payment/callback" element={<PaymentCallbackPage />} />
           <Route element={<ProtectedRoute />}>
-            <Route path="/payment/callback" element={<PaymentCallbackPage />} />
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/dashboard/notifications" element={<NotificationsPage />} />
             <Route path="/chat" element={<ChatPage />} />
             <Route path="/chat/:chatId" element={<ChatPage />} />
             <Route path="/dashboard/profile" element={<ProfilePage />} />
+            <Route path="/dashboard/eranders/:eranderId" element={<PublicProfilePage />} />
+            <Route path="/dashboard/profiles/:profileId" element={<PublicProfilePage />} />
+            <Route path="/dashboard/businesses/:businessId" element={<PublicProfilePage />} />
             <Route path="/dashboard/favorite-erranders" element={<FavoriteErrandersPage />} />
+            <Route path="/dashboard/settings" element={<AccountSettingsPage />} />
             <Route path="/dashboard/wallet" element={<WalletPage />} />
             <Route path="/dashboard/available-errands" element={<AvailableErrandsPage />} />
             <Route path="/dashboard/erands/:errandId/available-erranders" element={<AvailableErrandersPage />} />
-            <Route path="/dashboard/erands" element={<MyErrandsPage />} />
-            <Route path="/dashboard/erands/:errandId/offers" element={<MyErrandOffers />} />
-            <Route path="/dashboard/erands/new" element={<PlaceRequestPage />} />
+            <Route path="/dashboard/erands" element={<ErrandsListPage />} />
+            <Route path="/dashboard/erands/:errandId/offers" element={<ErrandOffers />} />
+            <Route path="/dashboard/erands/new" element={<CreateErrandPage />} />
             <Route path="/dashboard/erands/:errandId" element={<ErrandDetailsPage />} />
             <Route path="/dashboard/erands/:errandId/edit" element={<EditErrandPage />} /> 
 												
             <Route path="/dashboard/available-errands/:errandId/offer" element={<OfferSubmissionPage />} />
+												<Route path="/dashboard/my-offers/:offerId/edit" element={<OfferSubmissionPage mode="edit" />} />
+												
             <Route path="/dashboard/my-offers/:offerId" element={<OfferDetailsPage />} />
             <Route path="/dashboard/my-offers" element={<MyOffersPage />} />
             <Route path="/dashboard/direct-assignments" element={<DirectAssignmentsPage />} />

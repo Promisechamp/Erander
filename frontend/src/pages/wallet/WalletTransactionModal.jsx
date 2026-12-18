@@ -67,9 +67,9 @@ const ATTENTION = [
 const DANGER = ["failed", "rejected", "reversed"];
 
 const PILL = {
-  success: "bg-emerald-50 text-emerald-700 ring-emerald-100",
-  attention: "bg-amber-50 text-amber-700 ring-amber-100",
-  danger: "bg-rose-50 text-rose-700 ring-rose-100",
+  success: "bg-success-soft text-success-dark ring-action-ring",
+  attention: "bg-warning-soft text-warning-text ring-warning-border",
+  danger: "bg-danger-soft text-danger-text ring-danger-border",
   neutral: "bg-surface-muted text-content-muted ring-line",
 };
 
@@ -93,7 +93,7 @@ const BTN =
 const BTN_PRIMARY = `${BTN} bg-brand-green text-brand hover:brightness-95`;
 const BTN_NAVY = `${BTN} bg-brand text-content-inverse hover:opacity-90`;
 const BTN_GHOST = `${BTN} border border-line bg-surface-white text-content-muted hover:bg-surface-muted hover:text-content`;
-const BTN_DANGER_SOFT = `${BTN} border border-rose-200 bg-surface-white text-rose-700 hover:bg-rose-50`;
+const BTN_DANGER_SOFT = `${BTN} border border-danger-border bg-surface-white text-danger-text hover:bg-danger-soft`;
 
 /* -------------------------------------------------------------------------- */
 /*                                   HELPERS                                  */
@@ -353,9 +353,9 @@ function Notice({
 }) {
   const styles =
     tone === "danger"
-      ? "border-rose-500 bg-rose-50 text-rose-950"
+      ? "border-danger bg-danger-soft text-danger-text"
       : tone === "warning"
-        ? "border-amber-400 bg-amber-50 text-amber-950"
+        ? "border-warning bg-warning-soft text-warning-text"
         : "border-brand-green bg-brand-pale text-brand";
 
   return (
@@ -428,9 +428,9 @@ function Stepper({ steps }) {
           step.state === "done"
             ? "bg-brand-green text-brand"
             : step.state === "failed"
-              ? "bg-rose-500 text-white"
+              ? "bg-danger text-content-inverse"
               : step.state === "current"
-                ? "bg-amber-100 text-amber-700 ring-2 ring-amber-300"
+                ? "bg-warning-soft text-warning-text ring-2 ring-warning-border"
                 : "bg-surface-muted text-content-subtle";
 
         return (
@@ -542,13 +542,13 @@ function RelatedItem({ item, currency }) {
       </div>
 
       {reason ? (
-        <p className="mt-2 whitespace-pre-wrap break-words rounded-xl bg-surface-muted/70 p-2.5 text-xs leading-5 text-content-muted">
+        <p className="mt-2 whitespace-pre-wrap break-words rounded-xl bg-[color-mix(in_srgb,var(--erander-surface-muted)_70%,transparent)] p-2.5 text-xs leading-5 text-content-muted">
           {reason}
         </p>
       ) : null}
 
       {hasFundingBreakdown ? (
-        <div className="mt-2 grid grid-cols-2 gap-2 rounded-xl bg-surface-muted/60 p-2.5 text-xs">
+        <div className="mt-2 grid grid-cols-2 gap-2 rounded-xl bg-[color-mix(in_srgb,var(--erander-surface-muted)_60%,transparent)] p-2.5 text-xs">
           <div>
             <p className="text-content-subtle">Wallet contribution</p>
             <p className="mt-0.5 font-extrabold tabular-nums text-content">
@@ -578,7 +578,7 @@ function RelatedGroup({ title, rows, currency }) {
         type="button"
         onClick={() => setExpanded((previous) => !previous)}
         aria-expanded={expanded}
-        className="flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition hover:bg-surface-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        className="flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition hover:bg-[color-mix(in_srgb,var(--erander-surface-muted)_50%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
       >
         <span className="text-sm font-bold text-content">
           {title}
@@ -963,7 +963,7 @@ export default function WalletTransactionModal({
 
             {isWithdrawal && steps.length > 1 ? (
               <Section title="Progress">
-                <div className="rounded-2xl bg-surface-muted/50 p-4">
+                <div className="rounded-2xl bg-[color-mix(in_srgb,var(--erander-surface-muted)_50%,transparent)] p-4">
                   <Stepper steps={steps} />
                 </div>
               </Section>
@@ -971,7 +971,7 @@ export default function WalletTransactionModal({
 
             {request ? (
               <Section title="What you receive">
-                <dl className="divide-y divide-line-soft rounded-2xl bg-surface-muted/50 px-4">
+                <dl className="divide-y divide-line-soft rounded-2xl bg-[color-mix(in_srgb,var(--erander-surface-muted)_50%,transparent)] px-4">
                   <Line label="You requested">
                     <span className="tabular-nums">
                       {formatMinor(
@@ -1117,7 +1117,7 @@ export default function WalletTransactionModal({
               </Section>
             ) : null}
 
-            <p className="rounded-2xl bg-surface-muted/50 p-4 text-xs leading-5 text-content-muted">
+            <p className="rounded-2xl bg-[color-mix(in_srgb,var(--erander-surface-muted)_50%,transparent)] p-4 text-xs leading-5 text-content-muted">
               Something doesn't look right? Use{" "}
               <b>Report a problem</b> to create a support ticket specifically
               about this wallet transaction.

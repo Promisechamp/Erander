@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import Modal from "@/components/Modal";
 import {
 	Link,
 	NavLink,
@@ -13,6 +14,7 @@ import {
 	CheckCircle2,
 	ChevronDown,
 	ChevronRight,
+	CircleHelp,
 	ClipboardList,
 	Heart,
 	Info,
@@ -24,7 +26,9 @@ import {
 	PanelLeftOpen,
 	Plus,
 	Search,
+	Settings,
 	Shield,
+	ShieldCheck,
 	ShoppingBag,
 	UserRound,
 	Wallet,
@@ -32,7 +36,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
+import { ThemeSwitch } from "@/components/ThemeSettings";
 import NotificationBell from "@/pages/notification/NotificationBell";
+import NavCountBadge from "@/components/ui/NavCountBadge";
+import useNavCounts from "@/hooks/useNavCounts";
 
 /* -------------------------------------------------------------------------- */
 /*                                 NAVIGATION                                 */
@@ -64,18 +71,21 @@ const NAV_GROUPS = [
 			{
 				label: "My errands",
 				path: "/dashboard/erands",
+				countKey: "my_errands",
 				icon: ClipboardList,
 				customerOnly: true,
 			},
 			{
 				label: "My offers",
 				path: "/dashboard/my-offers",
+				countKey: "my_offers",
 				icon: ShoppingBag,
 				eranderOnly: true,
 			},
 			{
 				label: "Direct assignments",
 				path: "/dashboard/direct-assignments",
+				countKey: "direct_assignments",
 				icon: Activity,
 				eranderOnly: true,
 			},
@@ -93,11 +103,13 @@ const NAV_GROUPS = [
 			{
 				label: "Activity centre",
 				path: "/dashboard/notifications",
+				countKey: "notifications",
 				icon: Bell,
 			},
 			{
 				label: "Messages",
 				path: "/chat",
+				countKey: "messages",
 				icon: MessageCircle,
 			},
 			{
@@ -111,8 +123,14 @@ const NAV_GROUPS = [
 				icon: UserRound,
 			},
 			{
+				label: "Settings",
+				path: "/dashboard/settings",
+				icon: Settings,
+			},
+			{
 				label: "Support",
 				path: "/dashboard/support",
+				countKey: "support",
 				icon: Shield,
 			},
 		],
@@ -334,21 +352,37 @@ function initials(name) {
 	);
 }
 
+function readableRole(value = "") {
+	return String(value)
+		.replaceAll("_", " ")
+		.replace(/\b\w/g, (c) => c.toUpperCase())
+		.trim() || "Member";
+}
+
 function getRoles(user) {
-	return [
+	const raw = [
 		...(Array.isArray(user?.user_roles) ? user.user_roles : []),
-		...(Array.isArray(user?.app_metadata?.roles)
-			? user.app_metadata.roles
-			: []),
-		...(Array.isArray(user?.user_metadata?.roles)
-			? user.user_metadata.roles
-			: []),
+		...(Array.isArray(user?.app_metadata?.roles) ? user.app_metadata.roles : []),
+		...(Array.isArray(user?.user_metadata?.roles) ? user.user_metadata.roles : []),
 		user?.app_metadata?.role,
 		user?.user_metadata?.role,
-	]
-		.filter(Boolean)
-		.map((role) => String(role).toLowerCase());
+		user?.role,
+	];
+
+	const seen = new Set();
+	const roles = [];
+
+	for (const value of raw) {
+		if (!value) continue;
+		const role = String(value).trim().toLowerCase();
+		if (!role || seen.has(role)) continue;
+		seen.add(role);
+		roles.push(role);
+	}
+
+	return roles;
 }
+
 
 function readRail() {
 	try {
@@ -455,6 +489,7 @@ export default function DashboardLayout({
 	const navigate = useNavigate();
 	const location = useLocation();
 
+	const navCounts = useNavCounts("personal", Boolean(user));
 	const [rail, setRail] = useState(readRail);
 	const [mobileOpen, setMobileOpen] = useState(false);
 	const [accountOpen, setAccountOpen] = useState(false);
@@ -472,6 +507,11 @@ export default function DashboardLayout({
 
 	const name = getName(user);
 	const roles = getRoles(user);
+	const avatarUrl =
+		user?.user_metadata?.avatar_url ||
+		user?.avatar_url ||
+		user?.user_metadata?.picture ||
+		"";
 
 	const hasEranderRole = roles.includes("erander");
 
@@ -692,6 +732,11 @@ export default function DashboardLayout({
 				<span className={compact ? "sr-only" : "truncate"}>
 					{item.label}
 				</span>
+
+				<NavCountBadge
+					count={item.countKey ? navCounts[item.countKey] : 0}
+					compact={compact}
+				/>
 			</NavLink>
 		);
 	}
@@ -744,7 +789,7 @@ export default function DashboardLayout({
 					<Link
 						to={PLACE_ERRAND.path}
 						title={compact ? PLACE_ERRAND.label : undefined}
-						className={`btn-signal mb-7 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-extrabold transition-all ${
+						className={`btn-action mb-7 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-extrabold transition-all ${
 							compact ? "!px-0" : ""
 						}`}
 					>
@@ -844,106 +889,43 @@ export default function DashboardLayout({
 	/*                             PAGE INFO MODAL                             */
 	/* ---------------------------------------------------------------------- */
 
-	const pageInfoModal = pageInfoOpen ? (
-		<div
-			className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--erander-dark)]/35 p-4 backdrop-blur-[3px]"
-			role="presentation"
+	const pageInfoModal = (
+		<Modal
+			isOpen={pageInfoOpen && Boolean(pageInfo)}
+			onClose={() => setPageInfoOpen(false)}
+			icon={BookOpen}
+			subtitle={pageInfo?.category}
+			title={activeTitle}
+			description={pageInfo?.description}
+			size="sm"
 		>
-			<div
-				ref={pageInfoRef}
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby="page-info-title"
-				aria-describedby="page-info-description"
-				className="w-full max-w-[480px] overflow-hidden rounded-[24px] border border-[var(--erander-border)] bg-[var(--erander-white)] shadow-[var(--shadow-erander-pop)] animate-in fade-in zoom-in-95 duration-200"
-			>
-				{/* Modal header */}
-				<div className="relative overflow-hidden border-b border-[var(--erander-border-soft)] bg-[var(--erander-surface-muted)] px-6 pb-6 pt-6">
-					<div
-						aria-hidden="true"
-						className="absolute -right-10 -top-16 h-44 w-44 rounded-full bg-[var(--erander-action-soft)] opacity-70"
-					/>
-
-					<div className="relative flex items-start justify-between gap-4">
-						<div className="flex min-w-0 items-start gap-3">
-							<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--erander-brand)] text-[color:var(--erander-signal)]">
-								<BookOpen size={21} />
-							</div>
-
-							<div className="min-w-0">
-								<p className="mb-1 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[color:var(--erander-text-muted)]">
-									{pageInfo.category}
-								</p>
-
-								<h2
-									id="page-info-title"
-									className="text-xl font-extrabold tracking-tight text-[color:var(--erander-brand)]"
-								>
-									{activeTitle}
-								</h2>
-							</div>
+			<div ref={pageInfoRef}>
+				<h3 className="mb-4 text-xs font-extrabold uppercase tracking-[0.1em] text-[color:var(--erander-brand)]">
+					What you can do here
+				</h3>
+				<div className="space-y-3">
+					{(pageInfo?.features || []).map((feature, index) => (
+						<div key={`${feature}-${index}`} className="flex items-start gap-3">
+							<span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--erander-action-soft)] text-[color:var(--erander-brand)]">
+								<CheckCircle2 size={13} />
+							</span>
+							<p className="text-[13px] leading-6 text-[color:var(--erander-text-muted)]">{feature}</p>
 						</div>
-
-						<button
-							type="button"
-							onClick={() => setPageInfoOpen(false)}
-							aria-label="Close page information"
-							className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--erander-border)] bg-[var(--erander-white)] text-[color:var(--erander-text-muted)] transition hover:bg-[var(--erander-surface-muted)] hover:text-[color:var(--erander-brand)]"
-						>
-							<X size={17} />
-						</button>
-					</div>
+					))}
 				</div>
-
-				{/* Modal content */}
-				<div className="px-6 py-6">
-					<p
-						id="page-info-description"
-						className="text-sm leading-7 text-[color:var(--erander-text-muted)]"
+				<div className="mt-6 flex items-center justify-between border-t border-[var(--erander-border-soft)] pt-5">
+					<p className="text-[11px] font-medium text-[color:var(--erander-text-subtle)]">ERANDER · Get things done.</p>
+					<button
+						type="button"
+						onClick={() => setPageInfoOpen(false)}
+						className="rounded-xl bg-[var(--erander-brand)] px-5 py-2.5 text-xs font-extrabold text-content-inverse transition hover:opacity-90"
 					>
-						{pageInfo.description}
-					</p>
-
-					<div className="mt-6">
-						<h3 className="mb-4 text-xs font-extrabold uppercase tracking-[0.1em] text-[color:var(--erander-brand)]">
-							What you can do here
-						</h3>
-
-						<div className="space-y-3">
-							{pageInfo.features.map((feature, index) => (
-								<div
-									key={`${feature}-${index}`}
-									className="flex items-start gap-3"
-								>
-									<span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--erander-action-soft)] text-[color:var(--erander-brand)]">
-										<CheckCircle2 size={13} />
-									</span>
-
-									<p className="text-[13px] leading-6 text-[color:var(--erander-text-muted)]">
-										{feature}
-									</p>
-								</div>
-							))}
-						</div>
-					</div>
-
-					<div className="mt-7 flex items-center justify-between border-t border-[var(--erander-border-soft)] pt-5">
-						<p className="text-[11px] font-medium text-[color:var(--erander-text-subtle)]">
-							ERANDER · Get things done.
-						</p>
-
-						<button
-							type="button"
-							onClick={() => setPageInfoOpen(false)}
-							className="rounded-xl bg-[var(--erander-brand)] px-5 py-2.5 text-xs font-extrabold text-white transition hover:opacity-90"
-						>
-							Got it
-						</button>
-					</div>
+						Got it
+					</button>
 				</div>
 			</div>
-		</div>
-	) : null;
+		</Modal>
+	);
 
 	/* ---------------------------------------------------------------------- */
 	/*                                  RENDER                                 */
@@ -954,7 +936,7 @@ export default function DashboardLayout({
 			{/* Skip navigation */}
 			<a
 				href="#workspace-main"
-				className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[120] focus:rounded-full focus:bg-[var(--erander-brand)] focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white"
+				className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[120] focus:rounded-full focus:bg-[var(--erander-brand)] focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-content-inverse"
 			>
 				Skip to content
 			</a>
@@ -975,7 +957,7 @@ export default function DashboardLayout({
 						onClick={() => setMobileOpen(false)}
 						aria-label="Close navigation backdrop"
 						tabIndex={mobileOpen ? 0 : -1}
-						className={`fixed inset-0 z-40 bg-[var(--erander-dark)]/35 backdrop-blur-[2px] transition ${
+						className={`fixed inset-0 z-40 bg-[color-mix(in_srgb,var(--erander-dark)_35%,transparent)] backdrop-blur-[2px] transition ${
 							mobileOpen
 								? "visible opacity-100"
 								: "pointer-events-none invisible opacity-0"
@@ -1058,14 +1040,14 @@ export default function DashboardLayout({
 								/>
 
 								<span className="truncate text-[color:var(--erander-text-muted)]">
-									{activeTitle} 
+									{activeTitle}
 								</span>
 							</nav>
 
 							<div className="relative flex min-w-0 items-center gap-2">
 								<p
 								 onMouseEnter={openPageInfo}
-									onClick={togglePageInfo} 
+									onClick={togglePageInfo}
 									className="truncate text-base tracking-tight font-bold text-xs capitalize underline  text-[color:var(--erander-brand)] sm:text-sm">
 									{activeTitle}
 								</p>
@@ -1095,13 +1077,13 @@ export default function DashboardLayout({
 							</p>
 
 							<p className="text-[10px] font-medium text-[color:var(--erander-text-muted)]">
-								Personal workspace
+								{roles.length > 0 ? roles.map(readableRole).slice(0, 2).join(" · ") : "Personal workspace"}
 							</p>
 						</div>
 
 						{/* Notifications */}
 						<div className="flex h-10 w-10 items-center justify-center">
-							<NotificationBell basePath="/notifications" />
+							<NotificationBell basePath="/notifications" viewAllPath="/dashboard/notifications" />
 						</div>
 
 						{/* Account menu */}
@@ -1116,8 +1098,16 @@ export default function DashboardLayout({
 								aria-label="Account menu"
 								className="flex h-10 items-center gap-2 rounded-full p-1.5 transition hover:bg-[var(--erander-surface-muted)]"
 							>
-								<span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--erander-brand)] text-[11px] font-extrabold text-[color:var(--erander-signal)]">
-									{initials(name)}
+								<span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-[var(--erander-brand)] text-[11px] font-extrabold text-[color:var(--erander-action)]">
+									{avatarUrl ? (
+										<img
+											src={avatarUrl}
+											alt={`${name} avatar`}
+											className="h-full w-full object-cover"
+										/>
+									) : (
+										initials(name)
+									)}
 								</span>
 
 								<ChevronDown
@@ -1130,46 +1120,104 @@ export default function DashboardLayout({
 							{accountOpen ? (
 								<div
 									role="menu"
-									className="absolute right-0 top-full z-50 mt-2 w-60 overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-white)] p-2 shadow-[var(--shadow-erander-pop)]"
+									className="absolute right-0 top-full z-50 mt-2 w-[290px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-white)] shadow-[var(--shadow-erander-pop)]"
 								>
-									<div className="border-b border-[var(--erander-border-soft)] px-3 py-3">
-										<p className="truncate text-xs font-extrabold text-[color:var(--erander-brand)]">
-											{name}
-										</p>
+									{/* Identity header */}
+									<div className="border-b border-[var(--erander-border-soft)] bg-[var(--erander-surface-muted)]/60 p-4">
+										<div className="flex items-center gap-3">
+											<span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--erander-brand)] text-sm font-extrabold text-[color:var(--erander-action)]">
+												{avatarUrl ? (
+													<img
+														src={avatarUrl}
+														alt={`${name} avatar`}
+														className="h-full w-full object-cover"
+													/>
+												) : (
+													initials(name)
+												)}
+											</span>
+											<div className="min-w-0">
+												<p className="truncate text-sm font-bold text-[color:var(--erander-brand)]">
+													{name}
+												</p>
+												{user?.email ? (
+													<p className="truncate text-[11px] text-[color:var(--erander-text-muted)]">
+														{user.email}
+													</p>
+												) : null}
+											</div>
+										</div>
 
-										<p className="mt-1 truncate text-[11px] text-[color:var(--erander-text-muted)]">
-											{user?.email}
-										</p>
+										{/* Role chips from user_roles / app_metadata.roles / user_metadata.roles */}
+										{roles.length > 0 ? (
+											<div className="mt-3 flex flex-wrap gap-1.5">
+												{roles.map((role) => (
+													<span
+														key={role}
+														className="inline-flex items-center gap-1.5 rounded-full bg-[var(--erander-action-soft)] px-2.5 py-1 text-[10px] font-bold text-[color:var(--erander-brand)]"
+													>
+														<ShieldCheck size={12} />
+														{readableRole(role)}
+													</span>
+												))}
+											</div>
+										) : null}
 									</div>
 
-									<Link
-										to="/dashboard/profile"
-										role="menuitem"
-										className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold text-[color:var(--erander-text)] transition hover:bg-[var(--erander-surface-muted)]"
-									>
-										<UserRound
-											size={15}
-											aria-hidden="true"
-										/>
-										My profile
-									</Link>
+									{/* Theme switch */}
+									<div className="flex items-center justify-between gap-3 border-b border-[var(--erander-border-soft)] px-4 py-3">
+										<span className="text-xs font-semibold text-[color:var(--erander-text-muted)]">Theme</span>
+										<ThemeSwitch />
+									</div>
 
-									<button
-										type="button"
-										role="menuitem"
-										onClick={logout}
-										disabled={signingOut}
-										className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-[color:var(--erander-danger-text)] transition hover:bg-[var(--erander-danger-soft)] disabled:opacity-60"
-									>
-										<LogOut
-											size={15}
-											aria-hidden="true"
-										/>
+									{/* Menu actions */}
+									<div className="p-2">
+										<Link
+											to="/dashboard/profile"
+											role="menuitem"
+											onClick={() => setAccountOpen(false)}
+											className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-[color:var(--erander-text-muted)] hover:bg-[var(--erander-surface-muted)] hover:text-[color:var(--erander-text)]"
+										>
+											<UserRound size={16} aria-hidden="true" />
+											Profile
+										</Link>
 
-										{signingOut
-											? "Signing out…"
-											: "Sign out"}
-									</button>
+										<Link
+											to="/dashboard/settings"
+											role="menuitem"
+											onClick={() => setAccountOpen(false)}
+											className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-[color:var(--erander-text-muted)] hover:bg-[var(--erander-surface-muted)] hover:text-[color:var(--erander-text)]"
+										>
+											<Settings size={16} aria-hidden="true" />
+											Account settings
+										</Link>
+
+										<button
+											type="button"
+											role="menuitem"
+											onClick={() => {
+												setAccountOpen(false);
+												toast.info("Contact support from the Support page.");
+											}}
+											className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-[color:var(--erander-text-muted)] hover:bg-[var(--erander-surface-muted)] hover:text-[color:var(--erander-text)]"
+										>
+											<CircleHelp size={16} aria-hidden="true" />
+											Help & support
+										</button>
+
+										<div className="my-1 border-t border-[var(--erander-border-soft)]" />
+
+										<button
+											type="button"
+											role="menuitem"
+											onClick={logout}
+											disabled={signingOut}
+											className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-bold text-[color:var(--erander-danger-text)] transition hover:bg-[var(--erander-danger-soft)] disabled:opacity-60"
+										>
+											<LogOut size={16} aria-hidden="true" />
+											{signingOut ? "Signing out…" : "Sign out"}
+										</button>
+									</div>
 								</div>
 							) : null}
 						</div>

@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import Modal from "@/components/Modal";
+import ThemeSettings from "@/components/ThemeSettings";
 import {
   AlertTriangle,
   ArrowRight,
@@ -191,6 +194,7 @@ export default function AdminSettingsPage() {
   const [activating, setActivating] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [editorOpen, setEditorOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -249,7 +253,7 @@ export default function AdminSettingsPage() {
     try {
       const response = await createPlatformConfigurationDraft(selectedKey, { config: draftConfig, reason: reason.trim() });
       if (!response?.success) throw new Error(response?.message || "The configuration draft could not be saved.");
-      setNotice("Draft saved. It is not live until it is activated.");
+      toast.success("Draft saved. It is not live until it is activated.");
       setReason("");
       await load();
     } catch (requestError) { setError(requestError?.message || "Unable to save this configuration draft."); }
@@ -265,7 +269,7 @@ export default function AdminSettingsPage() {
       if (effectiveAt) payload.effectiveAt = new Date(effectiveAt).toISOString();
       const response = await activatePlatformConfiguration(selectedKey, payload);
       if (!response?.success) throw new Error(response?.message || "The configuration could not be activated.");
-      setNotice(response.message || "Configuration updated.");
+      toast.success(response.message || "Configuration updated.");
       setReason(""); setEffectiveAt("");
       await load();
     } catch (requestError) { setError(requestError?.message || "Unable to activate this configuration."); }
@@ -284,12 +288,12 @@ export default function AdminSettingsPage() {
         {SECTIONS.filter((section) => section.group === groupName).map((section) => {
           const Icon = section.icon;
           const group = groups.find((item) => item.key === section.key);
-          const selected = selectedKey === section.key;
+          const selected = false;
           return (
-            <button key={section.key} type="button" onClick={() => setSelectedKey(section.key)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${selected ? "bg-[#14213D] text-white shadow-lg shadow-slate-900/10" : "text-slate-600 hover:bg-slate-100"}`}>
+            <button key={section.key} type="button" onClick={() => { setSelectedKey(section.key); setError(""); setNotice(""); setEditorOpen(true); }} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${selected ? "bg-[#14213D] text-white shadow-lg shadow-slate-900/10" : "text-slate-600 hover:bg-slate-100"}`}>
               <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${selected ? "bg-white/10 text-emerald-300" : "bg-slate-100 text-slate-500"}`}><Icon size={17}/></span>
               <span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold">{section.label}</span><span className={`mt-0.5 block text-[10px] ${selected ? "text-slate-300" : "text-slate-400"}`}>{group?.active ? `v${group.active.version_number} active` : "Not initialized"}</span></span>
-              {selected ? <ChevronDown size={15} className="-rotate-90 text-emerald-300"/> : null}
+              <ChevronDown size={15} aria-hidden="true" className="-rotate-90 text-slate-400"/>
             </button>
           );
         })}
@@ -297,7 +301,7 @@ export default function AdminSettingsPage() {
     </div>
   );
 
-  if (loading) return <div className="flex min-h-[420px] items-center justify-center"><div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-semibold text-slate-500"><RefreshCw className="animate-spin" size={17}/> Loading system configuration…</div></div>;
+  if (loading && !groups.length) return <div className="flex min-h-[420px] items-center justify-center"><div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-semibold text-slate-500"><RefreshCw className="animate-spin" size={17}/> Loading system configuration…</div></div>;
 
   return (
     <div className="space-y-6 pb-10">
@@ -314,25 +318,44 @@ export default function AdminSettingsPage() {
         </div>
       </header>
 
+      <ThemeSettings />
+
       <div className="grid gap-3 sm:grid-cols-3">
         <Metric label="Policy groups" value={String(SECTIONS.length)} />
         <Metric label="Active policies" value={`${activeCount} / ${SECTIONS.length}`} tone="mint" />
         <Metric label="Unactivated drafts" value={String(draftCount)} tone={draftCount ? "amber" : "navy"} />
       </div>
 
-      {error ? <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><AlertTriangle className="mt-0.5 shrink-0" size={17}/><p>{error}</p><button type="button" onClick={() => setError("")} className="ml-auto"><X size={16}/></button></div> : null}
-      {notice ? <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"><CheckCircle2 className="mt-0.5 shrink-0" size={17}/><p>{notice}</p><button type="button" onClick={() => setNotice("")} className="ml-auto"><X size={16}/></button></div> : null}
+      {error && !editorOpen ? <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><AlertTriangle className="mt-0.5 shrink-0" size={17}/><p>{error}</p><button type="button" onClick={() => setError("")} className="ml-auto"><X size={16}/></button></div> : null}
 
-      <div className="grid items-start gap-5 xl:grid-cols-[270px_minmax(0,1fr)]">
+      <div>
         <aside className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
           <div className="mb-4 flex items-center justify-between px-3 pt-2"><div><p className="text-sm font-extrabold text-[#14213D]">Policy library</p><p className="mt-0.5 text-[10px] text-slate-400">Select a configuration area</p></div><SlidersHorizontal size={17} className="text-slate-400"/></div>
-          {renderSidebarGroup("Financial rules")}
-          {renderSidebarGroup("Transaction lifecycle")}
-          {renderSidebarGroup("Trust & safety")}
+          <div className="grid gap-x-4 md:grid-cols-2 xl:grid-cols-3">
+            {renderSidebarGroup("Financial rules")}
+            {renderSidebarGroup("Transaction lifecycle")}
+            {renderSidebarGroup("Trust & safety")}
+          </div>
           <div className="mt-4 rounded-xl bg-slate-50 p-3"><div className="flex items-center gap-2 text-xs font-bold text-[#14213D]"><LockKeyhole size={14}/> Controlled access</div><p className="mt-1.5 text-[11px] leading-5 text-slate-500">Super Admin controls platform boundaries. Finance Admins may manage commission rates only within approved limits.</p></div>
         </aside>
 
-        <main className="min-w-0 space-y-5">
+        <Modal
+          isOpen={editorOpen}
+          onClose={() => setEditorOpen(false)}
+          title={selectedSection.label}
+          subtitle={selectedSection.group}
+          size="xl"
+										position="center"
+          loading={saving || activating}
+          dismissible={!saving && !activating}
+          closeOnOutsideClick={false}
+          closeOnDrag={false}
+          footer={error || notice ? <div className="space-y-2">
+      {error ? <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><AlertTriangle className="mt-0.5 shrink-0" size={17}/><p>{error}</p><button type="button" onClick={() => setError("")} className="ml-auto"><X size={16}/></button></div> : null}
+        {notice ? <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"><CheckCircle2 className="mt-0.5 shrink-0" size={17}/><p>{notice}</p><button type="button" onClick={() => setNotice("")} className="ml-auto"><X size={16}/></button></div> : null}
+          </div> : null}
+        >
+        <div className="min-w-0 space-y-5">
           <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-start sm:justify-between sm:p-6">
               <div className="flex items-start gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><selectedSection.icon size={20}/></span><div><p className="text-[10px] font-extrabold uppercase tracking-[.15em] text-emerald-700">{selectedSection.group}</p><h2 className="mt-1 text-xl font-extrabold tracking-tight text-[#14213D]">{selectedSection.label}</h2><p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">{selectedSection.description}</p></div></div>
@@ -370,7 +393,8 @@ export default function AdminSettingsPage() {
             <p className="mt-1 text-xs text-slate-500">Who created or activated each version, when it happened and the recorded reason.</p>
             {historyLoading ? <div className="mt-4 flex items-center gap-2 text-xs text-slate-400"><RefreshCw size={13} className="animate-spin"/> Loading audit history…</div> : auditRows.length ? <div className="mt-4 space-y-3">{auditRows.map((entry) => <div key={entry.id} className="flex gap-3 rounded-xl border border-slate-100 p-3"><span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">{entry.action === "activated" ? <Check size={15}/> : entry.action === "scheduled" ? <CalendarClock size={15}/> : <Plus size={15}/>}</span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="text-xs font-extrabold capitalize text-[#14213D]">{labelize(entry.action)}</span>{entry.metadata?.versionNumber ? <span className="text-[10px] font-bold text-slate-400">Version {entry.metadata.versionNumber}</span> : null}<span className="text-[10px] text-slate-400">{formatDate(entry.created_at)}</span></div><p className="mt-1 text-xs leading-5 text-slate-600">{entry.reason}</p><p className="mt-1 text-[10px] text-slate-400">{entry.display_name || [entry.first_name, entry.last_name].filter(Boolean).join(" ") || "Administrator account unavailable"}</p></div></div>)}</div> : <div className="mt-4 rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-400">No configuration changes have been recorded for this section.</div>}
           </section>
-        </main>
+        </div>
+        </Modal>
       </div>
       <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4"><AlertTriangle className="mt-0.5 shrink-0 text-slate-500" size={16}/><p className="text-[11px] leading-5 text-slate-500">Configuration changes do not rewrite accepted errand agreements. The transaction must retain the policy version and financial breakdown that applied when the agreement was accepted. The backend enforces v1's full-release and 100% security-deposit invariants even if an administrator attempts to submit an incompatible configuration.</p></div>
     </div>

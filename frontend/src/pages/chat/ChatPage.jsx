@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Archive, ArchiveRestore, ImageIcon, MessageCircle, Search, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, ImageIcon, MessageCircle, Search, Trash2, Users, X } from "lucide-react";
 import { toast } from "sonner";
-import DashboardLayout from "@/components/layout/DashboardLayout";
+import WorkspacePage from "@/components/ui/WorkspacePage";
+import BusinessInternalDiscussion from "@/pages/business/BusinessInternalDiscussion";
+import { useWorkspace } from "@/workspaces/WorkspaceContext";
 import Modal from "@/components/Modal";
 import ChatThread from "./ChatThread";
 import { archiveChat, hideChat, listChats, unarchiveChat } from "@/services/chat/chatApi";
@@ -36,6 +38,7 @@ function ListSkeleton() {
 }
 
 export default function ChatPage() {
+  const ws = useWorkspace();
   const { chatId } = useParams();
   const navigate = useNavigate();
   const [chats, setChats] = useState([]);
@@ -84,7 +87,7 @@ export default function ChatPage() {
       await archiveChat(id);
       toast.success("Conversation archived.");
       await loadChats({ silent: true });
-      if (chatId === id) navigate("/chat");
+      if (chatId === id) navigate(ws.routes.messages);
     } catch (actionError) {
       toast.error(actionError?.message || "Unable to archive conversation.");
     }
@@ -114,7 +117,7 @@ export default function ChatPage() {
       await hideChat(targetId);
       toast.success("Conversation deleted from your list. The other participant keeps their copy.");
       await loadChats({ silent: true });
-      if (chatId === targetId) navigate("/chat");
+      if (chatId === targetId) navigate(ws.routes.messages);
       setPendingDelete(null);
     } catch (actionError) {
       toast.error(actionError?.message || "Unable to remove conversation from your list.");
@@ -124,7 +127,7 @@ export default function ChatPage() {
   };
 
   return (
-    <DashboardLayout>
+    <WorkspacePage size="full">
       <div className="chat-shell">
         <div className="grid min-h-[min(100vh,680px)] grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)]">
           {/* ------------------------------ Sidebar ------------------------------ */}
@@ -132,7 +135,7 @@ export default function ChatPage() {
             <header className="chat-sidebar-header">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="chat-eyebrow">ERANDER</p>
+                  <p className="chat-eyebrow">{ws.isBusiness ? "BUSINESS" : "ERANDER"}</p>
                   <h1 className="chat-heading mt-1 text-2xl">Messages</h1>
                 </div>
                 <div className="chat-icon-tile h-11 w-11 rounded-2xl">
@@ -210,12 +213,14 @@ export default function ChatPage() {
                     <div key={chat.id} data-active={chatId === chat.id} className="chat-row">
                       <button
                         type="button"
-                        onClick={() => navigate(`/chat/${chat.id}`)}
+                        onClick={() => navigate(ws.routes.chat(chat.id))}
                         className="flex min-w-0 flex-1 items-start gap-3 px-2 py-3 text-left"
                       >
                         <div className="relative shrink-0">
                           <div className="chat-avatar h-12 w-12 text-sm">
-                            {chat.avatar_url ? (
+                            {chat.chat_type === "business_internal" ? (
+                              <Users size={18} aria-hidden="true" />
+                            ) : chat.avatar_url ? (
                               <img src={chat.avatar_url} alt="" className="h-full w-full object-cover" />
                             ) : (
                               (chat.other_display_name || "U").slice(0, 1).toUpperCase()
@@ -311,7 +316,11 @@ export default function ChatPage() {
           {/* ------------------------------ Thread ------------------------------- */}
           <section className={cn("min-w-0", chatId ? "block" : "hidden lg:flex lg:items-center lg:justify-center")} style={chatId ? undefined : { background: "var(--erander-surface)" }}>
             {chatId ? (
-              <ChatThread chatId={chatId} mode="page" onClose={() => navigate("/chat")} onChanged={() => loadChats({ silent: true })} />
+              chats.find((item) => item.id === chatId)?.chat_type === "business_internal" ? (
+                <div className="w-full"><BusinessInternalDiscussion chatId={chatId} compact bare heightClassName="h-[min(100vh,680px)] max-h-none" onClose={() => navigate(ws.routes.messages)} /></div>
+              ) : (
+                <ChatThread chatId={chatId} mode="page" onClose={() => navigate(ws.routes.messages)} onChanged={() => loadChats({ silent: true })} />
+              )
             ) : (
               <div className="max-w-sm px-8 text-center">
                 <div className="chat-icon-tile mx-auto h-16 w-16 rounded-3xl">
@@ -358,13 +367,13 @@ export default function ChatPage() {
               type="button"
               onClick={confirmDelete}
               disabled={deleting}
-              className="btn-primary !bg-rose-600 hover:!bg-rose-700 disabled:opacity-60"
+              className="btn-primary !bg-danger hover:!bg-danger-text disabled:opacity-60"
             >
               {deleting ? "Deleting…" : "Delete conversation"}
             </button>
           </div>
         }
       />
-    </DashboardLayout>
+    </WorkspacePage>
   );
 }

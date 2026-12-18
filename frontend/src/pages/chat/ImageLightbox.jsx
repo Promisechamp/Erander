@@ -60,7 +60,7 @@ export default function ImageLightbox({ items, index, onClose, onIndexChange }) 
           onClick={onClose}
         >
           <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6" onClick={(event) => event.stopPropagation()}>
-            <div className="min-w-0 text-white">
+            <div className="min-w-0 text-content-inverse">
               <p className="truncate text-sm font-extrabold">{item.senderName}</p>
               <p className="chat-lightbox-meta truncate text-xs">
                 {formatShortDate(item.createdAt)} · {formatTime(item.createdAt)}

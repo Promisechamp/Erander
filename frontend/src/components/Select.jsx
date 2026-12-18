@@ -21,16 +21,10 @@ import Modal from "./Modal";
 
 const cn = (...classes) => classes.filter(Boolean).join(" ");
 
+const TOP_Z_INDEX = 2147483647;
+
 /* =========================================================
    ERANDER SELECT
-   Brand palette:
-   Navy       #14213D
-   Green      #20CC88
-   Mint       #35D07F
-   Pale Mint  #E9FBF3
-   White      #FFFFFF
-   Off-white  #F8FAFC
-   Slate      #64748B
 ========================================================= */
 
 /* --------------------------------------------------
@@ -75,10 +69,6 @@ const getDescription = (option, descriptionKey) => {
   );
 };
 
-/**
- * Renders an option's icon whether it's a React component
- * or an existing React element.
- */
 function OptionIcon({ icon, size = 16 }) {
   if (!icon) return null;
 
@@ -230,17 +220,8 @@ function Select({
       });
   }, [options, valueKey, labelKey, descriptionKey]);
 
-  /* --------------------------------------------------
-     AUTOMATIC SEARCH VISIBILITY
-
-     10 or fewer options: hide search.
-     More than 10 options: show search.
-
-     This is automatic and does not depend on the
-     searchable prop.
-  -------------------------------------------------- */
-
-  const shouldShowSearch = items.length > 10;
+  const shouldShowSearch =
+    searchable && items.length > 10;
 
   /* --------------------------------------------------
      Selected values
@@ -277,6 +258,8 @@ function Select({
     [selectedValues]
   );
 
+  const hasSelection = selectedValues.length > 0;
+
   const selectedItems = useMemo(
     () =>
       selectedValues
@@ -288,7 +271,6 @@ function Select({
   );
 
   const filteredItems = useMemo(() => {
-    // When there are 10 or fewer options, search is disabled.
     if (!shouldShowSearch) return items;
 
     const term = query.trim().toLowerCase();
@@ -357,6 +339,7 @@ function Select({
     if (!trigger || !open || isMobile) return;
 
     const rect = trigger.getBoundingClientRect();
+
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
 
@@ -385,7 +368,9 @@ function Select({
       width,
       maxHeight: Math.min(maxHeight, available),
       openAbove,
-      anchor: openAbove ? rect.top - 6 : rect.bottom + 6,
+      anchor: openAbove
+        ? rect.top - 6
+        : rect.bottom + 6,
     });
   }, [open, isMobile, maxHeight]);
 
@@ -421,9 +406,44 @@ function Select({
       close();
     }
 
-    // Close the menu when switching between desktop and mobile.
+    // Close when switching between desktop and mobile.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMobile]);
+
+  /* --------------------------------------------------
+     DESKTOP TOP LAYER MANAGEMENT
+     
+     Native Popover API places the dropdown in the
+     browser's Top Layer, above normal z-index layers,
+     stacking contexts, modal backdrops and overlays.
+  -------------------------------------------------- */
+
+  useEffect(() => {
+    const menu = menuRef.current;
+
+    if (!menu) return;
+
+    if (
+      open &&
+      !isMobile &&
+      position &&
+      !menu.matches(":popover-open")
+    ) {
+      try {
+        menu.showPopover();
+      } catch (error) {
+        console.error(
+          "Unable to open Select popover:",
+          error
+        );
+      }
+    } else if (
+      (!open || isMobile || !position) &&
+      menu.matches(":popover-open")
+    ) {
+      menu.hidePopover();
+    }
+  }, [open, isMobile, position]);
 
   /* --------------------------------------------------
      Focus management
@@ -452,7 +472,7 @@ function Select({
   }, [activeIndex]);
 
   /* --------------------------------------------------
-     Selection
+     Selection and clearing
   -------------------------------------------------- */
 
   const selectItem = useCallback(
@@ -500,6 +520,7 @@ function Select({
 
   const clear = useCallback(
     (event) => {
+      event?.preventDefault();
       event?.stopPropagation();
 
       setValue(multiple ? [] : "", {
@@ -507,6 +528,14 @@ function Select({
       });
     },
     [multiple, setValue]
+  );
+
+  const clearAndClose = useCallback(
+    (event) => {
+      clear(event);
+      close(true);
+    },
+    [clear, close]
   );
 
   const removeItem = useCallback(
@@ -736,44 +765,50 @@ function Select({
         onMouseEnter={() => setActiveIndex(index)}
         onClick={() => selectItem(item)}
         className={cn(
-          "flex w-full items-center gap-3 rounded-md px-3 text-left",
-          "transition-colors duration-150",
-          isMobile
-            ? "min-h-[52px] py-2.5"
-            : "min-h-[46px] py-2",
+          "relative flex w-full items-center gap-3 rounded-xl px-3 text-left",
+          "transition-colors duration-150 focus:outline-none",
+          isMobile ? "min-h-[54px] py-2.5" : "min-h-[48px] py-2",
           selected
-            ? active
-              ? "bg-brand-pale"
-              : "bg-brand-pale/70"
+            ? "bg-brand-pale"
             : active
               ? "bg-surface-muted"
               : "bg-transparent",
           item.disabled && "cursor-not-allowed opacity-40"
         )}
       >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "absolute left-0 top-1/2 w-1 -translate-y-1/2 rounded-full bg-brand-green transition-all duration-150",
+            selected ? "h-5 opacity-100" : "h-0 opacity-0"
+          )}
+        />
+
         {multiple && (
           <span
             className={cn(
               "flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-md border transition-colors",
               selected
-                ? "border-brand-green bg-brand-green text-white"
-                : "border-line-strong bg-white"
+                ? "border-brand-green bg-brand-green text-surface-white"
+                : active
+                  ? "border-brand-green bg-surface-white text-brand-green"
+                  : "border-line-strong bg-surface-white"
             )}
             aria-hidden="true"
           >
-            {selected && (
-              <Check size={12} strokeWidth={3} />
-            )}
+            {selected && <Check size={12} strokeWidth={3} />}
           </span>
         )}
 
         {hasIcon && (
           <span
             className={cn(
-              "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+              "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors",
               selected
-                ? "bg-white text-brand-navy"
-                : "bg-surface-muted text-content-muted"
+                ? "bg-brand-green text-surface-white"
+                : active
+                  ? "bg-surface-white text-brand-navy"
+                  : "bg-surface-muted text-content-muted"
             )}
           >
             <OptionIcon icon={item.icon} size={16} />
@@ -791,7 +826,7 @@ function Select({
             <>
               <span
                 className={cn(
-                  "block truncate text-sm",
+                  "block truncate text-sm leading-5",
                   selected
                     ? "font-extrabold text-brand-navy"
                     : "font-bold text-content"
@@ -801,7 +836,7 @@ function Select({
               </span>
 
               {item.description && (
-                <span className="mt-0.5 block truncate text-xs font-medium leading-5 text-content-muted">
+                <span className="mt-0.5 block truncate text-xs font-medium leading-4 text-content-muted">
                   {item.description}
                 </span>
               )}
@@ -809,15 +844,61 @@ function Select({
           )}
         </span>
 
-        {!multiple && selected && (
+        {!multiple && (
           <Check
             size={17}
-            strokeWidth={2.5}
-            className="shrink-0 text-success"
+            strokeWidth={2.8}
             aria-hidden="true"
+            className={cn(
+              "shrink-0 text-brand-green transition-opacity duration-150",
+              selected ? "opacity-100" : "opacity-0"
+            )}
           />
         )}
       </button>
+    );
+  };
+
+  /* --------------------------------------------------
+     Clear selection action
+  -------------------------------------------------- */
+
+  const renderClearAction = () => {
+    if (!clearable || !hasSelection || disabled) return null;
+
+    return (
+      <div className="shrink-0 border-b border-line px-2 py-2">
+        <button
+          type="button"
+          onClick={clearAndClose}
+          className="
+            flex min-h-[42px] w-full items-center gap-3
+            rounded-xl px-3 text-left
+            text-sm font-bold text-content-muted
+            transition-colors
+            hover:bg-red-50 hover:text-red-600
+            focus-visible:outline-none
+            focus-visible:ring-2 focus-visible:ring-brand-green
+          "
+        >
+          <span className="
+            flex h-8 w-8 shrink-0 items-center justify-center
+            rounded-lg bg-surface-muted
+            transition-colors
+            group-hover:bg-red-100
+          ">
+            <X size={16} />
+          </span>
+
+          <span className="flex-1">
+            Clear selection
+          </span>
+
+          <span className="text-xs font-semibold text-content-subtle">
+            Reset
+          </span>
+        </button>
+      </div>
     );
   };
 
@@ -899,6 +980,8 @@ function Select({
         </div>
       )}
 
+      {renderClearAction()}
+
       {multiple && selectedValues.length > 0 && (
         <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-2">
           <span className="text-xs font-extrabold text-content-muted">
@@ -907,7 +990,7 @@ function Select({
 
           <button
             type="button"
-            onClick={clear}
+            onClick={clearAndClose}
             className="
               rounded-md px-1 py-0.5
               text-xs font-extrabold text-success
@@ -970,7 +1053,7 @@ function Select({
   );
 
   /* --------------------------------------------------
-     Desktop popover
+     DESKTOP POPOVER - TOP LAYER
   -------------------------------------------------- */
 
   const desktopMenu =
@@ -978,15 +1061,20 @@ function Select({
       ? createPortal(
           <div
             ref={menuRef}
+            popover="manual"
             className="
-              fixed z-[1000]
+              fixed z-[2147483647]
               flex flex-col overflow-hidden
               rounded-xl border border-line
               bg-surface-white text-content
-              shadow-[0_16px_48px_rgba(20,33,61,0.16)]
+              shadow-[0_16px_48px_rgba(20,33,61,0.25)]
               animate-in fade-in-0 zoom-in-[0.98] duration-100
             "
             style={{
+              position: "fixed",
+              inset: "auto",
+              margin: 0,
+              zIndex: TOP_Z_INDEX,
               left: position.left,
               width: position.width,
               maxHeight: position.maxHeight,
@@ -1008,19 +1096,20 @@ function Select({
       : null;
 
   /* --------------------------------------------------
-     Mobile bottom sheet
+     MOBILE BOTTOM SHEET
   -------------------------------------------------- */
 
-  const mobileSheet = isMobile ? (
+    const mobileSheet = isMobile ? (
     <Modal
       isOpen={open}
       onClose={() => close(true)}
       position="bottom"
       size="sm"
+      zIndex={TOP_Z_INDEX}
       closeOnOutsideClick
       showCloseButton={false}
       className="
-        !mb-2
+        !-mb-1.5
         !max-h-[85vh]
         !max-w-[calc(100vw-24px)]
         !overflow-hidden
@@ -1029,6 +1118,7 @@ function Select({
         !shadow-[0_24px_80px_rgba(9,20,38,0.22)]
       "
     >
+
       <div
         ref={menuRef}
         className="flex max-h-[85vh] flex-col bg-surface-white text-content"
@@ -1158,7 +1248,6 @@ function Select({
         </div>
       )}
 
-      {/* Div-based trigger: allows interactive children. */}
       <div
         ref={triggerRef}
         id={selectId}
@@ -1266,7 +1355,7 @@ function Select({
           )}
         </span>
 
-        {clearable && selectedValues.length > 0 && !disabled && (
+        {clearable && hasSelection && !disabled && (
           <button
             type="button"
             aria-label="Clear selection"

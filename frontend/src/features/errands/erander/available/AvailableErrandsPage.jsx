@@ -1,3 +1,4 @@
+import ProfileLink from "@/components/ProfileLink";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -30,6 +31,7 @@ import DashboardLayout from "@/components/layout/DashboardLayout";
 import Modal from "@/components/Modal";
 import Select from "@/components/Select";
 import { apiRequest } from "@/services/api";
+import { getMyErandOffers } from "@/services/offers/offersApi";
 
 /* -------------------------------------------------------------------------- */
 /*                                  CONSTANTS                                 */
@@ -151,6 +153,32 @@ function getAttachmentFilename(attachment, index = 0) {
   return `errand-photo-${index + 1}.${extension}`;
 }
 
+/**
+ * Pull a normalized list of offers out of whatever shape the
+ * /erand-offers/mine endpoint returns.
+ */
+function normalizeOffersResponse(result) {
+  const data = result?.data ?? result ?? {};
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data.offers)) return data.offers;
+  if (Array.isArray(data.items)) return data.items;
+  return [];
+}
+
+function getOfferErrandId(offer) {
+  return (
+    offer?.erand_id ||
+    offer?.errand_id ||
+    offer?.errand?.id ||
+    offer?.erand?.id ||
+    ""
+  );
+}
+
+function getOfferId(offer) {
+  return offer?.id || offer?.offer_id || "";
+}
+
 /* -------------------------------------------------------------------------- */
 /*                               IMAGE DOWNLOAD                               */
 /* -------------------------------------------------------------------------- */
@@ -209,7 +237,7 @@ function Pulse({ className = "", rounded = "rounded-lg" }) {
 
 function SkeletonCard() {
   return (
-    <article className="overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-white">
+    <article className="overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-surface-white">
       <div className="p-5">
         <div className="flex items-center justify-between">
           <Pulse className="h-6 w-24" rounded="rounded-full" />
@@ -302,7 +330,7 @@ function Notice({
   const toneClass =
     tone === "danger"
       ? "border-[var(--erander-danger-border)] bg-[var(--erander-danger-soft)] text-[var(--erander-danger-text)]"
-      : "border-[var(--erander-border)] bg-[var(--erander-action-soft)]/60 text-[var(--erander-success-dark)]";
+      : "border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-action-soft)_60%,transparent)] text-[var(--erander-success-dark)]";
 
   return (
     <div
@@ -324,7 +352,7 @@ function Notice({
 
 function EmptyState({ onReset, hasFilters }) {
   return (
-    <div className="flex flex-col items-center rounded-3xl border border-dashed border-[var(--erander-border-strong)] bg-white px-6 py-20 text-center">
+    <div className="flex flex-col items-center rounded-3xl border border-dashed border-[var(--erander-border-strong)] bg-surface-white px-6 py-20 text-center">
       <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--erander-action-soft)] text-[var(--erander-brand)]">
         <Compass size={28} aria-hidden="true" />
       </span>
@@ -423,8 +451,8 @@ function ErrandImageCollage({ attachments = [], onView }) {
         )}
 
         {index === 2 && remainingCount > 0 && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/55">
-            <span className="text-xl font-extrabold text-white">
+          <div className="absolute inset-0 flex items-center justify-center bg-[color-mix(in_srgb,var(--erander-dark)_55%,transparent)]">
+            <span className="text-xl font-extrabold text-content-inverse">
               +{remainingCount}
             </span>
           </div>
@@ -463,13 +491,13 @@ function ErrandImageCollage({ attachments = [], onView }) {
           </div>
         )}
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/65 to-transparent px-4 pb-3 pt-10">
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-[color:color-mix(in_srgb,var(--erander-dark)_65%,transparent)] to-transparent px-4 pb-3 pt-10">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-content-inverse">
             <ImageIcon size={14} />
             {media.length} {media.length === 1 ? "photo" : "photos"}
           </span>
 
-          <span className="rounded-full bg-white/95 px-3 py-1.5 text-[10px] font-extrabold text-[var(--erander-brand)] shadow-sm">
+          <span className="rounded-full bg-[color-mix(in_srgb,var(--erander-white)_95%,transparent)] px-3 py-1.5 text-[10px] font-extrabold text-[var(--erander-brand)] shadow-sm">
             View photos
           </span>
         </div>
@@ -516,7 +544,7 @@ function ErrandPhotoGallery({ attachments = [] }) {
         return (
           <article
             key={key}
-            className="min-w-0 overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-white"
+            className="min-w-0 overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-surface-white"
           >
             <div className="flex min-h-[180px] items-center justify-center bg-[var(--erander-surface-muted)] p-2 sm:min-h-[220px]">
               {failed ? (
@@ -566,7 +594,7 @@ function ErrandPhotoGallery({ attachments = [] }) {
                 type="button"
                 disabled={failed}
                 onClick={() => downloadErrandImage(attachment, index)}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--erander-border)] bg-white px-3 py-2 text-[11px] font-extrabold text-[var(--erander-brand)] transition hover:bg-[var(--erander-action-soft)] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--erander-border)] bg-surface-white px-3 py-2 text-[11px] font-extrabold text-[var(--erander-brand)] transition hover:bg-[var(--erander-action-soft)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Download size={14} />
                 Download
@@ -583,7 +611,35 @@ function ErrandPhotoGallery({ attachments = [] }) {
 /*                               ERRAND CARD                                  */
 /* -------------------------------------------------------------------------- */
 
-function ErrandCard({ errand, onView }) {
+function BiddersBadge({ count, className = "" }) {
+  const n = Number(count) || 0;
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full bg-[var(--erander-surface-muted)] px-2.5 py-1 text-[11px] font-bold text-[var(--erander-text-muted)] ${className}`}>
+      {n === 0 ? "No bids yet" : `${n} erander${n === 1 ? "" : "s"} bidding`}
+    </span>
+  );
+}
+
+function PosterLine({ poster, className = "" }) {
+  if (!poster?.id) return null;
+  const isBusiness = poster.kind === "business";
+
+  return (
+    <p className={`flex min-w-0 items-center gap-1.5 text-xs text-[var(--erander-text-muted)] ${className}`}>
+      <span className="shrink-0">{isBusiness ? "Posted by business" : "Posted by"}</span>
+      <ProfileLink
+        businessId={isBusiness ? poster.id : undefined}
+        profileId={isBusiness ? undefined : poster.id}
+        className="min-w-0 truncate text-[var(--erander-brand)]"
+        title="View public profile before you bid"
+      >
+        {poster.name || (isBusiness ? "Business" : "Customer")}
+      </ProfileLink>
+    </p>
+  );
+}
+
+function ErrandCard({ errand, onView, appliedOffer }) {
   const itemCount = Array.isArray(errand.items)
     ? errand.items.length
     : 0;
@@ -594,21 +650,32 @@ function ErrandCard({ errand, onView }) {
     ? errand.media_attachments
     : [];
 
+  const applied = Boolean(appliedOffer);
+
   return (
     <li className="min-w-0">
       <motion.article
         whileHover={{ y: -3 }}
         transition={{ duration: 0.22, ease: EASE }}
-        className="group flex h-full flex-col overflow-hidden rounded-[1.25rem] border border-[var(--erander-border)] bg-white transition-shadow duration-300 hover:border-[var(--erander-border-strong)] hover:shadow-[var(--shadow-erander-card-hover)]"
+        className="group flex h-full flex-col overflow-hidden rounded-[1.25rem] border border-[var(--erander-border)] bg-surface-white transition-shadow duration-300 hover:border-[var(--erander-border-strong)] hover:shadow-[var(--shadow-erander-card-hover)]"
       >
         <div className="p-5 pb-4">
           <div className="flex items-center justify-between gap-3">
-            <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-[var(--erander-action-soft)] px-3 py-1.5 text-[10px] font-extrabold text-[var(--erander-success-dark)]">
-              <Tag size={11} />
-              <span className="truncate">
-                {formatCategory(errand.category)}
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-[var(--erander-action-soft)] px-3 py-1.5 text-[10px] font-extrabold text-[var(--erander-success-dark)]">
+                <Tag size={11} />
+                <span className="truncate">
+                  {formatCategory(errand.category)}
+                </span>
               </span>
-            </span>
+
+              {applied && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--erander-success-dark)] px-2.5 py-1 text-[10px] font-extrabold text-content-inverse">
+                  <CheckCircle2 size={11} />
+                  Applied
+                </span>
+              )}
+            </div>
 
             <span className="shrink-0 text-[11px] font-medium text-[var(--erander-text-subtle)]">
               {formatRelative(errand.created_at)}
@@ -622,6 +689,9 @@ function ErrandCard({ errand, onView }) {
           <p className="mt-1 text-[10px] font-semibold tracking-wide text-[var(--erander-text-subtle)]">
             {errand.reference_code || "Errand request"}
           </p>
+
+          <PosterLine poster={errand.poster} className="mt-2" />
+          <BiddersBadge count={errand.bidders_count} className="mt-2" />
 
           <p className="mt-3 line-clamp-2 min-h-[3rem] break-words text-[13px] leading-6 text-[var(--erander-text-muted)]">
             {errand.description || "No additional description provided."}
@@ -698,10 +768,24 @@ function ErrandCard({ errand, onView }) {
             <button
               type="button"
               onClick={() => onView(errand)}
-              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[var(--erander-brand)] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[var(--erander-success-dark)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] focus-visible:ring-offset-2"
+              className={cn(
+                "flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-extrabold text-content-inverse transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] focus-visible:ring-offset-2",
+                applied
+                  ? "bg-[var(--erander-success-dark)] hover:bg-[var(--erander-brand)]"
+                  : "bg-[var(--erander-brand)] hover:bg-[var(--erander-success-dark)]"
+              )}
             >
-              View errand
-              <ArrowRight size={15} />
+              {applied ? (
+                <>
+                  <CheckCircle2 size={15} />
+                  Applied · View errand
+                </>
+              ) : (
+                <>
+                  View errand
+                  <ArrowRight size={15} />
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -716,7 +800,7 @@ function ErrandCard({ errand, onView }) {
 
 function InfoTile({ icon: Icon, label, children }) {
   return (
-    <div className="min-w-0 rounded-2xl bg-[var(--erander-surface-muted)]/70 p-4">
+    <div className="min-w-0 rounded-2xl bg-[color-mix(in_srgb,var(--erander-surface-muted)_70%,transparent)] p-4">
       <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-[var(--erander-text-muted)]">
         <Icon size={13} />
         {label}
@@ -731,8 +815,10 @@ function InfoTile({ icon: Icon, label, children }) {
 
 function ErrandDetailsModal({
   errand,
+  appliedOffer,
   onClose,
   onPrepareOffer,
+  onViewMyOffer,
 }) {
   const items = Array.isArray(errand?.items)
     ? errand.items
@@ -743,6 +829,8 @@ function ErrandDetailsModal({
   const mediaAttachments = Array.isArray(errand?.media_attachments)
     ? errand.media_attachments
     : [];
+
+  const applied = Boolean(appliedOffer);
 
   return (
     <Modal
@@ -765,20 +853,46 @@ function ErrandDetailsModal({
             Close
           </button>
 
-          <button
-            type="button"
-            onClick={() => errand && onPrepareOffer(errand)}
-            className="btn-green"
-          >
-            Prepare an offer
-            <ArrowRight size={16} />
-          </button>
+          {applied ? (
+            <button
+              type="button"
+              onClick={() => errand && onViewMyOffer(appliedOffer)}
+              className="btn-green"
+            >
+              <CheckCircle2 size={16} />
+              View your offer
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => errand && onPrepareOffer(errand)}
+              className="btn-green"
+            >
+              Prepare an offer
+              <ArrowRight size={16} />
+            </button>
+          )}
         </div>
       }
     >
       {errand && (
         <div className="space-y-6 pb-1">
-          <div className="rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-action-soft)]/60 p-5">
+          {applied && (
+            <Notice tone="success" icon={CheckCircle2}>
+              <p className="text-sm font-extrabold text-[var(--erander-brand)]">
+                You've already applied
+              </p>
+              <p className="mt-1 text-xs leading-5 text-[var(--erander-success-dark)]">
+                You submitted an offer on this errand. You can review or
+                edit your offer from My Offers while the customer is still
+                deciding.
+              </p>
+            </Notice>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3"><PosterLine poster={errand.poster} /><BiddersBadge count={errand.bidders_count} /></div>
+
+          <div className="rounded-2xl border border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-action-soft)_60%,transparent)] p-5">
             <p className="text-xs font-semibold text-[var(--erander-success-dark)]">
               Customer's estimated budget
             </p>
@@ -790,7 +904,7 @@ function ErrandDetailsModal({
               )}
             </p>
 
-            <p className="mt-2 text-xs leading-5 text-[var(--erander-success-dark)]/80">
+            <p className="mt-2 text-xs leading-5 text-[color-mix(in_srgb,var(--erander-success-dark)_80%,transparent)]">
               This is an estimate, not a confirmed offer. Your fees and
               the final agreed amount may differ.
             </p>
@@ -864,7 +978,7 @@ function ErrandDetailsModal({
             </h3>
 
             {items.length === 0 ? (
-              <p className="rounded-2xl bg-[var(--erander-surface-muted)]/60 p-4 text-sm leading-6 text-[var(--erander-text-muted)]">
+              <p className="rounded-2xl bg-[color-mix(in_srgb,var(--erander-surface-muted)_60%,transparent)] p-4 text-sm leading-6 text-[var(--erander-text-muted)]">
                 No itemized list was provided. Read the description
                 carefully before preparing an offer.
               </p>
@@ -917,7 +1031,7 @@ function ErrandDetailsModal({
                     </div>
 
                     {item.customer_notes && (
-                      <div className="mt-3 rounded-xl bg-[var(--erander-surface-muted)]/60 p-3">
+                      <div className="mt-3 rounded-xl bg-[color-mix(in_srgb,var(--erander-surface-muted)_60%,transparent)] p-3">
                         <p className="text-[11px] font-bold text-[var(--erander-text-muted)]">
                           Customer's notes
                         </p>
@@ -964,6 +1078,7 @@ export default function AvailableErrandsPage() {
   const [page, setPage] = useState(1);
 
   const [errands, setErrands] = useState([]);
+  const [appliedByErrandId, setAppliedByErrandId] = useState({});
 
   const [pagination, setPagination] = useState({
     page: 1,
@@ -991,6 +1106,31 @@ export default function AvailableErrandsPage() {
 
     return () => window.clearTimeout(timeout);
   }, [searchInput]);
+
+  /* ------------------------------------------------------------------------ */
+  /*                         LOAD MY OFFERS (APPLIED MAP)                     */
+  /* ------------------------------------------------------------------------ */
+
+  const loadAppliedOffers = useCallback(async () => {
+    try {
+      const result = await getMyErandOffers({ limit: 200 });
+      const offers = normalizeOffersResponse(result);
+
+      const map = {};
+      for (const offer of offers) {
+        const errandId = getOfferErrandId(offer);
+        if (!errandId) continue;
+        // Prefer pending offers, but track the latest one per errand.
+        map[errandId] = offer;
+      }
+
+      setAppliedByErrandId(map);
+    } catch (offerError) {
+      // Non-fatal — the marketplace still works without the applied badge.
+      console.warn("Could not load applied offers:", offerError?.message);
+      setAppliedByErrandId({});
+    }
+  }, []);
 
   /* ------------------------------------------------------------------------ */
   /*                              LOAD ERRANDS                                */
@@ -1040,6 +1180,10 @@ export default function AvailableErrandsPage() {
             hasPreviousPage: false,
           }
         );
+
+        // Refresh the applied map in the background so newly applied
+        // errands are reflected the next time the user returns here.
+        loadAppliedOffers();
       } catch (loadError) {
         const message = getErrorMessage(loadError);
 
@@ -1051,7 +1195,7 @@ export default function AvailableErrandsPage() {
         setRefreshing(false);
       }
     },
-    [page, sort, search, category]
+    [page, sort, search, category, loadAppliedOffers]
   );
 
   useEffect(() => {
@@ -1094,6 +1238,17 @@ export default function AvailableErrandsPage() {
     });
   }
 
+  function handleViewMyOffer(offer) {
+    setSelectedErrand(null);
+    const offerId = getOfferId(offer);
+
+    if (offerId) {
+      navigate(`/dashboard/my-offers/${encodeURIComponent(offerId)}`);
+    } else {
+      navigate("/dashboard/my-offers");
+    }
+  }
+
   /* ------------------------------------------------------------------------ */
   /*                              LOADING STATE                               */
   /* ------------------------------------------------------------------------ */
@@ -1123,24 +1278,24 @@ export default function AvailableErrandsPage() {
         >
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full border border-white/[0.08]"
+            className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full border border-surface-white/[0.08]"
           />
 
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-5 -top-12 h-60 w-60 rounded-full border border-white/[0.08]"
+            className="pointer-events-none absolute -right-5 -top-12 h-60 w-60 rounded-full border border-surface-white/[0.08]"
           />
 
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-24 right-1/3 h-64 w-64 rounded-full bg-[var(--erander-signal)]/[0.07] blur-3xl"
+            className="pointer-events-none absolute -bottom-24 right-1/3 h-64 w-64 rounded-full bg-[var(--erander-action)]/[0.07] blur-3xl"
           />
 
           <div className="relative">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1.5">
-                <span className="h-2 w-2 rounded-full bg-[var(--erander-signal)]" />
-                <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-white/80">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[color:color-mix(in_srgb,var(--erander-white)_15%,transparent)] bg-surface-white/[0.07] px-3 py-1.5">
+                <span className="h-2 w-2 rounded-full bg-[var(--erander-action)]" />
+                <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[color:color-mix(in_srgb,var(--erander-text-inverse)_80%,transparent)]">
                   Erander marketplace
                 </span>
               </div>
@@ -1150,7 +1305,7 @@ export default function AvailableErrandsPage() {
                 onClick={() => loadErrands({ silent: true })}
                 disabled={refreshing}
                 aria-busy={refreshing}
-                className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-4 py-2 text-xs font-bold text-white transition hover:bg-white/[0.14] disabled:opacity-50"
+                className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full border border-[color:color-mix(in_srgb,var(--erander-white)_15%,transparent)] bg-surface-white/[0.07] px-4 py-2 text-xs font-bold text-content-inverse transition hover:bg-surface-white/[0.14] disabled:opacity-50"
               >
                 {refreshing ? (
                   <Loader2 size={14} className="animate-spin" />
@@ -1162,18 +1317,18 @@ export default function AvailableErrandsPage() {
             </div>
 
             <div className="mt-7 max-w-2xl">
-              <div className="mb-3 inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.15em] text-[var(--erander-signal)]">
+              <div className="mb-3 inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.15em] text-[var(--erander-action)]">
                 <Sparkles size={14} />
                 Discover opportunities
               </div>
 
-              <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl lg:text-[2.75rem]">
+              <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-content-inverse sm:text-4xl lg:text-[2.75rem]">
                 Find errands.
                 <br className="hidden sm:block" />
                 Make things happen.
               </h1>
 
-              <p className="mt-3 max-w-lg text-sm leading-7 text-white/70 sm:text-[15px]">
+              <p className="mt-3 max-w-lg text-sm leading-7 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)] sm:text-[15px]">
                 Discover customer requests, explore what needs to be
                 done and submit an offer that gets you noticed.
               </p>
@@ -1211,7 +1366,7 @@ export default function AvailableErrandsPage() {
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
               placeholder="What kind of errand are you looking for?"
-              className="h-14 w-full rounded-full border border-[var(--erander-border)] bg-white pl-14 pr-14 text-sm font-medium text-[var(--erander-text)] shadow-[var(--shadow-erander-card)] outline-none transition placeholder:text-[var(--erander-text-subtle)] focus:border-[var(--erander-brand)] focus:ring-2 focus:ring-[var(--erander-action)]/20 sm:h-16 sm:text-base"
+              className="h-14 w-full rounded-full border border-[var(--erander-border)] bg-surface-white pl-14 pr-14 text-sm font-medium text-[var(--erander-text)] shadow-[var(--shadow-erander-card)] outline-none transition placeholder:text-[var(--erander-text-subtle)] focus:border-[var(--erander-brand)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--erander-action)_20%,transparent)] sm:h-16 sm:text-base"
             />
 
             {searchInput && (
@@ -1278,8 +1433,8 @@ export default function AvailableErrandsPage() {
                   className={cn(
                     "shrink-0 rounded-full border px-4 py-2.5 text-xs font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)]",
                     active
-                      ? "border-[var(--erander-brand)] bg-[var(--erander-brand)] text-white shadow-sm"
-                      : "border-[var(--erander-border)] bg-white text-[var(--erander-text-muted)] hover:border-[var(--erander-brand)] hover:text-[var(--erander-brand)]"
+                      ? "border-[var(--erander-brand)] bg-[var(--erander-brand)] text-content-inverse shadow-sm"
+                      : "border-[var(--erander-border)] bg-surface-white text-[var(--erander-text-muted)] hover:border-[var(--erander-brand)] hover:text-[var(--erander-brand)]"
                   )}
                 >
                   {item.label}
@@ -1336,7 +1491,7 @@ export default function AvailableErrandsPage() {
               role="alert"
               className="flex flex-col items-center rounded-3xl border border-[var(--erander-danger-border)] bg-[var(--erander-danger-soft)] px-6 py-12 text-center"
             >
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-[var(--erander-danger)]">
+              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-white text-[var(--erander-danger)]">
                 <AlertCircle size={26} />
               </span>
 
@@ -1370,6 +1525,7 @@ export default function AvailableErrandsPage() {
                     key={errand.id}
                     errand={errand}
                     onView={setSelectedErrand}
+                    appliedOffer={appliedByErrandId[errand.id] || null}
                   />
                 ))}
               </ul>
@@ -1439,8 +1595,12 @@ export default function AvailableErrandsPage() {
       {/* ERRAND DETAILS */}
       <ErrandDetailsModal
         errand={selectedErrand}
+        appliedOffer={
+          selectedErrand ? appliedByErrandId[selectedErrand.id] || null : null
+        }
         onClose={() => setSelectedErrand(null)}
         onPrepareOffer={handlePrepareOffer}
+        onViewMyOffer={handleViewMyOffer}
       />
     </DashboardLayout>
   );

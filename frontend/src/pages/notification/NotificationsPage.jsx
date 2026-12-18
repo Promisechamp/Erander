@@ -1,24 +1,33 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import Checkbox from "@/components/Checkbox";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   Bell,
   BellOff,
   BriefcaseBusiness,
+  CalendarClock,
   CheckCheck,
+  Inbox,
+  Search,
   ChevronRight,
   MessageCircle,
   Package,
   RefreshCw,
+  Trash2,
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 
-import DashboardLayout from "@/components/layout/DashboardLayout";
+import WorkspacePage from "@/components/ui/WorkspacePage";
+import { useWorkspace } from "@/workspaces/WorkspaceContext";
 import {
   getNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  deleteNotification,
+  deleteNotifications,
 } from "@/services/notifications/notificationsApi";
 
 /* -------------------------------------------------------------------------- */
@@ -75,38 +84,54 @@ function dayGroup(value) {
 function getKind(item) {
   const key = String(item.type || item.category || item.kind || "").toLowerCase();
 
-  if (/dispute|alert|warning|suspend|pause/.test(key))
-    return { icon: AlertCircle, tile: "bg-rose-50 text-rose-600" };
-  if (/wallet|fund|payment|payout|deposit|escrow|settle/.test(key))
-    return { icon: Wallet, tile: "bg-amber-50 text-amber-700" };
+  if (/dispute|alert|warning|suspend|pause|reject|declin|fail/.test(key))
+    return { cat: "alerts", label: "Alert", icon: AlertCircle, tile: "bg-danger-soft text-danger-text" };
+  if (/wallet|fund|payment|payout|deposit|escrow|settle|withdraw|approval/.test(key))
+    return { cat: "money", label: "Money", icon: Wallet, tile: "bg-warning-soft text-warning-text" };
   if (/message|chat/.test(key))
-    return { icon: MessageCircle, tile: "bg-sky-50 text-sky-700" };
-  if (/offer|assign|proposal/.test(key))
-    return { icon: BriefcaseBusiness, tile: "bg-violet-50 text-violet-700" };
+    return { cat: "messages", label: "Message", icon: MessageCircle, tile: "bg-info-soft text-info-text" };
+  if (/offer|assign|proposal|negotiat/.test(key))
+    return { cat: "offers", label: "Offer", icon: BriefcaseBusiness, tile: "bg-action-soft text-brand" };
   if (/errand|erand|order|complet/.test(key))
-    return { icon: Package, tile: "bg-brand-pale text-success-dark" };
+    return { cat: "errands", label: "Errand", icon: Package, tile: "bg-brand-pale text-success-dark" };
 
-  return { icon: Bell, tile: "bg-surface-muted text-content-muted" };
+  return { cat: "other", label: "Update", icon: Bell, tile: "bg-surface-muted text-content-muted" };
 }
+
+const CATEGORY_TABS = [
+  { value: "all", label: "All" },
+  { value: "unread", label: "Unread" },
+  { value: "errands", label: "Errands" },
+  { value: "offers", label: "Offers" },
+  { value: "messages", label: "Messages" },
+  { value: "money", label: "Money" },
+  { value: "alerts", label: "Alerts" },
+];
 
 /* -------------------------------------------------------------------------- */
 /*                                SMALL PIECES                                */
 /* -------------------------------------------------------------------------- */
 
-function FilterTabs({ value, onChange, unreadCount, total }) {
-  const tabs = [
-    { value: "all", label: "All", count: total },
-    { value: "unread", label: "Unread", count: unreadCount },
-  ];
-
+function StatTile({ label, value, tone = "default", icon: Icon }) {
   return (
-    <div
-      role="group"
-      aria-label="Filter notifications"
-      className="inline-flex rounded-full border border-line bg-surface-muted p-1"
-    >
-      {tabs.map((tab) => {
+    <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface-white px-4 py-3 shadow-sm">
+      <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", tone === "accent" ? "bg-action-soft text-brand" : "bg-surface-muted text-content-muted")}>
+        <Icon size={18} aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-xl font-black leading-6 tabular-nums text-content">{value}</p>
+        <p className="truncate text-[11px] font-semibold text-content-muted">{label}</p>
+      </div>
+    </div>
+  );
+}
+
+function CategoryTabs({ value, onChange, counts }) {
+  return (
+    <div role="group" aria-label="Filter notifications" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+      {CATEGORY_TABS.map((tab) => {
         const active = value === tab.value;
+        const count = counts[tab.value] || 0;
         return (
           <button
             key={tab.value}
@@ -114,23 +139,14 @@ function FilterTabs({ value, onChange, unreadCount, total }) {
             aria-pressed={active}
             onClick={() => onChange(tab.value)}
             className={cn(
-              "inline-flex h-9 items-center gap-2 rounded-full px-4 text-xs font-extrabold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand",
-              active
-                ? "bg-surface-white text-content shadow-sm"
-                : "text-content-muted hover:text-content"
+              "inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-xs font-extrabold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand",
+              active ? "border-brand bg-brand text-content-inverse" : "border-line bg-surface-white text-content-muted hover:text-content"
             )}
           >
             {tab.label}
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums",
-                active && tab.value === "unread" && tab.count > 0
-                  ? "bg-brand-green text-brand-navy"
-                  : "bg-line/70 text-content-muted"
-              )}
-            >
-              {tab.count}
-            </span>
+            {count > 0 ? (
+              <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums", active ? "bg-[color-mix(in_srgb,var(--erander-surface-white)_25%,transparent)]" : "bg-surface-muted")}>{count}</span>
+            ) : null}
           </button>
         );
       })}
@@ -138,81 +154,34 @@ function FilterTabs({ value, onChange, unreadCount, total }) {
   );
 }
 
-function NotificationRow({ item, onSelect }) {
+function NotificationRow({ item, onSelect, selected, onToggle, onDelete }) {
   const unread = !item.read_at;
-  const { icon: Icon, tile } = getKind(item);
+  const { icon: Icon, tile, label } = getKind(item);
   const hasLink = isInternalPath(item.action_url);
 
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onSelect(item)}
-        className={cn(
-          "group relative flex w-full items-start gap-4 px-5 py-4 text-left transition focus:outline-none focus-visible:bg-surface-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand sm:px-6",
-          unread ? "bg-brand-pale/30 hover:bg-brand-pale/50" : "hover:bg-surface-muted/60"
-        )}
-      >
-        {unread && (
-          <span
-            aria-hidden="true"
-            className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-brand-green"
-          />
-        )}
-
-        <span
-          className={cn(
-            "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl",
-            unread ? tile : "bg-surface-muted text-content-subtle"
-          )}
-        >
-          <Icon size={18} aria-hidden="true" />
+    <li className={cn("group relative flex items-start gap-3 px-4 py-4 transition sm:px-5", unread ? "bg-[color-mix(in_srgb,var(--erander-action-soft)_28%,transparent)]" : "", selected ? "bg-surface-muted" : "hover:bg-[color-mix(in_srgb,var(--erander-surface-muted)_55%,transparent)]")}>
+      {unread ? <span aria-hidden="true" className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-action" /> : null}
+      <label className="mt-3 flex shrink-0 items-center" aria-label={`Select ${item.title || "notification"}`}>
+        <Checkbox  checked={selected} onChange={() => onToggle(item.id)} />
+      </label>
+      <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl", unread ? tile : "bg-surface-muted text-content-subtle")}>
+        <Icon size={18} aria-hidden="true" />
+      </span>
+      <button type="button" onClick={() => onSelect(item)} className="min-w-0 flex-1 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className={cn("text-sm leading-5 text-content", unread ? "font-extrabold" : "font-semibold")}>{item.title || "ERANDER update"}</span>
+          <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-content-subtle">{label}</span>
+          {unread ? <span className="sr-only">Unread</span> : null}
         </span>
-
-        <span className="min-w-0 flex-1">
-          <span className="flex items-start justify-between gap-3">
-            <span
-              className={cn(
-                "text-sm leading-5 text-content",
-                unread ? "font-extrabold" : "font-semibold"
-              )}
-            >
-              {item.title || "ERANDER update"}
-            </span>
-            <time
-              dateTime={item.created_at}
-              title={fullTime(item.created_at)}
-              className="mt-0.5 shrink-0 text-[11px] font-semibold tabular-nums text-content-subtle"
-            >
-              {relativeTime(item.created_at)}
-            </time>
-          </span>
-
-          {item.body && (
-            <span
-              className={cn(
-                "mt-1 line-clamp-2 block text-[13px] leading-5",
-                unread ? "text-content-muted" : "text-content-subtle"
-              )}
-            >
-              {item.body}
-            </span>
-          )}
-
-          {unread && (
-            <span className="sr-only">Unread</span>
-          )}
+        {item.body ? <span className={cn("mt-1 line-clamp-2 block text-[13px] leading-5", unread ? "text-content-muted" : "text-content-subtle")}>{item.body}</span> : null}
+        <span className="mt-1.5 flex items-center gap-3 text-[11px] font-semibold text-content-subtle">
+          <time dateTime={item.created_at} title={fullTime(item.created_at)} className="tabular-nums">{relativeTime(item.created_at)}</time>
+          {hasLink ? <span className="inline-flex items-center gap-0.5 font-extrabold text-brand">Open<ChevronRight size={12} aria-hidden="true" className="transition group-hover:translate-x-0.5" /></span> : null}
         </span>
-
-        {hasLink ? (
-          <ChevronRight
-            size={16}
-            aria-hidden="true"
-            className="mt-3 shrink-0 text-content-subtle transition group-hover:translate-x-0.5 group-hover:text-content-muted"
-          />
-        ) : (
-          <span className="w-4 shrink-0" aria-hidden="true" />
-        )}
+      </button>
+      <button type="button" onClick={() => onDelete(item.id)} aria-label={`Delete ${item.title || "notification"}`} className="mt-1 shrink-0 rounded-full p-2 text-content-subtle opacity-100 transition hover:bg-danger-soft hover:text-danger-text sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100">
+        <Trash2 size={15} />
       </button>
     </li>
   );
@@ -269,6 +238,7 @@ function LoadingList() {
 
 export default function NotificationsPage() {
   const navigate = useNavigate();
+  const ws = useWorkspace();
 
   const [items, setItems] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -276,6 +246,9 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteRequest, setDeleteRequest] = useState(null); // { type: "one", id } | { type: "selected" }
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState("");
@@ -304,10 +277,28 @@ export default function NotificationsPage() {
     load();
   }, [load]);
 
-  const visible = useMemo(
-    () => (filter === "unread" ? items.filter((item) => !item.read_at) : items),
-    [items, filter]
-  );
+  const [query, setQuery] = useState("");
+
+  const counts = useMemo(() => {
+    const c = { all: items.length, unread: items.filter((i) => !i.read_at).length };
+    items.forEach((i) => { const k = getKind(i).cat; c[k] = (c[k] || 0) + 1; });
+    return c;
+  }, [items]);
+
+  const todayCount = useMemo(() => items.filter((i) => dayGroup(i.created_at) === "Today").length, [items]);
+
+  const visible = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return items.filter((item) => {
+      if (filter === "unread" && item.read_at) return false;
+      if (filter !== "all" && filter !== "unread" && getKind(item).cat !== filter) return false;
+      if (term && !`${item.title || ""} ${item.body || ""}`.toLowerCase().includes(term)) return false;
+      return true;
+    });
+  }, [items, filter, query]);
+
+  const allVisibleSelected = visible.length > 0 && visible.every((i) => selectedIds.includes(i.id));
+  const toggleAllVisible = () => setSelectedIds(allVisibleSelected ? [] : visible.map((i) => i.id));
 
   /* Group by day, keeping the server's newest-first order. */
   const groups = useMemo(() => {
@@ -341,7 +332,7 @@ export default function NotificationsPage() {
       }
     }
 
-    if (isInternalPath(item.action_url)) navigate(item.action_url);
+    if (isInternalPath(item.action_url)) navigate(ws.resolvePath(item.action_url));
   }
 
   async function loadMore() {
@@ -386,113 +377,142 @@ export default function NotificationsPage() {
     }
   }
 
+  function toggleSelected(id) {
+    setSelectedIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+  }
+
+  async function removeOne(id) {
+    setDeleteRequest(null);
+    try {
+      await deleteNotification(id);
+      setItems((current) => current.filter((item) => item.id !== id));
+      setSelectedIds((current) => current.filter((value) => value !== id));
+      const removed = items.find((item) => item.id === id);
+      if (removed && !removed.read_at) setUnreadCount((count) => Math.max(0, count - 1));
+      toast.success("Notification deleted.");
+    } catch (error) {
+      toast.error(error?.message || "Unable to delete notification.");
+    }
+  }
+
+  async function removeSelected() {
+    setDeleteRequest(null);
+    if (!selectedIds.length || deleting) return;
+    setDeleting(true);
+    try {
+      const selected = new Set(selectedIds);
+      const unreadRemoved = items.filter((item) => selected.has(item.id) && !item.read_at).length;
+      await deleteNotifications(selectedIds);
+      setItems((current) => current.filter((item) => !selected.has(item.id)));
+      setUnreadCount((count) => Math.max(0, count - unreadRemoved));
+      setSelectedIds([]);
+      toast.success("Selected notifications deleted.");
+    } catch (error) {
+      toast.error(error?.message || "Unable to delete selected notifications.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
-    <DashboardLayout title="Activity centre" description="Your ERANDER notifications and updates.">
-      <div className="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-6 lg:py-8">
-        {/* HEADER */}
-        <header className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-extrabold tracking-tight text-brand-navy sm:text-3xl">
-              Activity centre
-            </h1>
-            <p className="mt-1.5 max-w-md text-sm leading-6 text-content-muted">
-              {loading
-                ? "Loading your updates…"
-                : unreadCount > 0
-                  ? `You have ${unreadCount} unread ${unreadCount === 1 ? "update" : "updates"}.`
-                  : "You're up to date."}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => load(true)}
-              disabled={refreshing || loading}
-              aria-label="Refresh notifications"
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-surface-white text-content-muted transition hover:bg-surface-muted hover:text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
-            >
-              <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={markAllRead}
-              disabled={!unreadCount || markingAll}
-              className="inline-flex h-10 items-center gap-2 rounded-full bg-brand-navy px-4 text-xs font-extrabold text-white transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green focus-visible:ring-offset-2 disabled:opacity-40"
-            >
-              <CheckCheck size={15} aria-hidden="true" />
-              {markingAll ? "Updating…" : "Mark all read"}
-            </button>
+    <WorkspacePage size="content" title="Activity centre">
+      <div className="space-y-5">
+        <header className="overflow-hidden rounded-3xl border border-line shadow-sm" style={{ background: "var(--erander-gradient-hero)" }}>
+          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-6 sm:px-8 sm:py-7">
+            <div className="min-w-0">
+              <p className="text-[11px] font-extrabold uppercase tracking-widest text-[var(--erander-inverse-70)]">Activity centre</p>
+              <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-content-inverse sm:text-3xl">
+                {loading ? "Loading your updates…" : unreadCount > 0 ? `${unreadCount} ${unreadCount === 1 ? "update needs" : "updates need"} your attention` : "You're all caught up"}
+              </h1>
+              <p className="mt-1.5 max-w-md text-sm leading-6 text-[var(--erander-inverse-70)]">Errands, offers, messages and money — everything in one timeline.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => load(true)} disabled={refreshing || loading} aria-label="Refresh notifications" className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--erander-inverse-70)] text-content-inverse transition hover:bg-[color-mix(in_srgb,var(--erander-surface-white)_15%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-50">
+                <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} aria-hidden="true" />
+              </button>
+              <button type="button" onClick={markAllRead} disabled={!unreadCount || markingAll} className="inline-flex h-10 items-center gap-2 rounded-full bg-surface-white px-4 text-xs font-extrabold text-brand transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-action disabled:opacity-50">
+                <CheckCheck size={15} aria-hidden="true" />{markingAll ? "Updating…" : "Mark all read"}
+              </button>
+            </div>
           </div>
         </header>
 
-        {/* FILTER */}
-        <FilterTabs
-          value={filter}
-          onChange={setFilter}
-          unreadCount={unreadCount}
-          total={items.length}
-        />
+        <div className="grid grid-cols-3 gap-3">
+          <StatTile label="Unread" value={unreadCount} tone="accent" icon={Bell} />
+          <StatTile label="Today" value={todayCount} icon={CalendarClock} />
+          <StatTile label="Loaded" value={items.length} icon={Inbox} />
+        </div>
 
-        {/* ERROR */}
+        <div className="space-y-3">
+          <div className="relative">
+            <Search size={15} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-content-subtle" aria-hidden="true" />
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search activity" aria-label="Search activity" className="h-11 w-full rounded-full border border-line bg-surface-white pl-10 pr-4 text-sm text-content placeholder:text-content-subtle focus:outline-none focus:ring-2 focus:ring-brand" />
+          </div>
+          <CategoryTabs value={filter} onChange={setFilter} counts={counts} />
+        </div>
+
+        {selectedIds.length > 0 || visible.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-content-muted">
+              <Checkbox  checked={allVisibleSelected} onChange={toggleAllVisible} />
+              {selectedIds.length ? `${selectedIds.length} selected` : "Select all"}
+            </label>
+            {selectedIds.length ? (
+              <button type="button" onClick={() => setDeleteRequest({ type: "selected" })} disabled={deleting} className="inline-flex h-9 items-center gap-2 rounded-full border border-danger-border px-4 text-xs font-extrabold text-danger-text transition hover:bg-danger-soft disabled:opacity-40">
+                <Trash2 size={14} />{deleting ? "Deleting…" : `Delete (${selectedIds.length})`}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
         {error && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs leading-5 text-rose-800"
-          >
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger-border bg-danger-soft p-4 text-xs leading-5 text-danger-text">
             <span>{error}</span>
-            <button
-              type="button"
-              onClick={() => load()}
-              className="font-extrabold underline underline-offset-2"
-            >
-              Try again
-            </button>
+            <button type="button" onClick={() => load()} className="font-extrabold underline underline-offset-2">Try again</button>
           </div>
         )}
 
-        {/* LIST */}
-        <section className="overflow-hidden rounded-3xl border border-line bg-surface-white shadow-sm">
+        <section className="space-y-4">
           {loading ? (
-            <LoadingList />
+            <div className="overflow-hidden rounded-3xl border border-line bg-surface-white shadow-sm"><LoadingList /></div>
           ) : groups.length ? (
             groups.map((group) => (
-              <div key={group.name} className="border-b border-line-soft last:border-b-0">
-                <h2 className="bg-surface-muted/60 px-5 py-2.5 text-xs font-extrabold text-content-muted sm:px-6">
-                  {group.name}
+              <div key={group.name} className="overflow-hidden rounded-3xl border border-line bg-surface-white shadow-sm">
+                <h2 className="flex items-center justify-between border-b border-line-soft bg-[color-mix(in_srgb,var(--erander-surface-muted)_60%,transparent)] px-5 py-2.5 text-xs font-extrabold uppercase tracking-wide text-content-muted sm:px-6">
+                  {group.name}<span className="tabular-nums font-bold normal-case text-content-subtle">{group.items.length}</span>
                 </h2>
                 <ul className="divide-y divide-line-soft">
                   {group.items.map((item) => (
-                    <NotificationRow key={item.id} item={item} onSelect={selectNotification} />
+                    <NotificationRow key={item.id} item={item} onSelect={selectNotification} selected={selectedIds.includes(item.id)} onToggle={toggleSelected} onDelete={(id) => setDeleteRequest({ type: "one", id })} />
                   ))}
                 </ul>
               </div>
             ))
           ) : (
-            !error && <EmptyState filter={filter} onShowAll={() => setFilter("all")} />
+            !error && <div className="rounded-3xl border border-line bg-surface-white shadow-sm"><EmptyState filter={filter} onShowAll={() => { setFilter("all"); setQuery(""); }} /></div>
           )}
 
-          {!loading && hasMore && filter === "all" && (
-            <div className="border-t border-line-soft px-5 py-4 text-center">
-              <button
-                type="button"
-                onClick={loadMore}
-                disabled={loadingMore}
-                className="inline-flex h-10 items-center gap-2 rounded-full border border-line px-5 text-xs font-extrabold text-brand-navy transition hover:bg-surface-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
-              >
+          {!loading && hasMore && filter === "all" && !query && (
+            <div className="text-center">
+              <button type="button" onClick={loadMore} disabled={loadingMore} className="inline-flex h-10 items-center gap-2 rounded-full border border-line bg-surface-white px-5 text-xs font-extrabold text-brand transition hover:bg-surface-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50">
                 <RefreshCw size={13} className={loadingMore ? "animate-spin" : ""} aria-hidden="true" />
-                {loadingMore ? "Loading…" : "Load older notifications"}
+                {loadingMore ? "Loading…" : "Load older activity"}
               </button>
             </div>
           )}
         </section>
-
-        <p className="text-center text-[11px] leading-5 text-content-subtle">
-          Showing the latest {items.length} notifications. The bell in the header also refreshes
-          automatically while you use ERANDER.
-        </p>
       </div>
-    </DashboardLayout>
+      <ConfirmDialog
+        open={Boolean(deleteRequest)}
+        onClose={() => setDeleteRequest(null)}
+        onConfirm={() => (deleteRequest?.type === "one" ? removeOne(deleteRequest.id) : removeSelected())}
+        loading={deleting}
+        tone="danger"
+        title={deleteRequest?.type === "one" ? "Delete this notification?" : `Delete ${selectedIds.length} selected notification${selectedIds.length === 1 ? "" : "s"}?`}
+        confirmLabel="Delete"
+      >
+        This can't be undone.
+      </ConfirmDialog>
+    </WorkspacePage>
   );
 }

@@ -52,7 +52,7 @@ const STATUS_CONFIG = {
   },
   completion_submitted: {
     label: "Completion submitted",
-    color: "bg-violet-50 text-violet-700",
+    color: "bg-info-soft text-info-text",
     icon: Clock3,
   },
   completed: {
@@ -62,7 +62,7 @@ const STATUS_CONFIG = {
   },
   disputed: {
     label: "Disputed",
-    color: "bg-orange-50 text-orange-700",
+    color: "bg-warning-soft text-warning-text",
     icon: AlertTriangle,
   },
   cancelled: {

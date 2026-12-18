@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock3,
-  FileText,
   Hourglass,
   Inbox,
   Loader2,
@@ -19,7 +18,8 @@ import {
   X,
 } from "lucide-react";
 
-import DashboardLayout from "@/components/layout/DashboardLayout";
+import WorkspacePage from "@/components/ui/WorkspacePage";
+import { useWorkspace } from "@/workspaces/WorkspaceContext";
 import { listSupportTickets } from "@/services/support/supportApi";
 
 import SupportStatusBadge from "./SupportStatusBadge";
@@ -80,38 +80,11 @@ function Pulse({ className = "", rounded = "rounded-lg", dark = false }) {
       aria-hidden="true"
       className={cn(
         "animate-pulse",
-        dark ? "bg-white/15" : "bg-[var(--erander-surface-muted)]",
+        dark ? "bg-[color-mix(in_srgb,var(--erander-white)_15%,transparent)]" : "bg-[var(--erander-surface-muted)]",
         rounded,
         className
       )}
     />
-  );
-}
-
-function ListSkeleton() {
-  return (
-    <ul
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-      className="divide-y divide-[var(--erander-border-soft)]"
-    >
-      <span className="sr-only">Loading your support tickets</span>
-      {[0, 1, 2, 3].map((i) => (
-        <li key={i} className="flex items-start gap-4 px-5 py-4 sm:px-6">
-          <Pulse className="hidden h-10 w-10 shrink-0 sm:block" rounded="rounded-full" />
-          <div className="min-w-0 flex-1 space-y-2.5">
-            <Pulse className="h-3 w-40" />
-            <Pulse className="h-4 w-2/3" />
-            <Pulse className="h-3 w-full" />
-            <div className="flex gap-2 pt-1">
-              <Pulse className="h-6 w-20" rounded="rounded-full" />
-              <Pulse className="h-6 w-16" rounded="rounded-full" />
-            </div>
-          </div>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -148,7 +121,7 @@ function PageSkeleton() {
         </div>
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="rounded-2xl border border-white/10 bg-white/[0.06] p-3">
+            <div key={i} className="rounded-2xl border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] bg-surface-white/[0.06] p-3">
               <Pulse className="h-2.5 w-14" dark />
               <Pulse className="mt-2 h-5 w-10" dark />
             </div>
@@ -156,20 +129,24 @@ function PageSkeleton() {
         </div>
       </section>
 
-      {/* List */}
-      <section className="erander-card overflow-hidden" aria-hidden="true">
-        <div className="space-y-3 border-b border-[var(--erander-border-soft)] p-5 sm:p-6">
-          <Pulse className="h-5 w-40" />
-          <Pulse className="h-3 w-64 max-w-full" />
-          <Pulse className="h-11 w-full" rounded="rounded-full" />
-          <div className="flex gap-2 pt-1">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <Pulse key={i} className="h-8 w-20 shrink-0" rounded="rounded-full" />
-            ))}
+      {/* Cards */}
+      <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3" aria-hidden="true">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="erander-card overflow-hidden">
+            <Pulse className="h-1 w-full" rounded="rounded-none" />
+            <div className="space-y-3 p-5 sm:p-6">
+              <div className="flex items-center gap-3">
+                <Pulse className="h-11 w-11" rounded="rounded-xl" />
+                <div className="flex-1 space-y-2"><Pulse className="h-3 w-24" /><Pulse className="h-3 w-16" /></div>
+                <Pulse className="h-6 w-16" rounded="rounded-full" />
+              </div>
+              <Pulse className="h-5 w-3/4" />
+              <Pulse className="h-3 w-full" />
+              <Pulse className="h-3 w-2/3" />
+            </div>
           </div>
-        </div>
-        <ListSkeleton />
-      </section>
+        ))}
+      </div>
     </div>
   );
 }
@@ -201,13 +178,13 @@ function Stat({ label, value, index = 0 }) {
   const icons = [Inbox, MessageCircle, Hourglass, CheckCircle2];
   const Icon = icons[index] || Inbox;
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-3.5 sm:p-4">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[var(--erander-signal)]">
+    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] bg-surface-white/[0.06] p-3.5 sm:p-4">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] text-[var(--erander-action)]">
         <Icon size={17} aria-hidden="true" />
       </span>
       <div className="min-w-0">
-        <dt className="truncate text-[11px] font-semibold text-white/65">{label}</dt>
-        <dd className="mt-0.5 truncate text-xl font-extrabold tabular-nums text-white sm:text-2xl">
+        <dt className="truncate text-[11px] font-semibold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_65%,transparent)]">{label}</dt>
+        <dd className="mt-0.5 truncate text-xl font-extrabold tabular-nums text-content-inverse sm:text-2xl">
           {value}
         </dd>
       </div>
@@ -219,59 +196,94 @@ function Stat({ label, value, index = 0 }) {
 /*                              TICKET ROW                                    */
 /* -------------------------------------------------------------------------- */
 
-function TicketRow({ ticket, onClick }) {
+const ACCENT = {
+  open: "bg-[var(--erander-info-text)]",
+  in_progress: "bg-[var(--erander-warning-text)]",
+  awaiting_user: "bg-[var(--erander-action)]",
+  resolved: "bg-[var(--erander-success-dark)]",
+  closed: "bg-[var(--erander-text-subtle)]",
+};
+
+function TicketCard({ ticket, onClick }) {
   const isIssue = ticket.ticket_type === "issue";
+  const needsReply = ticket.status === "awaiting_user";
 
   return (
-    <li>
+    <li className="min-w-0">
       <button
         type="button"
         onClick={onClick}
-        className="group flex w-full items-start gap-4 px-5 py-4 text-left transition hover:bg-[var(--erander-surface-muted)]/60 focus:outline-none focus-visible:bg-[var(--erander-surface-muted)]/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--erander-action)] sm:px-6"
+        className="erander-card group relative flex h-full w-full flex-col items-stretch overflow-hidden !p-0 text-left transition duration-300 hover:-translate-y-0.5 hover:shadow-[var(--shadow-erander-pop)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] focus-visible:ring-offset-2"
       >
-        <span className="mt-0.5 hidden h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--erander-brand)] text-[var(--erander-signal)] sm:flex">
-          <Ticket size={17} aria-hidden="true" />
-        </span>
+        <span aria-hidden="true" className={cn("h-1 w-full", ACCENT[ticket.status] || ACCENT.open)} />
 
-        <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-[var(--erander-text-muted)]">
-            <span className="font-extrabold uppercase tracking-wide">
-              {ticket.ticket_number ?? "Support ticket"}
-            </span>
-            <span>{getCategoryLabel(ticket.category)}</span>
-            {isIssue ? (
-              <span className="inline-flex items-center gap-1 text-[var(--erander-warning-text)]">
-                <AlertCircle size={11} aria-hidden="true" />
-                Errand issue
+        <span className="flex flex-1 flex-col p-5 sm:p-6">
+          <span className="flex items-start justify-between gap-3">
+            <span className="flex min-w-0 items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-action)] shadow-sm">
+                <Ticket size={18} aria-hidden="true" />
               </span>
-            ) : null}
+              <span className="min-w-0">
+                <span className="block truncate text-[11px] font-extrabold uppercase tracking-wide text-[var(--erander-success-dark)]">
+                  {ticket.ticket_number ?? "Support ticket"}
+                </span>
+                <span className="block truncate text-xs font-semibold text-[var(--erander-text-muted)]">
+                  {getCategoryLabel(ticket.category)}
+                </span>
+              </span>
+            </span>
+            <SupportStatusBadge status={ticket.status} />
           </span>
 
-          <span className="mt-1 block truncate text-sm font-extrabold text-[var(--erander-text)] sm:text-base">
+          <span className="mt-4 line-clamp-2 block break-words text-base font-extrabold leading-6 tracking-tight text-[var(--erander-text)] transition group-hover:text-[var(--erander-success-dark)] sm:text-lg">
             {ticket.subject}
           </span>
+         
+									<div>
+  <span className="mt-1.5 block break-words text-sm leading-6 text-[var(--erander-text-muted)]">
+    {(() => {
+      const words = String(ticket.description ?? "").trim().split(/\s+/);
+      const truncated = words.length > 15;
 
-          <span className="mt-0.5 line-clamp-2 text-sm leading-6 text-[var(--erander-text-muted)]">
-            {ticket.description}
-          </span>
+      return (
+        <>
+          {truncated
+            ? words.slice(0, 15).join(" ")
+            : words.join(" ")}
 
-          <span className="mt-2 flex flex-wrap items-center gap-2">
-            <SupportStatusBadge status={ticket.status} />
+          {truncated && (
+            <span className="ml-1 inline-flex items-center gap-[3px] align-middle">
+              <span className="h-1 w-1 rounded-full bg-current opacity-35" />
+              <span className="h-1 w-1 rounded-full bg-current opacity-60" />
+              <span className="h-1 w-1 rounded-full bg-current opacity-90" />
+            </span>
+          )}
+        </>
+      );
+    })()}
+  </span>
+</div>
+
+          {(isIssue || needsReply) && (
+            <span className="mt-3 flex flex-wrap gap-2">
+              {isIssue ? <Chip tone="attention" icon={AlertCircle}>Errand issue</Chip> : null}
+              {needsReply ? <Chip tone="success" icon={MessageCircle}>Support is waiting for you</Chip> : null}
+            </span>
+          )}
+        </span>
+
+        <span className="mt-auto flex w-full items-center justify-between gap-3 border-t border-[var(--erander-border-soft)] bg-[var(--erander-surface)] px-5 py-3.5 sm:px-6">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <PriorityBadge priority={ticket.priority} />
             <span className="inline-flex items-center gap-1 text-[11px] text-[var(--erander-text-subtle)]">
               <Clock3 size={11} aria-hidden="true" />
-              Updated {formatSupportDate(ticket.updated_at ?? ticket.created_at)}
+              {formatSupportDate(ticket.updated_at ?? ticket.created_at)}
             </span>
           </span>
-        </span>
-
-        <span className="mt-2 inline-flex shrink-0 items-center gap-1 text-xs font-extrabold text-[var(--erander-brand)] transition group-hover:text-[var(--erander-success-dark)]">
-          <span className="hidden sm:inline">Open</span>
-          <ChevronRight
-            size={16}
-            aria-hidden="true"
-            className="transition group-hover:translate-x-0.5"
-          />
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-extrabold text-[var(--erander-brand)] transition group-hover:text-[var(--erander-success-dark)]">
+            Open
+            <ChevronRight size={15} aria-hidden="true" className="transition group-hover:translate-x-0.5" />
+          </span>
         </span>
       </button>
     </li>
@@ -340,7 +352,7 @@ function StatusTabs({ value, onChange, tabs }) {
     <div
       role="tablist"
       aria-label="Filter tickets by status"
-      className="-mb-px flex gap-1 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+      className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
     >
       {tabs.map((tab) => {
         const active = tab.value === value;
@@ -352,31 +364,23 @@ function StatusTabs({ value, onChange, tabs }) {
             aria-selected={active}
             onClick={() => onChange(tab.value)}
             className={cn(
-              "relative shrink-0 whitespace-nowrap px-4 py-4 text-xs font-extrabold transition-colors sm:text-sm",
+              "inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-xs font-extrabold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)]",
               active
-                ? "text-[var(--erander-brand)]"
-                : "text-[var(--erander-text-muted)] hover:text-[var(--erander-text)]"
+                ? "border-[var(--erander-brand)] bg-[var(--erander-brand)] text-content-inverse shadow-sm"
+                : "border-[var(--erander-border)] bg-surface-white text-[var(--erander-text-muted)] hover:text-[var(--erander-text)]"
             )}
           >
             {tab.label}
             <span
               className={cn(
-                "ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold tabular-nums",
+                "rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums",
                 active
-                  ? "bg-[var(--erander-brand)] text-white"
-                  : "bg-[var(--erander-surface-muted)] text-[var(--erander-text-muted)]"
+                  ? "bg-[color-mix(in_srgb,var(--erander-surface-white)_22%,transparent)]"
+                  : "bg-[var(--erander-surface-muted)]"
               )}
             >
               {tab.count}
             </span>
-            {active && (
-              <motion.span
-                layoutId="support-active-tab"
-                aria-hidden="true"
-                className="absolute inset-x-3 bottom-0 h-[3px] rounded-full bg-[var(--erander-action)]"
-                transition={{ type: "spring", stiffness: 380, damping: 32, mass: 0.6 }}
-              />
-            )}
           </button>
         );
       })}
@@ -390,6 +394,7 @@ function StatusTabs({ value, onChange, tabs }) {
 
 export default function SupportCenter() {
   const navigate = useNavigate();
+  const ws = useWorkspace();
 
   const [tickets, setTickets] = useState([]);
   const [status, setStatus] = useState("");
@@ -454,8 +459,8 @@ export default function SupportCenter() {
     setStatus("");
   };
 
-  const openTicket = (ticketId) => navigate(`/dashboard/support/${ticketId}`);
-  const createTicket = () => navigate("/dashboard/support/new");
+  const openTicket = (ticketId) => navigate(ws.routes.supportTicket(ticketId));
+  const createTicket = () => navigate(ws.routes.newSupportTicket);
 
   const stats = [
     { label: "All tickets", value: counts.total },
@@ -475,31 +480,31 @@ export default function SupportCenter() {
 
   if (loading) {
     return (
-      <DashboardLayout>
-        <main className="erander-container space-y-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
+      <WorkspacePage size="full">
+        <main className="erander-container space-y-5 px-0 pb-5 sm:px-6 lg:px-8 lg:py-8">
           <PageSkeleton />
         </main>
-      </DashboardLayout>
+      </WorkspacePage>
     );
   }
 
   return (
-    <DashboardLayout>
-      <main className="erander-container space-y-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
+    <WorkspacePage size="full">
+      <main className="erander-container space-y-5 px-0 pb-5 sm:px-6 lg:px-8 lg:pb-8">
         {/* HERO */}
         <motion.header
           {...sectionReveal(0)}
-          className="page-hero relative isolate border border-white/10 shadow-[var(--shadow-erander-card)]"
+          className="page-hero relative isolate border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] shadow-[var(--shadow-erander-card)]"
         >
-          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border border-white/[0.08]" />
-          <div aria-hidden="true" className="pointer-events-none absolute -right-4 -top-12 h-52 w-52 rounded-full border border-white/[0.08]" />
-          <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-64 w-64 rounded-full bg-[var(--erander-signal)]/[0.06] blur-3xl" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border border-surface-white/[0.08]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-4 -top-12 h-52 w-52 rounded-full border border-surface-white/[0.08]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-64 w-64 rounded-full bg-[var(--erander-action)]/[0.06] blur-3xl" />
 
           <div className="relative">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-[var(--erander-signal)] shadow-[0_0_12px_rgba(198,242,78,0.55)]" />
-                <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-white/65">
+                <span className="h-2 w-2 rounded-full bg-[var(--erander-action)] shadow-erander-card" />
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[color:color-mix(in_srgb,var(--erander-text-inverse)_65%,transparent)]">
                   ERANDER support
                 </p>
               </div>
@@ -510,7 +515,7 @@ export default function SupportCenter() {
                   onClick={() => loadTickets({ silent: true })}
                   disabled={refreshing}
                   aria-busy={refreshing}
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/[0.13] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-[color:color-mix(in_srgb,var(--erander-white)_15%,transparent)] bg-surface-white/[0.07] px-4 py-2.5 text-sm font-bold text-content-inverse transition hover:bg-surface-white/[0.13] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {refreshing ? (
                     <Loader2 size={16} className="animate-spin" aria-hidden="true" />
@@ -523,7 +528,7 @@ export default function SupportCenter() {
                 <button
                   type="button"
                   onClick={createTicket}
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[var(--erander-signal)] px-4 py-2.5 text-sm font-extrabold text-[var(--erander-brand)] shadow-sm transition hover:bg-[var(--erander-signal-hover)] active:scale-[0.98]"
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[var(--erander-action)] px-4 py-2.5 text-sm font-extrabold text-[var(--erander-brand)] shadow-sm transition hover:bg-[var(--erander-action-hover)] active:scale-[0.98]"
                 >
                   <Plus size={16} aria-hidden="true" />
                   <span className="hidden sm:inline">Create a ticket</span>
@@ -533,13 +538,13 @@ export default function SupportCenter() {
             </div>
 
             <div className="mt-7 max-w-2xl">
-              <p className="mb-2 text-xs font-extrabold uppercase tracking-[0.16em] text-[var(--erander-signal)]">
+              <p className="mb-2 text-xs font-extrabold uppercase tracking-[0.16em] text-[var(--erander-action)]">
                 We're here to help
               </p>
-              <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">
+              <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-content-inverse sm:text-4xl">
                 How can we help you?
               </h1>
-              <p className="mt-3 max-w-xl text-sm leading-6 text-white/70 sm:text-[15px]">
+              <p className="mt-3 max-w-xl text-sm leading-6 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)] sm:text-[15px]">
                 Get help with your account, payments and errands, and follow every
                 conversation with our team.
               </p>
@@ -553,110 +558,50 @@ export default function SupportCenter() {
           </div>
         </motion.header>
 
-        {/* TICKETS */}
-        <motion.section
-          {...sectionReveal(1)}
-          aria-label="My support tickets"
-          className="erander-card overflow-hidden"
-        >
-          <div className="border-b border-[var(--erander-border-soft)] p-5 sm:p-6">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <h2 className="section-title sm:text-xl">My support tickets</h2>
-                <p className="section-subtitle">
-                  View and manage your conversations with ERANDER support.
-                </p>
-              </div>
-              {!error && filteredTickets.length > 0 && (
-                <span className="text-xs font-semibold text-[var(--erander-text-muted)]">
-                  Showing {filteredTickets.length} of {tickets.length}
-                </span>
-              )}
+        {/* TOOLBAR */}
+        <motion.section {...sectionReveal(1)} aria-label="Find tickets" className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="section-title sm:text-xl">My support tickets</h2>
+              <p className="section-subtitle">View and manage your conversations with ERANDER support.</p>
             </div>
-
-            <div className="mt-4">
-              <div className="relative">
-                <label htmlFor="ticket-search" className="sr-only">
-                  Search tickets
-                </label>
-                <Search
-                  size={17}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[var(--erander-text-subtle)]"
-                />
-                <input
-                  id="ticket-search"
-                  type="search"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search tickets"
-                  className="input-pill pl-11"
-                />
-                {search && (
-                  <button
-                    type="button"
-                    onClick={() => setSearch("")}
-                    aria-label="Clear search"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-[var(--erander-text-subtle)] transition hover:bg-[var(--erander-surface-muted)] hover:text-[var(--erander-text)]"
-                  >
-                    <X size={15} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-            </div>
+            {!error && filteredTickets.length > 0 && (
+              <span className="text-xs font-semibold tabular-nums text-[var(--erander-text-muted)]">
+                Showing {filteredTickets.length} of {tickets.length}
+              </span>
+            )}
           </div>
 
-          <div className="border-b border-[var(--erander-border-soft)] px-2 sm:px-3">
-            <StatusTabs value={status} onChange={setStatus} tabs={tabs} />
+          <div className="relative">
+            <label htmlFor="ticket-search" className="sr-only">Search tickets</label>
+            <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[var(--erander-text-subtle)]" />
+            <input id="ticket-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tickets" className="input-pill pl-11" />
+            {search && (
+              <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-[var(--erander-text-subtle)] transition hover:bg-[var(--erander-surface-muted)] hover:text-[var(--erander-text)]">
+                <X size={15} aria-hidden="true" />
+              </button>
+            )}
           </div>
 
+          <StatusTabs value={status} onChange={setStatus} tabs={tabs} />
+        </motion.section>
+
+        {/* TICKETS — each one a standalone card */}
+        <motion.section {...sectionReveal(2)} aria-label="My support tickets">
           {error ? (
-            <ErrorPanel message={error} onRetry={() => loadTickets()} />
+            <div className="erander-card"><ErrorPanel message={error} onRetry={() => loadTickets()} /></div>
           ) : filteredTickets.length === 0 ? (
-            <EmptyState
-              hasFilter={hasFilter}
-              onCreate={createTicket}
-              onClear={clearFilters}
-            />
+            <div className="erander-card"><EmptyState hasFilter={hasFilter} onCreate={createTicket} onClear={clearFilters} /></div>
           ) : (
-            <>
-              <ul className="divide-y divide-[var(--erander-border-soft)]">
-                {filteredTickets.map((ticket) => (
-                  <TicketRow
-                    key={ticket.id}
-                    ticket={ticket}
-                    onClick={() => openTicket(ticket.id)}
-                  />
-                ))}
-              </ul>
-              <p className="border-t border-[var(--erander-border-soft)] px-5 py-3.5 text-xs font-semibold tabular-nums text-[var(--erander-text-muted)] sm:px-6">
-                Showing {filteredTickets.length}{" "}
-                {filteredTickets.length === 1 ? "ticket" : "tickets"}
-              </p>
-            </>
+            <ul className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {filteredTickets.map((ticket) => (
+                <TicketCard key={ticket.id} ticket={ticket} onClick={() => openTicket(ticket.id)} />
+              ))}
+            </ul>
           )}
         </motion.section>
 
-        {/* TIP */}
-        <motion.section
-          {...sectionReveal(2)}
-          aria-label="Report an errand issue"
-          className="flex items-start gap-4 rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-action-soft)] p-5 sm:p-6"
-        >
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-[var(--erander-success-dark)] shadow-sm">
-            <FileText size={19} aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <h3 className="font-extrabold text-[var(--erander-brand)]">
-              Need to report an issue with an errand?
-            </h3>
-            <p className="mt-1 text-sm leading-6 text-[var(--erander-success-dark)]">
-              Open the errand and use its report-issue option, so your request is
-              linked to the right errand.
-            </p>
-          </div>
-        </motion.section>
       </main>
-    </DashboardLayout>
+    </WorkspacePage>
   );
 }

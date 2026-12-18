@@ -8,7 +8,6 @@ import {
   Building2,
   Check,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
   Clock3,
   CreditCard,
@@ -25,12 +24,14 @@ import {
   Wallet as WalletIcon,
 } from "lucide-react";
 
-import { useAuth } from "@/contexts/AuthContext";
-import DashboardLayout from "@/components/layout/DashboardLayout";
+import WorkspacePage from "@/components/ui/WorkspacePage";
+import { useWorkspace, useWorkspacePlugins } from "@/workspaces/WorkspaceContext";
 import Modal from "@/components/Modal";
 import Select from "@/components/Select";
+import CurrencySelect from "@/components/CurrencySelect";
 
 import WalletTransactionModal from "./WalletTransactionModal";
+import { getMyPreferences, updateMyPreferences } from "@/services/profiles/profilesApi";
 
 import * as walletApi from "@/services/wallet/walletApi";
 import {
@@ -54,12 +55,6 @@ import {
 
 const SUPPORTED_CURRENCIES = ["USD", "NGN", "GBP", "EUR"];
 
-const CURRENCY_META = {
-  USD: { symbol: "$", name: "US Dollar" },
-  NGN: { symbol: "₦", name: "Nigerian Naira" },
-  GBP: { symbol: "£", name: "British Pound" },
-  EUR: { symbol: "€", name: "Euro" },
-};
 
 const FILTERS = [
   { label: "All", value: "" },
@@ -91,7 +86,6 @@ const REPORT_REASONS = [
 
 const QUICK_DEPOSITS = [1000, 5000, 10000, 20000];
 
-const errandPath = (id) => `/dashboard/erands/${encodeURIComponent(id)}`;
 
 /* -------------------------------------------------------------------------- */
 /*                                   HELPERS                                  */
@@ -180,13 +174,13 @@ function StatusBadge({ status }) {
   const styles = {
     successful: "bg-success-soft text-success-dark",
     active: "bg-success-soft text-success-dark",
-    pending: "bg-amber-50 text-amber-700",
-    approved: "bg-sky-50 text-sky-700",
-    processing: "bg-sky-50 text-sky-700",
-    failed: "bg-rose-50 text-rose-700",
-    rejected: "bg-rose-50 text-rose-700",
+    pending: "bg-warning-soft text-warning-text",
+    approved: "bg-info-soft text-info-text",
+    processing: "bg-info-soft text-info-text",
+    failed: "bg-danger-soft text-danger-text",
+    rejected: "bg-danger-soft text-danger-text",
     cancelled: "bg-surface-muted text-content-muted",
-    reversed: "bg-rose-50 text-rose-700",
+    reversed: "bg-danger-soft text-danger-text",
   };
 
   return (
@@ -237,140 +231,19 @@ function LoadingRows() {
   );
 }
 
-function CurrencySelect({ value, onChange, options }) {
-  const [open, setOpen] = useState(false);
-  const wrapperRef = useRef(null);
-
-  useEffect(() => {
-    if (!open) return undefined;
-
-    const handlePointerDown = (event) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(event.target)) {
-        setOpen(false);
-      }
-    };
-
-    const handleEscape = (event) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("touchstart", handlePointerDown);
-    document.addEventListener("keydown", handleEscape);
-
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("touchstart", handlePointerDown);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, [open]);
-
-  const handleListKeyDown = (event) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-
-    event.preventDefault();
-
-    const items = [...event.currentTarget.querySelectorAll('[role="option"]')];
-    const index = items.indexOf(document.activeElement);
-    const nextIndex =
-      event.key === "ArrowDown"
-        ? (index + 1) % items.length
-        : (index - 1 + items.length) % items.length;
-
-    items[nextIndex]?.focus();
-  };
-
-  const current = CURRENCY_META[value];
-
-  return (
-    <div ref={wrapperRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((previous) => !previous)}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={`Wallet currency: ${value}`}
-        className="inline-flex h-10 items-center gap-2 rounded-full bg-white/10 pl-1.5 pr-3 text-sm font-bold text-white ring-1 ring-inset ring-white/15 transition hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint"
-      >
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-mint text-sm font-extrabold text-brand">
-          {current?.symbol}
-        </span>
-        {value}
-        <ChevronDown
-          size={15}
-          aria-hidden="true"
-          className={`transition-transform ${open ? "rotate-180" : ""}`}
-        />
-      </button>
-
-      {open ? (
-        <ul
-          role="listbox"
-          aria-label="Choose wallet currency"
-          onKeyDown={handleListKeyDown}
-          className="absolute right-0 top-full z-30 mt-2 w-60 overflow-hidden rounded-2xl border border-line bg-surface-white p-1.5 shadow-[0_16px_45px_rgba(9,20,38,0.18)]"
-        >
-          {options.map((code) => {
-            const meta = CURRENCY_META[code];
-            const selected = code === value;
-
-            return (
-              <li key={code} role="presentation">
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  onClick={() => {
-                    onChange(code);
-                    setOpen(false);
-                  }}
-                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                    selected ? "bg-brand-pale" : "hover:bg-surface-muted"
-                  }`}
-                >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-extrabold text-brand-mint">
-                    {meta?.symbol}
-                  </span>
-
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-bold text-content">
-                      {code}
-                    </span>
-                    <span className="block truncate text-xs text-content-muted">
-                      {meta?.name}
-                    </span>
-                  </span>
-
-                  {selected ? (
-                    <Check
-                      size={16}
-                      className="shrink-0 text-success-dark"
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
-
 function QuickAction({ icon: Icon, label, onClick, disabled, primary }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="group flex flex-col items-center gap-2 rounded-2xl px-2 py-1 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint disabled:cursor-not-allowed disabled:opacity-40"
+      className="group flex flex-col items-center gap-2 rounded-2xl px-2 py-1 text-content-inverse focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint disabled:cursor-not-allowed disabled:opacity-40"
     >
       <span
         className={`flex h-14 w-14 items-center justify-center rounded-full transition group-enabled:group-hover:scale-105 group-enabled:group-active:scale-95 ${
           primary
             ? "bg-brand-mint text-brand"
-            : "bg-white/10 text-white ring-1 ring-inset ring-white/15"
+            : "bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] text-content-inverse ring-1 ring-inset ring-[color:color-mix(in_srgb,var(--erander-white)_15%,transparent)]"
         }`}
       >
         <Icon size={22} aria-hidden="true" />
@@ -391,7 +264,7 @@ function TransactionRow({ transaction, currency, onOpen, hidden }) {
   const tone = incoming
     ? "bg-success-soft text-success-dark"
     : reserved
-      ? "bg-amber-50 text-amber-700"
+      ? "bg-warning-soft text-warning-text"
       : "bg-surface-muted text-brand";
 
   return (
@@ -400,7 +273,7 @@ function TransactionRow({ transaction, currency, onOpen, hidden }) {
         type="button"
         onClick={() => onOpen(transaction)}
         aria-label={`${transaction.description}. Open details`}
-        className="flex w-full items-center gap-2.5 px-5 py-3 text-left transition hover:bg-surface-muted/60 focus:outline-none focus-visible:bg-surface-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand sm:px-6"
+        className="flex w-full items-center gap-2.5 px-5 py-3 text-left transition hover:bg-[color-mix(in_srgb,var(--erander-surface-muted)_60%,transparent)] focus:outline-none focus-visible:bg-[color-mix(in_srgb,var(--erander-surface-muted)_60%,transparent)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand sm:px-6"
       >
         <span
           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${tone}`}
@@ -461,11 +334,14 @@ function TransactionRow({ transaction, currency, onOpen, hidden }) {
 /* -------------------------------------------------------------------------- */
 
 export default function WalletPage() {
-  const { user } = useAuth();
+  const ws = useWorkspace();
+  const plugins = useWorkspacePlugins("wallet", {});
   const navigate = useNavigate();
 
-  const preferredCurrency =
-    user?.user_metadata?.preferred_currency || user?.preferred_currency;
+  // Personal: the user's preferred currency. Business: the business default
+  // currency from the business profile.
+  const preferredCurrency = ws.useDefaultCurrency();
+  const BALANCE_HIDDEN_KEY = "erander.business.hideWalletBalance";
 
   const [currency, setCurrency] = useState(() =>
     resolveInitialCurrency(preferredCurrency)
@@ -492,6 +368,7 @@ export default function WalletPage() {
   const [saving, setSaving] = useState(false);
   const [page, setPage] = useState(1);
   const [balanceHidden, setBalanceHidden] = useState(false);
+  const [savingBalancePreference, setSavingBalancePreference] = useState(false);
 
   const [activeTransaction, setActiveTransaction] = useState(null);
   const [fallbackRequest, setFallbackRequest] = useState(null);
@@ -506,6 +383,41 @@ export default function WalletPage() {
   const [cancelling, setCancelling] = useState(false);
 
   const detailsRequest = useRef(0);
+
+  useEffect(() => {
+    let active = true;
+    if (ws.isBusiness) {
+      // Business sessions have no personal preferences record; keep it per browser.
+      try { setBalanceHidden(window.localStorage.getItem(BALANCE_HIDDEN_KEY) === "1"); } catch { /* ignore */ }
+      return undefined;
+    }
+    getMyPreferences().then((result) => {
+      const preferences = result?.data?.preferences ?? result?.preferences ?? {};
+      if (active) setBalanceHidden(preferences.hide_wallet_balance === true);
+    }).catch((error) => {
+      console.warn("Unable to load saved wallet privacy preference:", error?.message);
+    });
+    return () => { active = false; };
+  }, []);
+
+  const toggleBalanceVisibility = async () => {
+    if (savingBalancePreference) return;
+    const next = !balanceHidden;
+    setBalanceHidden(next);
+    setSavingBalancePreference(true);
+    try {
+      if (ws.isBusiness) {
+        try { window.localStorage.setItem(BALANCE_HIDDEN_KEY, next ? "1" : "0"); } catch { /* ignore */ }
+      } else {
+        await updateMyPreferences({ hide_wallet_balance: next });
+      }
+    } catch (error) {
+      setBalanceHidden(!next);
+      toast.error(error?.message || "Unable to save your balance visibility preference.");
+    } finally {
+      setSavingBalancePreference(false);
+    }
+  };
 
   const selectedWallet = overview.selectedWallet;
   const isNgn = currency === "NGN";
@@ -682,7 +594,7 @@ export default function WalletPage() {
   function goToErrand(errandId) {
     if (!errandId) return;
     closeTransaction();
-    navigate(errandPath(errandId));
+    navigate(ws.routes.errand(errandId));
   }
 
   function openReport() {
@@ -905,22 +817,22 @@ export default function WalletPage() {
     Boolean(reportReason) && reportDetails.trim().length >= 10;
 
   return (
-    <DashboardLayout>
-      <main className="min-h-screen bg-surface-muted/40 px-4 py-6 sm:px-6 lg:px-8">
+    <WorkspacePage size="full">
+      <main className="min-h-screen bg-[color-mix(in_srgb,var(--erander-surface-muted)_40%,transparent)] px-0 pb-6 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-erander space-y-6">
 
 
           {/* BALANCE CARD */}
           <section
             aria-label="Wallet balance"
-            className="relative rounded-[2rem] bg-brand text-white shadow-xl shadow-brand/20"
+            className="relative rounded-[2rem] bg-brand text-content-inverse shadow-xl shadow-[color:color-mix(in_srgb,var(--erander-brand)_20%,transparent)]"
           >
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 overflow-hidden rounded-[2rem]"
             >
-              <div className="absolute -right-16 -top-20 h-72 w-72 rounded-full bg-brand-mint/20 blur-3xl" />
-              <div className="absolute -bottom-24 -left-12 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
+              <div className="absolute -right-16 -top-20 h-72 w-72 rounded-full bg-[color-mix(in_srgb,var(--erander-success)_20%,transparent)] blur-3xl" />
+              <div className="absolute -bottom-24 -left-12 h-64 w-64 rounded-full bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] blur-3xl" />
               <div
                 className="absolute inset-0 opacity-[0.07]"
                 style={{
@@ -933,7 +845,7 @@ export default function WalletPage() {
 
             <div className="relative px-6 pb-6 pt-6 sm:px-9 sm:pb-8 sm:pt-8">
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-sm font-semibold text-white/70">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)]">
                   <WalletIcon
                     size={16}
                     className="text-brand-mint"
@@ -945,7 +857,9 @@ export default function WalletPage() {
                 <CurrencySelect
                   value={currency}
                   onChange={handleCurrencyChange}
-                  options={SUPPORTED_CURRENCIES}
+                  compact
+                  label="Wallet currency"
+                  className="min-w-[8.5rem]"
                 />
               </div>
 
@@ -963,10 +877,11 @@ export default function WalletPage() {
 
                 <button
                   type="button"
-                  onClick={() => setBalanceHidden((previous) => !previous)}
+                  onClick={toggleBalanceVisibility}
+                  disabled={savingBalancePreference}
                   aria-label={balanceHidden ? "Show balances" : "Hide balances"}
                   aria-pressed={balanceHidden}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/80 transition hover:bg-white/20 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] text-[color:color-mix(in_srgb,var(--erander-text-inverse)_80%,transparent)] transition hover:bg-[color-mix(in_srgb,var(--erander-white)_20%,transparent)] hover:text-content-inverse focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint"
                 >
                   {balanceHidden ? (
                     <EyeOff size={17} aria-hidden="true" />
@@ -977,8 +892,8 @@ export default function WalletPage() {
               </div>
 
               <div className="mt-6 grid grid-cols-2 gap-3">
-                <div className="rounded-2xl bg-white/[0.07] p-4 ring-1 ring-inset ring-white/10 backdrop-blur-sm">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-white/60">
+                <div className="rounded-2xl bg-surface-white/[0.07] p-4 ring-1 ring-inset ring-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] backdrop-blur-sm">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_60%,transparent)]">
                     <Clock3 size={13} aria-hidden="true" />
                     Pending
                   </div>
@@ -987,8 +902,8 @@ export default function WalletPage() {
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-white/[0.07] p-4 ring-1 ring-inset ring-white/10 backdrop-blur-sm">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-white/60">
+                <div className="rounded-2xl bg-surface-white/[0.07] p-4 ring-1 ring-inset ring-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] backdrop-blur-sm">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_60%,transparent)]">
                     <LockKeyhole size={13} aria-hidden="true" />
                     Reserved
                   </div>
@@ -998,7 +913,7 @@ export default function WalletPage() {
                 </div>
               </div>
 
-              <div className="mt-6 grid grid-cols-3 gap-2 border-t border-white/10 pt-5 sm:mx-auto sm:max-w-md">
+              <div className="mt-6 grid grid-cols-3 gap-2 border-t border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] pt-5 sm:mx-auto sm:max-w-md">
                 <QuickAction
                   icon={Plus}
                   label="Add money"
@@ -1019,7 +934,7 @@ export default function WalletPage() {
                 />
               </div>
 
-              <p className="mt-4 text-center text-xs text-white/50">
+              <p className="mt-4 text-center text-xs text-[color:color-mix(in_srgb,var(--erander-text-inverse)_50%,transparent)]">
                 NGN funding and payouts are processed via Paystack
               </p>
             </div>
@@ -1028,7 +943,7 @@ export default function WalletPage() {
           {!isNgn ? (
             <div
               role="status"
-              className="flex items-start gap-3 rounded-r-2xl border-l-4 border-sky-400 bg-sky-50 p-4 text-sm leading-6 text-sky-900"
+              className="flex items-start gap-3 rounded-r-2xl border-l-4 border-info bg-info-soft p-4 text-sm leading-6 text-info-text"
             >
               <ShieldCheck
                 className="mt-0.5 shrink-0"
@@ -1078,7 +993,7 @@ export default function WalletPage() {
                         }}
                         className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                           active
-                            ? "bg-brand text-white"
+                            ? "bg-brand text-content-inverse"
                             : "bg-surface-muted text-content-muted hover:text-content"
                         }`}
                       >
@@ -1101,7 +1016,7 @@ export default function WalletPage() {
                   <div>
                     {groupedTransactions.map((group) => (
                       <div key={group.label}>
-                        <p className="bg-surface-muted/60 px-5 py-1.5 text-[11px] font-bold uppercase tracking-wide text-content-muted sm:px-6">
+                        <p className="bg-[color-mix(in_srgb,var(--erander-surface-muted)_60%,transparent)] px-5 py-1.5 text-[11px] font-bold uppercase tracking-wide text-content-muted sm:px-6">
                           {group.label}
                         </p>
 
@@ -1173,7 +1088,7 @@ export default function WalletPage() {
                     type="button"
                     onClick={openAddAccount}
                     aria-label="Add a bank account"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-white transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-content-inverse transition hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                   >
                     <Plus size={17} aria-hidden="true" />
                   </button>
@@ -1189,7 +1104,7 @@ export default function WalletPage() {
                         <button
                           type="button"
                           onClick={openAddAccount}
-                          className="rounded-full bg-brand px-5 py-2.5 text-xs font-bold text-white transition hover:opacity-90"
+                          className="rounded-full bg-brand px-5 py-2.5 text-xs font-bold text-content-inverse transition hover:opacity-90"
                         >
                           Add your first account
                         </button>
@@ -1199,7 +1114,7 @@ export default function WalletPage() {
                     accounts.map((account) => (
                       <div
                         key={account.id}
-                        className="flex items-center gap-3 rounded-2xl bg-surface-muted/60 p-3.5"
+                        className="flex items-center gap-3 rounded-2xl bg-[color-mix(in_srgb,var(--erander-surface-muted)_60%,transparent)] p-3.5"
                       >
                         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-brand-mint">
                           <Building2 size={18} aria-hidden="true" />
@@ -1294,7 +1209,7 @@ export default function WalletPage() {
                                 { request: item }
                               )
                             }
-                            className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left transition hover:bg-surface-muted/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                            className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left transition hover:bg-[color-mix(in_srgb,var(--erander-surface-muted)_60%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                           >
                             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-muted text-brand">
                               <ArrowUpRight size={17} aria-hidden="true" />
@@ -1313,7 +1228,7 @@ export default function WalletPage() {
                                 {item.reference}
                               </span>
                               {item.failure_reason || item.rejection_reason ? (
-                                <span className="mt-1 block line-clamp-2 text-[11px] font-semibold text-rose-700">
+                                <span className="mt-1 block line-clamp-2 text-[11px] font-semibold text-danger-text">
                                   {item.failure_reason || item.rejection_reason}
                                 </span>
                               ) : null}
@@ -1332,7 +1247,7 @@ export default function WalletPage() {
                               <button
                                 type="button"
                                 onClick={() => cancelPendingWithdrawal(item.id)}
-                                className="text-[11px] font-bold text-rose-600 underline underline-offset-2"
+                                className="text-[11px] font-bold text-danger underline underline-offset-2"
                               >
                                 Cancel
                               </button>
@@ -1387,7 +1302,7 @@ export default function WalletPage() {
       >
         {tx ? (
           <form onSubmit={submitReport} className="space-y-5">
-            <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-muted/60 p-4">
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-[color-mix(in_srgb,var(--erander-surface-muted)_60%,transparent)] p-4">
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold text-content">
                   {tx.description}
@@ -1518,7 +1433,7 @@ export default function WalletPage() {
                   onClick={() => setAmount(String(value))}
                   className={`rounded-full px-4 py-2 text-xs font-bold tabular-nums transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                     Number(amount) === value
-                      ? "bg-brand text-white"
+                      ? "bg-brand text-content-inverse"
                       : "bg-surface-muted text-content-muted hover:text-content"
                   }`}
                 >
@@ -1725,13 +1640,13 @@ export default function WalletPage() {
             />
           </div>
 
-          <div className="flex items-start gap-3 rounded-r-2xl border-l-4 border-amber-400 bg-amber-50 p-4">
+          <div className="flex items-start gap-3 rounded-r-2xl border-l-4 border-warning bg-warning-soft p-4">
             <LockKeyhole
               size={18}
-              className="mt-0.5 shrink-0 text-amber-800"
+              className="mt-0.5 shrink-0 text-warning-text"
               aria-hidden="true"
             />
-            <p className="text-xs leading-5 text-amber-900">
+            <p className="text-xs leading-5 text-warning-text">
               The requested amount will move from available balance to reserved
               balance immediately. It will return to your available balance if
               the request is cancelled, rejected, or the transfer fails.
@@ -1750,6 +1665,7 @@ export default function WalletPage() {
           </button>
         </form>
       </Modal>
-    </DashboardLayout>
+      {plugins.sections}
+    </WorkspacePage>
   );
 }

@@ -26,7 +26,7 @@ import {
   UserSquare2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Avatar } from "../shared/data-table/RecordsUI";
+import { Avatar } from "@/components/data-table/RecordsUi";
 
 import {
   addAdminSupportInternalNote,

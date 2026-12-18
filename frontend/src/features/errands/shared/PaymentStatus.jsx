@@ -24,7 +24,7 @@ const PAYMENT_CONFIG = {
   processing: {
     label: "Processing",
     description: "Your payment is being processed.",
-    color: "bg-blue-50 text-blue-700 border-blue-200",
+    color: "bg-info-soft text-info-text border-info-border",
     icon: RefreshCw,
   },
   confirmed: {
@@ -42,7 +42,7 @@ const PAYMENT_CONFIG = {
   failed: {
     label: "Payment failed",
     description: "The payment could not be completed.",
-    color: "bg-red-50 text-red-700 border-red-200",
+    color: "bg-danger-soft text-danger-text border-danger-border",
     icon: XCircle,
   },
   cancelled: {
@@ -54,7 +54,7 @@ const PAYMENT_CONFIG = {
   reversed: {
     label: "Payment reversed",
     description: "The payment was reversed.",
-    color: "bg-orange-50 text-orange-700 border-orange-200",
+    color: "bg-warning-soft text-warning-text border-warning-border",
     icon: RefreshCw,
   },
 };
@@ -69,13 +69,13 @@ const RELEASE_CONFIG = {
   approved: {
     label: "Release approved",
     description: "The fund release request has been approved.",
-    color: "bg-blue-50 text-blue-700 border-blue-200",
+    color: "bg-info-soft text-info-text border-info-border",
     icon: ShieldCheck,
   },
   processing: {
     label: "Release processing",
     description: "The release of funds is being processed.",
-    color: "bg-blue-50 text-blue-700 border-blue-200",
+    color: "bg-info-soft text-info-text border-info-border",
     icon: RefreshCw,
   },
   released: {
@@ -87,13 +87,13 @@ const RELEASE_CONFIG = {
   failed: {
     label: "Release failed",
     description: "The fund release could not be completed.",
-    color: "bg-red-50 text-red-700 border-red-200",
+    color: "bg-danger-soft text-danger-text border-danger-border",
     icon: XCircle,
   },
   rejected: {
     label: "Release rejected",
     description: "The fund release request was rejected.",
-    color: "bg-red-50 text-red-700 border-red-200",
+    color: "bg-danger-soft text-danger-text border-danger-border",
     icon: AlertCircle,
   },
 };

@@ -3,10 +3,9 @@ import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AlertCircle, ArrowLeft, RefreshCw } from "lucide-react";
 
-import DashboardLayout from "@/components/layout/DashboardLayout";
-import { getErrandById, updateErrand } from "@/services/errands/errandsApi";
-
-import CustomerErrandForm from "./components/CustomerErrandForm";
+import { Notice, WorkspacePage } from "@/components/ui";
+import { useWorkspace } from "@/workspaces/WorkspaceContext";
+import WorkspaceErrandForm from "./components/WorkspaceErrandForm";
 import { isSupportedCategory } from "./errandCategories";
 import {
   formatStatus,
@@ -15,9 +14,7 @@ import {
   unwrapErrand,
 } from "./errandFormUtils";
 import { imageFailureMessage, uploadErrandImages } from "./uploadErrandImages";
-import { getEditLockReason } from "../shared/errandEditRules";
-
-const LIST_ROUTE = "/dashboard/erands";
+import { getEditLockReason } from "@/features/errands/shared/errandEditRules";
 
 function LoadingState() {
   return (
@@ -29,7 +26,7 @@ function LoadingState() {
     >
       <span className="sr-only">Getting your current request ready</span>
       <div className="h-5 w-40 animate-pulse rounded-lg bg-surface-muted" />
-      <div className="h-48 animate-pulse rounded-3xl bg-brand-navy/90" />
+      <div className="h-48 animate-pulse rounded-3xl bg-[color-mix(in_srgb,var(--erander-brand)_90%,transparent)]" />
       <div className="space-y-6 rounded-3xl border border-line bg-surface-white p-8 shadow-erander-card">
         {Array.from({ length: 4 }, (_, index) => (
           <div key={index} className="space-y-3">
@@ -56,20 +53,20 @@ function ErrorState({ message, onRetry, onBack }) {
 
       <div
         role="alert"
-        className="rounded-r-3xl border-l-4 border-red-500 bg-red-50 p-6 sm:p-8"
+        className="rounded-r-3xl border-l-4 border-danger bg-danger-soft p-6 sm:p-8"
       >
         <div className="flex items-start gap-3">
           <AlertCircle
             size={22}
-            className="mt-0.5 shrink-0 text-red-600"
+            className="mt-0.5 shrink-0 text-danger"
             aria-hidden="true"
           />
 
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg font-extrabold text-red-950">
+            <h1 className="text-lg font-extrabold text-danger-text">
               We couldn't open this errand
             </h1>
-            <p className="mt-1 break-words text-sm leading-6 text-red-800">
+            <p className="mt-1 break-words text-sm leading-6 text-danger-text">
               {message || "This errand could not be found."}
             </p>
 
@@ -78,7 +75,7 @@ function ErrorState({ message, onRetry, onBack }) {
                 <button
                   type="button"
                   onClick={onRetry}
-                  className="inline-flex items-center gap-2 rounded-full bg-red-700 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2"
+                  className="inline-flex items-center gap-2 rounded-full bg-danger-text px-5 py-2.5 text-sm font-bold text-content-inverse transition hover:bg-danger-text focus:outline-none focus-visible:ring-2 focus-visible:ring-danger-text focus-visible:ring-offset-2"
                 >
                   <RefreshCw size={15} aria-hidden="true" />
                   Try again
@@ -108,6 +105,9 @@ function ErrorState({ message, onRetry, onBack }) {
 export default function EditErrandPage() {
   const { errandId } = useParams();
   const navigate = useNavigate();
+  const ws = useWorkspace();
+  const permissions = ws.usePermissions();
+  const LIST_ROUTE = ws.routes.errands;
 
   const [errand, setErrand] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -125,7 +125,7 @@ export default function EditErrandPage() {
     setPageError("");
 
     try {
-      const record = unwrapErrand(await getErrandById(errandId));
+      const record = unwrapErrand(await ws.api.getErrand(errandId));
 
       if (!record) {
         throw new Error("We couldn't read this errand from the server response.");
@@ -138,15 +138,15 @@ export default function EditErrandPage() {
     } finally {
       setLoading(false);
     }
-  }, [errandId]);
+  }, [errandId, ws]);
 
   useEffect(() => {
     loadErrand();
   }, [loadErrand]);
 
   const goToDetails = useCallback(
-    () => navigate(`/dashboard/erands/${encodeURIComponent(errandId)}`),
-    [navigate, errandId]
+    () => navigate(ws.routes.errand(errandId)),
+    [navigate, errandId, ws]
   );
 
   async function handleSubmit(payload) {
@@ -158,9 +158,9 @@ export default function EditErrandPage() {
       Array.isArray(errand?.stops) || Array.isArray(errand?.errand_stops);
     if (!stopsLoaded && changes.stops?.length === 0) delete changes.stops;
 
-    await updateErrand(errandId, changes);
+    await ws.api.updateErrand(errandId, changes);
 
-    const failedImages = await uploadErrandImages(errandId, mediaFiles);
+    const failedImages = await uploadErrandImages(errandId, mediaFiles, ws.api.uploadErrandImage);
 
     toast.success("Your errand has been updated successfully.");
     if (failedImages) toast.error(imageFailureMessage(failedImages));
@@ -170,9 +170,9 @@ export default function EditErrandPage() {
 
   if (loading) {
     return (
-      <DashboardLayout title="Edit errand">
+      <WorkspacePage size="content" title="Edit errand">
         <LoadingState />
-      </DashboardLayout>
+      </WorkspacePage>
     );
   }
 
@@ -180,7 +180,7 @@ export default function EditErrandPage() {
 
   if (pageError || !errand || !isSupportedCategory(category)) {
     return (
-      <DashboardLayout title="Edit errand">
+      <WorkspacePage size="content" title="Edit errand">
         <ErrorState
           message={
             pageError ||
@@ -191,15 +191,23 @@ export default function EditErrandPage() {
           onRetry={pageError || !errand ? loadErrand : undefined}
           onBack={() => navigate(LIST_ROUTE)}
         />
-      </DashboardLayout>
+      </WorkspacePage>
+    );
+  }
+
+  if (!permissions.canEdit) {
+    return (
+      <WorkspacePage size="content" title="Edit errand">
+        <Notice tone="warning">{permissions.reasons?.edit}</Notice>
+      </WorkspacePage>
     );
   }
 
   const lockReason = getEditLockReason(errand);
 
   return (
-    <DashboardLayout title="Edit errand">
-      <CustomerErrandForm
+    <WorkspacePage size="content" title="Edit errand">
+      <WorkspaceErrandForm
         key={errandId}
         category={category}
         mode="edit"
@@ -217,8 +225,7 @@ export default function EditErrandPage() {
         }
         onSubmit={handleSubmit}
         onCancel={goToDetails}
-        backLabel="Back to errand details"
       />
-    </DashboardLayout>
+    </WorkspacePage>
   );
 }

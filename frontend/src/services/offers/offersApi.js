@@ -55,6 +55,41 @@ export function getOffersForErrand(erandId) {
 }
 
 /**
+ * Retrieve a single offer (with its errand) submitted by the
+ * authenticated erander.
+ *
+ * Used by the edit-offer flow to pre-fill the offer form.
+ */
+export function getErandOffer(offerId) {
+  const safeOfferId = requireId(
+    offerId,
+    "An offer ID is required."
+  );
+
+  return apiRequest(`/erand-offers/${safeOfferId}`);
+}
+
+/**
+ * Update a pending offer submitted by the authenticated erander.
+ *
+ * Only the offer's amounts, item prices, message and (optionally)
+ * expires_at may be updated. The backend rejects updates once the
+ * offer has been accepted, rejected, withdrawn, expired or superseded,
+ * or once the errand has progressed past the offer-comparison stage.
+ */
+export function updateErandOffer(offerId, payload) {
+  const safeOfferId = requireId(
+    offerId,
+    "An offer ID is required."
+  );
+
+  return apiRequest(`/erand-offers/${safeOfferId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload ?? {}),
+  });
+}
+
+/**
  * Withdraw an offer submitted by the authenticated erander.
  */
 export function withdrawErandOffer(offerId) {
@@ -98,13 +133,50 @@ export function acceptErandOffer(offerId) {
     body: JSON.stringify({}),
   });
 }
+
 export function createDirectEranderAssignment(erandId, payload) {
   const id = requireId(erandId, "An errand ID is required.");
   return apiRequest(`/erands/${id}/direct-assignments`, { method: "POST", body: JSON.stringify(payload || {}) });
 }
+
 export function getMyDirectAssignments() { return apiRequest("/direct-assignments/mine"); }
+
 export function respondToDirectEranderAssignment(assignmentId, decision) {
   const id = requireId(assignmentId, "An assignment ID is required.");
-  if (!["accept", "decline"].includes(decision)) throw new Error("Choose accept or decline.");
+  if (!["accept", "decline", "repropose"].includes(decision)) throw new Error("Choose accept, decline or re-propose.");
   return apiRequest(`/direct-assignments/${id}/respond`, { method: "POST", body: JSON.stringify({ decision }) });
+}
+
+export function counterErandOffer(offerId, terms) {
+  const id = requireId(offerId, "An offer ID is required.");
+  return apiRequest(`/erand-offers/${id}/counter`, { method: "POST", body: { terms } });
+}
+
+export function respondToOfferNegotiation(offerId, payload) {
+  const id = requireId(offerId, "An offer ID is required.");
+  return apiRequest(`/erand-offers/${id}/negotiation/respond`, { method: "POST", body: JSON.stringify(payload || {}) });
+}
+
+/** Invited eranders for an errand, plus bidder count and bidding settings. */
+export function listErrandInvitations(erandId) {
+  const id = requireId(erandId, "An errand ID is required.");
+  return apiRequest(`/erands/${id}/direct-assignments`);
+}
+
+/** Withdraw an invitation; that erander can no longer bid. */
+export function cancelDirectAssignment(assignmentId) {
+  const id = requireId(assignmentId, "An assignment ID is required.");
+  return apiRequest(`/direct-assignments/${id}/cancel`, { method: "POST", body: JSON.stringify({}) });
+}
+
+/** { listed_publicly?, offers_enabled? } */
+export function updateErrandBiddingSettings(erandId, settings) {
+  const id = requireId(erandId, "An errand ID is required.");
+  return apiRequest(`/erands/${id}/bidding-settings`, { method: "PATCH", body: JSON.stringify(settings || {}) });
+}
+
+/** Edit your own latest counter proposal (only before the other party replies). */
+export function editLatestProposal(offerId, terms) {
+  const id = requireId(offerId, "An offer ID is required.");
+  return apiRequest(`/erand-offers/${id}/negotiation/edit-latest`, { method: "POST", body: JSON.stringify({ terms }) });
 }

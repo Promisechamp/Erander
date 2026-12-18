@@ -7,7 +7,7 @@ import {
   submitErrandCompletion,
 } from "@/services/errands/errandsApi";
 
-const CARD = "rounded-2xl border border-line bg-surface-white p-5 shadow-[0_2px_12px_rgba(20,33,61,0.035)] sm:p-6";
+const CARD = "rounded-2xl border border-line bg-surface-white p-5 shadow-erander-card sm:p-6";
 const BUTTON = "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50";
 const PRIMARY = `${BUTTON} bg-brand-green text-brand hover:brightness-95`;
 const SECONDARY = `${BUTTON} border border-line bg-surface-white text-content hover:bg-surface-muted`;
@@ -59,8 +59,8 @@ export default function ErrandCompletionActions({
             {canStart
               ? "Execution funds have been released. Start the errand when you are ready to begin. Your security-deposit reservation must still be valid."
               : canSubmit
-                ? "Before submitting, share relevant receipts, photos, progress updates and handover confirmation in the customer–erander chat. Do not photograph confidential document contents."
-                : "Review the work and the receipts, photos or handover updates shared in your errand chat. Confirm only when the agreed work is complete."}
+                ? "Record actual quantities and prices in the procurement panel, attach receipts or quantity evidence to the relevant items, and share progress or handover updates in the errand chat. Do not photograph confidential document contents."
+                : "Review actual quantities, prices and item-specific evidence in the procurement panel, alongside handover updates in your errand chat. Confirm only when the agreed work is complete and submitted procurement items are approved."}
           </p>
           {startNeedsDepositReview ? (
             <p className="mt-2 text-xs font-semibold text-amber-700">

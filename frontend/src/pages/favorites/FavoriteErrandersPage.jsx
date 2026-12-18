@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import {
@@ -16,11 +17,11 @@ import {
   X,
 } from "lucide-react";
 
-import DashboardLayout from "@/components/layout/DashboardLayout";
+import WorkspacePage from "@/components/ui/WorkspacePage";
+import { useWorkspace } from "@/workspaces/WorkspaceContext";
 import Modal from "@/components/Modal";
 import Select from "@/components/Select";
-import { getMyErrands } from "@/services/errands/errandsApi";
-import { createDirectEranderAssignment } from "@/services/offers/offersApi";
+import ProfileLink from "@/components/ProfileLink";
 import {
   getFavoriteErranders,
   addFavoriteEranderByEmail,
@@ -83,7 +84,7 @@ function Pulse({ className = "", rounded = "rounded-lg", dark = false }) {
       aria-hidden="true"
       className={cn(
         "animate-pulse",
-        dark ? "bg-white/15" : "bg-[var(--erander-surface-muted)]",
+        dark ? "bg-[color-mix(in_srgb,var(--erander-white)_15%,transparent)]" : "bg-[var(--erander-surface-muted)]",
         rounded,
         className
       )}
@@ -143,7 +144,7 @@ function PageSkeleton() {
         </div>
         <div className="mt-6 grid grid-cols-3 gap-3">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="rounded-2xl border border-white/10 bg-white/[0.06] p-3">
+            <div key={i} className="rounded-2xl border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] bg-surface-white/[0.06] p-3">
               <Pulse className="h-2.5 w-14" dark />
               <Pulse className="mt-2 h-5 w-10" dark />
             </div>
@@ -201,13 +202,13 @@ function Stat({ label, value, index = 0 }) {
   const icons = [Heart, ShieldCheck, AlertCircle];
   const Icon = icons[index] || Heart;
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-3.5 sm:p-4">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[var(--erander-signal)]">
+    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] bg-surface-white/[0.06] p-3.5 sm:p-4">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] text-[var(--erander-action)]">
         <Icon size={17} aria-hidden="true" />
       </span>
       <div className="min-w-0">
-        <dt className="truncate text-[11px] font-semibold text-white/65">{label}</dt>
-        <dd className="mt-0.5 truncate text-xl font-extrabold tabular-nums text-white sm:text-2xl">
+        <dt className="truncate text-[11px] font-semibold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_65%,transparent)]">{label}</dt>
+        <dd className="mt-0.5 truncate text-xl font-extrabold tabular-nums text-content-inverse sm:text-2xl">
           {value}
         </dd>
       </div>
@@ -241,27 +242,30 @@ function FavoriteRow({
   ];
 
   return (
-    <li className="flex flex-col gap-4 px-5 py-4 transition hover:bg-[var(--erander-surface-muted)]/50 sm:flex-row sm:items-start sm:gap-4 sm:px-6">
-      <div className="flex min-w-0 flex-1 items-start gap-3.5">
+    <li className="flex flex-col gap-4 px-5 py-4 transition hover:bg-[color-mix(in_srgb,var(--erander-surface-muted)_50%,transparent)] sm:flex-row sm:items-start sm:gap-4 sm:px-6">
+      <div className="min-w-0 flex-1 items-start gap-3.5">
+						
+					  <div className="flex gap-5">
+					  <div>
         {favorite.avatar_url ? (
           <img
             src={favorite.avatar_url}
             alt=""
-            className="h-12 w-12 shrink-0 rounded-full border border-[var(--erander-border)] object-cover"
+            className="h-12 w-12 shrink-0 rounded-full border p-0.5 border-[var(--erander-border)] object-cover"
           />
         ) : (
           <span
             aria-hidden="true"
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--erander-brand)] text-sm font-extrabold text-[var(--erander-signal)]"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--erander-brand)] text-sm font-extrabold text-[var(--erander-action)]"
           >
             {initials(name)}
           </span>
         )}
-
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
+								</div>
+								
+								<div className="flex flex-wrap items-center gap-2">
             <h3 className="truncate text-sm font-extrabold text-[var(--erander-text)] sm:text-base">
-              {name}
+              <ProfileLink profileId={favorite.erander_id}>{name}</ProfileLink>
             </h3>
             {isActive ? (
               <Chip tone="success" icon={ShieldCheck}>
@@ -273,6 +277,10 @@ function FavoriteRow({
               </Chip>
             )}
           </div>
+          </div>
+
+        <div className="min-w-0 flex-1">
+										
           <p className="mt-1 text-xs leading-5 text-[var(--erander-text-muted)]">
             {isActive
               ? "Saved to your personal favorites · available for direct selection"
@@ -305,6 +313,10 @@ function FavoriteRow({
             </div>
           ) : null}
         </div>
+
+								
+								
+								
       </div>
 
       <button
@@ -352,7 +364,7 @@ function FilterTabs({ value, onChange, tabs }) {
               className={cn(
                 "ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold tabular-nums",
                 active
-                  ? "bg-[var(--erander-brand)] text-white"
+                  ? "bg-[var(--erander-brand)] text-content-inverse"
                   : "bg-[var(--erander-surface-muted)] text-[var(--erander-text-muted)]"
               )}
             >
@@ -428,6 +440,7 @@ function ErrorPanel({ message, onRetry }) {
 /* -------------------------------------------------------------------------- */
 
 export default function FavoriteErrandersPage() {
+  const ws = useWorkspace();
   const [favorites, setFavorites] = useState([]);
   const [openErrands, setOpenErrands] = useState([]);
   const [selectedErrands, setSelectedErrands] = useState({});
@@ -449,7 +462,7 @@ export default function FavoriteErrandersPage() {
     try {
       const [result, errandResult] = await Promise.all([
         getFavoriteErranders(),
-        getMyErrands({ limit: 100 }),
+        ws.api.listRawErrands(),
       ]);
       setFavorites(unwrap(result).favorites || []);
       setOpenErrands(
@@ -468,28 +481,36 @@ export default function FavoriteErrandersPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [ws]);
 
   useEffect(() => {
     loadFavorites();
   }, [loadFavorites]);
 
-  const requestDirectAssignment = async (favorite) => {
+  const [assignConfirm, setAssignConfirm] = useState(null); // { favorite, errand }
+
+  // Step 1: pick an errand, then confirm before anything is sent.
+  const requestDirectAssignment = (favorite) => {
     const errandId = selectedErrands[favorite.erander_id];
-    if (!errandId) {
+    const errand = openErrands.find((item) => String(item.id) === String(errandId));
+    if (!errand) {
       toast.error("Select an open errand first.");
       return;
     }
+    setAssignConfirm({ favorite, errand });
+  };
+
+  // Step 2: send. Several eranders can be invited to the same errand, like
+  // asking multiple contractors to bid, so the errand stays selectable.
+  const confirmDirectAssignment = async () => {
+    if (!assignConfirm) return;
+    const { favorite, errand } = assignConfirm;
     setAssigningId(favorite.erander_id);
     try {
-      await createDirectEranderAssignment(errandId, {
-        erander_id: favorite.erander_id,
-      });
-      toast.success(
-        "Direct assignment request sent. The erander must accept or decline."
-      );
+      await ws.api.assignErranderDirectly(errand.id, { erander_id: favorite.erander_id });
+      toast.success("Invitation sent. The erander can now review it and submit a proposal.");
       setSelectedErrands((current) => ({ ...current, [favorite.erander_id]: "" }));
-      setOpenErrands((current) => current.filter((e) => e.id !== errandId));
+      setAssignConfirm(null);
     } catch (error) {
       toast.error(error.message || "Unable to send assignment request.");
     } finally {
@@ -579,31 +600,31 @@ export default function FavoriteErrandersPage() {
 
   if (loading) {
     return (
-      <DashboardLayout>
-        <main className="erander-container space-y-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
+      <WorkspacePage size="wide">
+        <div className="space-y-5">
           <PageSkeleton />
-        </main>
-      </DashboardLayout>
+        </div>
+      </WorkspacePage>
     );
   }
 
   return (
-    <DashboardLayout>
-      <main className="erander-container space-y-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
+    <WorkspacePage size="wide">
+      <div className="space-y-5">
         {/* HERO */}
         <motion.header
           {...sectionReveal(0)}
-          className="page-hero relative isolate border border-white/10 shadow-[var(--shadow-erander-card)]"
+          className="page-hero relative isolate border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] shadow-[var(--shadow-erander-card)]"
         >
-          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border border-white/[0.08]" />
-          <div aria-hidden="true" className="pointer-events-none absolute -right-4 -top-12 h-52 w-52 rounded-full border border-white/[0.08]" />
-          <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-64 w-64 rounded-full bg-[var(--erander-signal)]/[0.06] blur-3xl" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border border-surface-white/[0.08]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-4 -top-12 h-52 w-52 rounded-full border border-surface-white/[0.08]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-64 w-64 rounded-full bg-[var(--erander-action)]/[0.06] blur-3xl" />
 
           <div className="relative">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-[var(--erander-signal)] shadow-[0_0_12px_rgba(198,242,78,0.55)]" />
-                <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-white/65">
+                <span className="h-2 w-2 rounded-full bg-[var(--erander-action)] shadow-erander-card" />
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[color:color-mix(in_srgb,var(--erander-text-inverse)_65%,transparent)]">
                   Your personal list
                 </p>
               </div>
@@ -613,7 +634,7 @@ export default function FavoriteErrandersPage() {
                   onClick={() => loadFavorites({ quiet: true })}
                   disabled={refreshing}
                   aria-busy={refreshing}
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/[0.13] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-[color:color-mix(in_srgb,var(--erander-white)_15%,transparent)] bg-surface-white/[0.07] px-4 py-2.5 text-sm font-bold text-content-inverse transition hover:bg-surface-white/[0.13] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {refreshing ? (
                     <Loader2 size={16} className="animate-spin" aria-hidden="true" />
@@ -626,13 +647,13 @@ export default function FavoriteErrandersPage() {
             </div>
 
             <div className="mt-7 max-w-2xl">
-              <p className="mb-2 text-xs font-extrabold uppercase tracking-[0.16em] text-[var(--erander-signal)]">
+              <p className="mb-2 text-xs font-extrabold uppercase tracking-[0.16em] text-[var(--erander-action)]">
                 People you trust
               </p>
-              <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">
+              <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-content-inverse sm:text-4xl">
                 Favorite erranders
               </h1>
-              <p className="mt-3 max-w-xl text-sm leading-6 text-white/70 sm:text-[15px]">
+              <p className="mt-3 max-w-xl text-sm leading-6 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)] sm:text-[15px]">
                 Save eranders you know and prefer. Your list is private, and
                 saving someone here doesn't assign them to an errand.
               </p>
@@ -654,7 +675,7 @@ export default function FavoriteErrandersPage() {
         >
           <div className="p-5 sm:p-6">
             <div className="flex items-start gap-4">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-signal)] shadow-sm">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-action)] shadow-sm">
                 <UserPlus size={19} aria-hidden="true" />
               </span>
               <div className="min-w-0">
@@ -810,7 +831,7 @@ export default function FavoriteErrandersPage() {
             />
           )}
         </motion.section>
-      </main>
+      </div>
 
       {/* REMOVE MODAL */}
       <Modal
@@ -839,7 +860,7 @@ export default function FavoriteErrandersPage() {
               type="button"
               onClick={confirmRemove}
               disabled={removing}
-              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[var(--erander-danger)] px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:brightness-95 disabled:opacity-50"
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[var(--erander-danger)] px-4 py-2.5 text-sm font-extrabold text-content-inverse shadow-sm transition hover:brightness-95 disabled:opacity-50"
             >
               {removing ? (
                 <>
@@ -866,6 +887,22 @@ export default function FavoriteErrandersPage() {
           </p>
         ) : null}
       </Modal>
-    </DashboardLayout>
+      <ConfirmDialog
+        open={Boolean(assignConfirm)}
+        onClose={() => setAssignConfirm(null)}
+        onConfirm={confirmDirectAssignment}
+        loading={Boolean(assigningId)}
+        title="Assign this errand?"
+        confirmLabel="Send invitation"
+      >
+        {assignConfirm ? (
+          <>
+            Invite <strong>{assignConfirm.favorite.name || "this erander"}</strong> to bid on{" "}
+            <strong>{assignConfirm.errand.title}</strong>? You can invite more than one erander. They each submit a
+            proposal, and you choose the one you want. Nothing is assigned until you accept a proposal.
+          </>
+        ) : null}
+      </ConfirmDialog>
+    </WorkspacePage>
   );
 }

@@ -9,11 +9,11 @@
 
 /* ---------- Shell ---------- */
 .chat-shell {
-	 width: 92%;
+	 width: 100%;
   max-width: var(--container-erander);
 		height: 100%;
 		max-height: 680px;
-		margin-top: 20px;
+		margin-top: 2px;
   margin-inline: auto;
   overflow: scroll;
   border: 1px solid var(--erander-border);
@@ -125,9 +125,8 @@
   .chat-row:focus-within .chat-row-actions { opacity: 1; }
 }
 
-/* Unread = signal lime (token usage: "unread dots") */
 .chat-unread {
-  background: var(--erander-signal);
+  background: var(--erander-action);
   color: var(--erander-brand);
 }
 .chat-unread-dot {
@@ -138,7 +137,7 @@
   width: 0.75rem;
   border-radius: var(--radius-pill);
   border: 2px solid var(--erander-white);
-  background: var(--erander-signal);
+  background: var(--erander-action);
 }
 
 /* ---------- Chips ---------- */
@@ -262,7 +261,7 @@
   text-underline-offset: 2px;
 }
 .chat-linkified:hover { text-decoration-color: currentColor; }
-.chat-bubble--mine .chat-linkified { color: var(--erander-signal); }
+.chat-bubble--mine .chat-linkified { color: var(--erander-action); }
 .chat-bubble--theirs .chat-linkified { color: var(--erander-info-text); }
 
 .chat-quote {
@@ -398,7 +397,7 @@
   font-weight: 800;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--erander-signal);
+  color: var(--erander-action);
 }
 .chat-hero-sub { color: rgb(255 255 255 / 72%); }
 .chat-hero-btn {

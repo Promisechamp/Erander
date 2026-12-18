@@ -1,4 +1,7 @@
 import { apiRequest } from "../api";
+import { pick, scopedRequestOptions } from "../workspaceScope";
+
+const paymentsBase = () => pick("/payments", "/business/payments");
 
 function getErrorMessage(result, fallback) {
   return result?.message || result?.error?.message || fallback;
@@ -15,9 +18,10 @@ export async function getErrandFundingSummary(erandId) {
   }
 
   const result = await apiRequest(
-    `/payments/erands/${encodeURIComponent(erandId)}/funding-summary`,
+    `${paymentsBase()}/erands/${encodeURIComponent(erandId)}/funding-summary`,
     {
       method: "GET",
+      ...scopedRequestOptions(),
     },
   );
 
@@ -71,46 +75,58 @@ export async function getErrandFundingSummary(erandId) {
     fundingStatus: funding.fundingStatus,
     errandStatus: funding.errandStatus,
     pendingPayment,
+    approval: {
+      required: Boolean(result?.data?.approval?.required),
+      status: result?.data?.approval?.status || "not_required",
+      requestId: result?.data?.approval?.requestId || null,
+      reviewNote: result?.data?.approval?.reviewNote || null,
+    },
   };
+}
+
+/**
+ * Business only: sends the single approval request for an errand's funding.
+ * Safe to repeat; the server never creates a second request.
+ */
+export async function requestFundingApproval(erandId) {
+  if (!erandId || typeof erandId !== "string") throw new Error("A valid errand ID is required.");
+  const result = await apiRequest(
+    `${paymentsBase()}/erands/${encodeURIComponent(erandId)}/funding-approval`,
+    { method: "POST", ...scopedRequestOptions(), body: JSON.stringify({}) },
+  );
+  if (!result?.success) throw new Error(getErrorMessage(result, "Unable to request approval."));
+  return { message: result.message, ...result.data };
 }
 
 /**
  * Initialize customer payment for an errand.
  */
-export async function initializePayment(erandId) {
+export async function initializePayment(erandId, options = {}) {
   if (!erandId || typeof erandId !== "string") {
     throw new Error("A valid errand ID is required.");
   }
 
   const result = await apiRequest(
-    `/payments/erands/${encodeURIComponent(erandId)}/initialize`,
+    `${paymentsBase()}/erands/${encodeURIComponent(erandId)}/initialize`,
     {
       method: "POST",
+      ...scopedRequestOptions(),
+      body: JSON.stringify({ funding_source: options?.fundingSource || "paystack" }),
     },
   );
 
   if (!result?.success) {
-    throw new Error(
-      getErrorMessage(result, "Unable to initialize payment."),
-    );
+    throw new Error(getErrorMessage(result, "Unable to initialize payment."));
   }
 
   const payment = result?.data?.payment ?? result?.data;
-
-  const authorizationUrl =
-    payment?.authorizationUrl || payment?.authorization_url;
-
-  if (!authorizationUrl) {
-    throw new Error(
-      "The payment provider did not return a checkout URL.",
-    );
+  if (payment?.fundingSource === "business_wallet" || payment?.status === "confirmed") {
+    return { ...payment, fundingSource: "business_wallet", status: "confirmed" };
   }
 
-  return {
-    ...payment,
-    authorizationUrl,
-    authorization_url: authorizationUrl,
-  };
+  const authorizationUrl = payment?.authorizationUrl || payment?.authorization_url;
+  if (!authorizationUrl) throw new Error("The payment provider did not return a checkout URL.");
+  return { ...payment, authorizationUrl, authorization_url: authorizationUrl };
 }
 
 /**
@@ -122,9 +138,10 @@ export async function verifyPayment(paymentId) {
   }
 
   const result = await apiRequest(
-    `/payments/${encodeURIComponent(paymentId)}/verify`,
+    `${paymentsBase()}/${encodeURIComponent(paymentId)}/verify`,
     {
       method: "POST",
+      ...scopedRequestOptions(),
     },
   );
 

@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { getAvailableErranders } from "@/services/errands/eranderDiscoveryApi";
 import { getMyAddresses } from "@/services/profiles/profilesApi";
 import { useChat } from "@/contexts/ChatContext";
+import WorkspacePage from "@/components/ui/WorkspacePage";
+import { useWorkspace } from "@/workspaces/WorkspaceContext";
 
 const CATEGORY_LABELS = {
   shopping: "Shopping & groceries", delivery: "Pickup & delivery", confidential: "Confidential errands",
@@ -14,6 +16,7 @@ const CATEGORY_LABELS = {
 function unwrap(result) { return result?.data ?? result ?? {}; }
 function initials(name) { return String(name || "E").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "E"; }
 export default function AvailableErrandersPage() {
+  const ws = useWorkspace();
   const { errandId } = useParams();
   const { openChat } = useChat();
   const [data, setData] = useState(null);
@@ -100,13 +103,14 @@ export default function AvailableErrandersPage() {
   const erranders = Array.isArray(data?.erranders) ? data.erranders : [];
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <WorkspacePage size="wide">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link to={`/dashboard/erands/${encodeURIComponent(errandId || "")}`} className="inline-flex items-center gap-2 text-sm font-semibold text-content-muted hover:text-content"><ArrowLeft size={16}/> Back to errand</Link>
-        <button type="button" onClick={() => load({ silent: true, filters: { search, ...location } })} disabled={refreshing || loading} className="inline-flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold text-content-muted hover:bg-surface-muted disabled:opacity-50"><RefreshCw size={15} className={refreshing ? "animate-spin" : ""}/> Refresh</button>
+        <Link to={ws.routes.errand(errandId || "")} className="inline-flex items-center gap-2 text-sm font-semibold text-content-muted hover:text-content"><ArrowLeft size={16}/> Back to errand</Link>
+        <button type="button" onClick={() => load({ silent: true, filters: { search, ...location } })} disabled={refreshing || loading} className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface-white px-3 py-2 text-sm font-semibold text-content-muted hover:bg-surface-muted disabled:opacity-50"><RefreshCw size={15} className={refreshing ? "animate-spin" : ""}/> Refresh</button>
       </div>
 
-      <header className="rounded-3xl border border-line bg-white p-5 shadow-sm sm:p-7">
+      <header className="rounded-3xl border border-line bg-surface-white p-5 shadow-sm sm:p-7">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand">Erander discovery</p>
@@ -117,7 +121,7 @@ export default function AvailableErrandersPage() {
         </div>
       </header>
 
-      <form onSubmit={applyFilters} className="grid gap-4 rounded-3xl border border-line bg-white p-5 shadow-sm md:grid-cols-2 xl:grid-cols-4">
+      <form onSubmit={applyFilters} className="grid gap-4 rounded-3xl border border-line bg-surface-white p-5 shadow-sm md:grid-cols-2 xl:grid-cols-4">
         <label className="xl:col-span-2"><span className="mb-1.5 block text-xs font-bold text-content-muted">Search by name</span><div className="flex h-11 items-center gap-2 rounded-xl border border-line bg-surface-white px-3"><Search size={16} className="text-content-subtle"/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search erander profiles" className="min-w-0 flex-1 bg-transparent text-sm outline-none"/></div></label>
         <label><span className="mb-1.5 block text-xs font-bold text-content-muted">Country</span><input value={location.country} onChange={(event) => { setLocation((value) => ({ ...value, country: event.target.value })); }} placeholder="Country" className="h-11 w-full rounded-xl border border-line px-3 text-sm outline-none focus:border-brand"/></label>
         <label><span className="mb-1.5 block text-xs font-bold text-content-muted">State / region</span><input value={location.state} onChange={(event) => { setLocation((value) => ({ ...value, state: event.target.value })); }} placeholder="State or region" className="h-11 w-full rounded-xl border border-line px-3 text-sm outline-none focus:border-brand"/></label>
@@ -126,28 +130,28 @@ export default function AvailableErrandersPage() {
         <div className="flex items-end"><button type="submit" disabled={loading} className="h-11 w-full rounded-xl bg-brand-green px-5 text-sm font-extrabold text-brand shadow-sm hover:brightness-95 disabled:opacity-50">Apply filters</button></div>
       </form>
 
-      {error && <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+      {error && <div role="alert" className="rounded-2xl border border-[var(--erander-danger)] bg-[color-mix(in_srgb,var(--erander-danger)_10%,transparent)] px-4 py-3 text-sm text-[var(--erander-danger)]">{error}</div>}
 
       <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-extrabold text-content">Available eranders</h2><p className="mt-1 text-sm text-content-muted">{loading ? "Finding suitable eranders…" : `${data?.pagination?.total ?? erranders.length} matching profiles`}</p></div><span className="rounded-full bg-surface-muted px-3 py-1.5 text-xs font-semibold text-content-muted">{location.latitude != null ? "GPS distance matching enabled · " : ""}{location.city || "Errand location"}{location.state ? `, ${location.state}` : ""}</span></div>
 
-      {loading ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map((item) => <div key={item} className="h-64 animate-pulse rounded-3xl border border-line bg-white"/>)}</div> : erranders.length ? (
+      {loading ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map((item) => <div key={item} className="h-64 animate-pulse rounded-3xl border border-line bg-surface-white"/>)}</div> : erranders.length ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {erranders.map((person) => (
-            <article key={person.erander_id} className="flex min-h-[275px] flex-col rounded-3xl border border-line bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+            <article key={person.erander_id} className="flex min-h-[275px] flex-col rounded-3xl border border-line bg-surface-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
               <div className="flex items-start gap-3">
                 {person.avatar_url ? <img src={person.avatar_url} alt="" className="h-14 w-14 rounded-2xl object-cover"/> : <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-pale text-sm font-extrabold text-brand">{initials(person.name)}</div>}
                 <div className="min-w-0 flex-1"><h3 className="truncate text-base font-extrabold text-content">{person.name}</h3><p className="mt-1 flex items-center gap-1.5 text-xs text-content-muted"><MapPin size={13}/>{person.service_areas?.[0]?.city}, {person.service_areas?.[0]?.state}{person.service_areas?.[0]?.distance_km != null ? ` · ${person.service_areas[0].distance_km} km away` : ""}</p><p className="mt-1 text-[11px] text-content-subtle">{person.location_is_recent ? "Location recently confirmed" : "Location confirmation may be due"}</p></div>
                 {person.is_favorite && <span className="rounded-full bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-700">Favourite</span>}
               </div>
               <div className="mt-4 flex flex-wrap gap-1.5">{person.categories.map((category) => <span key={category} className="rounded-full bg-surface-muted px-2.5 py-1 text-[10px] font-semibold text-content-muted">{CATEGORY_LABELS[category] || category}</span>)}</div>
-              <div className="mt-4 grid grid-cols-2 gap-2"><div className="rounded-xl bg-surface-muted/70 p-3"><p className="text-[10px] font-semibold uppercase tracking-wide text-content-subtle">Availability</p><p className="mt-1 text-xs font-bold text-content">{person.availability?.length ? "Schedule provided" : "Not set"}</p></div><div className="rounded-xl bg-surface-muted/70 p-3"><p className="text-[10px] font-semibold uppercase tracking-wide text-content-subtle">Service areas</p><p className="mt-1 text-xs font-bold text-content">{person.service_areas?.length ? `${person.service_areas.length} area${person.service_areas.length === 1 ? "" : "s"}` : "Profile provided"}</p></div></div>
+              <div className="mt-4 grid grid-cols-2 gap-2"><div className="rounded-xl bg-[color-mix(in_srgb,var(--erander-surface-muted)_70%,transparent)] p-3"><p className="text-[10px] font-semibold uppercase tracking-wide text-content-subtle">Availability</p><p className="mt-1 text-xs font-bold text-content">{person.availability?.length ? "Schedule provided" : "Not set"}</p></div><div className="rounded-xl bg-[color-mix(in_srgb,var(--erander-surface-muted)_70%,transparent)] p-3"><p className="text-[10px] font-semibold uppercase tracking-wide text-content-subtle">Service areas</p><p className="mt-1 text-xs font-bold text-content">{person.service_areas?.length ? `${person.service_areas.length} area${person.service_areas.length === 1 ? "" : "s"}` : "Profile provided"}</p></div></div>
               <div className="mt-auto flex items-center gap-2 pt-5"><button type="button" onClick={() => startConversation(person.erander_id)} disabled={openingChat === person.erander_id} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-green px-3 text-sm font-extrabold text-brand hover:brightness-95 disabled:opacity-50"><MessageCircle size={16}/>{openingChat === person.erander_id ? "Opening…" : "Message erander"}</button></div>
             </article>
           ))}
         </div>
-      ) : <div className="rounded-3xl border border-dashed border-line bg-white px-6 py-14 text-center"><div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-muted text-content-muted"><Users size={24}/></div><h3 className="mt-4 text-lg font-extrabold text-content">No matching eranders yet</h3><p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-content-muted">We couldn't find an erander who matches this category, service location and availability. Try another location or check back later.</p><button type="button" onClick={() => { setSearch(""); load(); }} className="mt-5 rounded-xl border border-line px-4 py-2.5 text-sm font-bold text-content hover:bg-surface-muted">Reset search</button></div>}
+      ) : <div className="rounded-3xl border border-dashed border-line bg-surface-white px-6 py-14 text-center"><div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-muted text-content-muted"><Users size={24}/></div><h3 className="mt-4 text-lg font-extrabold text-content">No matching eranders yet</h3><p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-content-muted">We couldn't find an erander who matches this category, service location and availability. Try another location or check back later.</p><button type="button" onClick={() => { setSearch(""); load(); }} className="mt-5 rounded-xl border border-line px-4 py-2.5 text-sm font-bold text-content hover:bg-surface-muted">Reset search</button></div>}
       {!loading && (data?.pagination?.totalPages || 0) > 1 ? (
-        <div className="flex items-center justify-between rounded-2xl border border-line bg-white px-4 py-3">
+        <div className="flex items-center justify-between rounded-2xl border border-line bg-surface-white px-4 py-3">
           <p className="text-xs font-semibold text-content-muted">Page {page} of {data.pagination.totalPages}</p>
           <div className="flex gap-2">
             <button type="button" disabled={page <= 1} onClick={() => load({ filters: { search, ...location, page: page - 1 } })} className="rounded-lg border border-line px-3 py-2 text-xs font-bold text-content disabled:opacity-40">Previous</button>
@@ -155,7 +159,8 @@ export default function AvailableErrandersPage() {
           </div>
         </div>
       ) : null}
-      <div className="rounded-2xl border border-line bg-surface-muted/60 p-4 text-xs leading-5 text-content-muted"><div className="flex items-start gap-2"><ShieldCheck size={16} className="mt-0.5 shrink-0"/><p>Search results use the erander's declared service areas and availability. Private residential addresses and internal response-reliability scores are never shown.</p></div></div>
+      <div className="rounded-2xl border border-line bg-[color-mix(in_srgb,var(--erander-surface-muted)_60%,transparent)] p-4 text-xs leading-5 text-content-muted"><div className="flex items-start gap-2"><ShieldCheck size={16} className="mt-0.5 shrink-0"/><p>Search results use the erander's declared service areas and availability. Private residential addresses and internal response-reliability scores are never shown.</p></div></div>
     </div>
+    </WorkspacePage>
   );
 }

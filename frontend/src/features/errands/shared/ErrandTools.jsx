@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowRight,
@@ -375,19 +376,19 @@ function Block({
     <section className={`py-7 first:pt-0 last:pb-0 ${className}`}>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-content">
+          <h3 className="flex items-center gap-3 text-lg font-extrabold tracking-tight text-[color:var(--erander-text)]">
             {Icon && (
-              <Icon
-                size={18}
-                strokeWidth={2}
-                className="shrink-0 text-content-subtle"
+              <span
                 aria-hidden="true"
-              />
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--erander-action-soft)] text-[color:var(--erander-brand)] ring-1 ring-inset ring-[color:var(--erander-action-ring)]"
+              >
+                <Icon size={17} strokeWidth={2.25} />
+              </span>
             )}
             {title}
           </h3>
           {description && (
-            <p className="mt-1 max-w-xl text-sm leading-6 text-content-muted">
+            <p className="mt-1 max-w-xl text-sm leading-6 text-[color:var(--erander-text-muted)]">
               {description}
             </p>
           )}
@@ -403,9 +404,9 @@ function SubHeading({ title, description, action }) {
   return (
     <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h4 className="text-base font-bold text-content">{title}</h4>
+        <h4 className="text-base font-bold text-[color:var(--erander-text)]">{title}</h4>
         {description && (
-          <p className="mt-0.5 text-sm text-content-muted">{description}</p>
+          <p className="mt-0.5 text-sm text-[color:var(--erander-text-muted)]">{description}</p>
         )}
       </div>
       {action}
@@ -415,13 +416,13 @@ function SubHeading({ title, description, action }) {
 
 function EmptyState({ message, icon: Icon = Info }) {
   return (
-    <div className="rounded-2xl border border-dashed border-line-strong bg-surface px-5 py-8 text-center">
+    <div className="rounded-2xl border border-dashed border-[color:var(--erander-border-strong)] bg-[var(--erander-surface)] px-5 py-8 text-center">
       <Icon
         size={22}
-        className="mx-auto text-content-subtle"
+        className="mx-auto text-[color:var(--erander-text-subtle)]"
         aria-hidden="true"
       />
-      <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-content-muted">
+      <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-[color:var(--erander-text-muted)]">
         {message}
       </p>
     </div>
@@ -430,7 +431,7 @@ function EmptyState({ message, icon: Icon = Info }) {
 
 function PriceValue({ amount, currency, className = "" }) {
   return (
-    <span className={`font-bold tabular-nums text-content ${className}`}>
+    <span className={`font-bold tabular-nums text-[color:var(--erander-text)] ${className}`}>
       {formatMoney(amount, currency)}
     </span>
   );
@@ -444,16 +445,16 @@ function MetricCard({
   tone = "neutral",
 }) {
   const tones = {
-    neutral: { accent: "border-line-strong", value: "text-content" },
-    brand: { accent: "border-brand-green", value: "text-brand-navy" },
-    success: { accent: "border-success", value: "text-success-dark" },
-    danger: { accent: "border-rose-400", value: "text-rose-700" },
+    neutral: { accent: "border-[color:var(--erander-border-strong)]", value: "text-[color:var(--erander-text)]" },
+    brand: { accent: "border-[color:var(--erander-action)]", value: "text-[color:var(--erander-brand)]" },
+    success: { accent: "border-[color:var(--erander-success)]", value: "text-[color:var(--erander-success-dark)]" },
+    danger: { accent: "border-[color:var(--erander-danger)]", value: "text-[color:var(--erander-danger-text)]" },
   };
   const selected = tones[tone] || tones.neutral;
 
   return (
     <div className={`border-l-4 py-1 pl-4 ${selected.accent}`}>
-      <p className="flex items-center gap-1.5 text-sm font-medium text-content-muted">
+      <p className="flex items-center gap-1.5 text-sm font-medium text-[color:var(--erander-text-muted)]">
         {Icon && <Icon size={14} aria-hidden="true" />}
         {label}
       </p>
@@ -463,7 +464,7 @@ function MetricCard({
         {value}
       </p>
       {description && (
-        <p className="mt-1 text-xs leading-5 text-content-muted">
+        <p className="mt-1 text-xs leading-5 text-[color:var(--erander-text-muted)]">
           {description}
         </p>
       )}
@@ -472,6 +473,8 @@ function MetricCard({
 }
 
 function ViewToggle({ value, onChange, className = "" }) {
+  const groupId = useId();
+  const reduce = useReducedMotion();
   const options = [
     { value: "card", label: "List", icon: LayoutGrid },
     { value: "table", label: "Table", icon: Table2 },
@@ -479,7 +482,7 @@ function ViewToggle({ value, onChange, className = "" }) {
 
   return (
     <div
-      className={`inline-flex rounded-full bg-surface-muted p-1 ${className}`}
+      className={`inline-flex rounded-full bg-[var(--erander-surface-muted)] p-1 ${className}`}
       role="group"
       aria-label="Choose display layout"
     >
@@ -491,14 +494,21 @@ function ViewToggle({ value, onChange, className = "" }) {
             type="button"
             onClick={() => onChange(optionValue)}
             aria-pressed={active}
-            className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy ${
-              active
-                ? "bg-surface-white text-content shadow-sm"
-                : "text-content-muted hover:text-content"
+            className={`relative inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--erander-action)] ${
+              active ? "text-[color:var(--erander-text)]" : "text-[color:var(--erander-text-muted)] hover:text-[color:var(--erander-text)]"
             }`}
           >
-            <Icon size={14} aria-hidden="true" />
-            {label}
+            {active ? (
+              <motion.span
+                layoutId={`view-pill-${groupId}`}
+                transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 34 }}
+                className="absolute inset-0 rounded-full bg-surface-white shadow-sm"
+              />
+            ) : null}
+            <span className="relative inline-flex items-center gap-1.5">
+              <Icon size={14} aria-hidden="true" />
+              {label}
+            </span>
           </button>
         );
       })}
@@ -516,7 +526,7 @@ function DifferenceIndicator({
 
   if (!result.available) {
     return (
-      <span className="inline-flex rounded-full bg-surface-muted px-2.5 py-1 text-xs font-semibold text-content-muted">
+      <span className="inline-flex rounded-full bg-[var(--erander-surface-muted)] px-2.5 py-1 text-xs font-semibold text-[color:var(--erander-text-muted)]">
         Comparison unavailable
       </span>
     );
@@ -524,7 +534,7 @@ function DifferenceIndicator({
 
   if (result.unchanged) {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-muted px-2.5 py-1 text-xs font-semibold text-content-muted">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--erander-surface-muted)] px-2.5 py-1 text-xs font-semibold text-[color:var(--erander-text-muted)]">
         <Check size={13} aria-hidden="true" />
         No change
       </span>
@@ -538,8 +548,8 @@ function DifferenceIndicator({
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${
         increased
-          ? "bg-rose-50 text-rose-700"
-          : "bg-success-soft text-success-dark"
+          ? "bg-[var(--erander-danger-soft)] text-[color:var(--erander-danger-text)]"
+          : "bg-[var(--erander-success-soft)] text-[color:var(--erander-success-dark)]"
       }`}
     >
       <Icon size={14} aria-hidden="true" />
@@ -562,14 +572,16 @@ function BarLine({ label, amount, max, currency, barClassName }) {
 
   return (
     <div className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-3 text-xs">
-      <span className="font-medium text-content-muted">{label}</span>
-      <span className="h-2 overflow-hidden rounded-full bg-surface-muted">
-        <span
+      <span className="font-medium text-[color:var(--erander-text-muted)]">{label}</span>
+      <span className="h-2 overflow-hidden rounded-full bg-[var(--erander-surface-muted)]">
+        <motion.span
           className={`block h-full rounded-full ${barClassName}`}
-          style={{ width: `${width}%` }}
+          initial={{ width: 0 }}
+          animate={{ width: `${width}%` }}
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
         />
       </span>
-      <span className="min-w-[96px] text-right font-semibold tabular-nums text-content">
+      <span className="min-w-[96px] text-right font-semibold tabular-nums text-[color:var(--erander-text)]">
         {formatMoney(amount, currency)}
       </span>
     </div>
@@ -604,7 +616,7 @@ function ItemListView({
 
   if (view === "card") {
     return (
-      <ul className="divide-y divide-line-soft border-y border-line-soft">
+      <ul className="divide-y divide-[color:var(--erander-border-soft)] border-y border-[color:var(--erander-border-soft)]">
         {items.map((item, index) => {
           const total = getAmount
             ? getAmount(item)
@@ -616,14 +628,14 @@ function ItemListView({
               className="flex items-start justify-between gap-4 py-4"
             >
               <div className="min-w-0">
-                <p className="break-words text-sm font-bold text-content">
+                <p className="break-words text-sm font-bold text-[color:var(--erander-text)]">
                   {getItemName(item)}
                 </p>
-                <p className="mt-1 text-xs text-content-muted">
+                <p className="mt-1 text-xs text-[color:var(--erander-text-muted)]">
                   {renderQuantityAndUnit(item)}
                 </p>
                 {item.notes && (
-                  <p className="mt-1 text-xs leading-5 text-content-muted">
+                  <p className="mt-1 text-xs leading-5 text-[color:var(--erander-text-muted)]">
                     {item.notes}
                   </p>
                 )}
@@ -644,31 +656,31 @@ function ItemListView({
     <div className="overflow-x-auto">
       <table className="w-full min-w-[520px] text-left text-sm">
         <thead>
-          <tr className="border-b border-line text-xs text-content-muted">
+          <tr className="border-b border-[color:var(--erander-border)] text-xs text-[color:var(--erander-text-muted)]">
             <th className="py-2.5 pr-4 font-semibold">Item</th>
             <th className="px-4 py-2.5 text-right font-semibold">Quantity</th>
             <th className="px-4 py-2.5 text-right font-semibold">Unit price</th>
             <th className="py-2.5 pl-4 text-right font-semibold">Total</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-line-soft">
+        <tbody className="divide-y divide-[color:var(--erander-border-soft)]">
           {items.map((item, index) => (
             <tr key={getValue(item, ["id", "erand_item_id"], index)}>
-              <td className="py-3.5 pr-4 font-semibold text-content">
+              <td className="py-3.5 pr-4 font-semibold text-[color:var(--erander-text)]">
                 {getItemName(item)}
                 {item.notes && (
-                  <p className="mt-1 text-xs font-normal text-content-muted">
+                  <p className="mt-1 text-xs font-normal text-[color:var(--erander-text-muted)]">
                     {item.notes}
                   </p>
                 )}
               </td>
-              <td className="px-4 py-3.5 text-right tabular-nums text-content-muted">
+              <td className="px-4 py-3.5 text-right tabular-nums text-[color:var(--erander-text-muted)]">
                 {getItemQuantity(item, proposed) ?? "—"}
               </td>
-              <td className="px-4 py-3.5 text-right tabular-nums text-content-muted">
+              <td className="px-4 py-3.5 text-right tabular-nums text-[color:var(--erander-text-muted)]">
                 {formatMoney(getItemPrice(item, proposed), currency)}
               </td>
-              <td className="py-3.5 pl-4 text-right font-bold tabular-nums text-content">
+              <td className="py-3.5 pl-4 text-right font-bold tabular-nums text-[color:var(--erander-text)]">
                 {formatMoney(
                   getAmount ? getAmount(item) : getItemTotal(item, proposed),
                   currency
@@ -796,6 +808,10 @@ export function PriceComparison({
     const original =
       positiveOrNull(originalTotal) ?? positiveOrNull(originalItemSum);
 
+    /* No items on either side: the whole "items" part is one lump sum. */
+    const noItemised =
+      safeOriginalItems.length === 0 && safeProposedItems.length === 0;
+
     const proposalItemTotal =
       feeBreakdown?.itemTotal !== null && feeBreakdown?.itemTotal !== undefined
         ? feeBreakdown.itemTotal
@@ -845,7 +861,8 @@ export function PriceComparison({
 
     return {
       original,
-      originalItemSum,
+      originalItemSum: noItemised ? original : originalItemSum,
+      noItemised,
       proposalItemTotal,
       proposed,
       feeBreakdown,
@@ -906,7 +923,7 @@ export function PriceComparison({
     const steps = [
       {
         key: "items",
-        label: "Change in item prices",
+        label: comparison.noItemised ? "Change in errand cost" : "Change in item prices",
         value: comparison.proposalItemTotal - comparison.originalItemSum,
       },
     ];
@@ -955,39 +972,39 @@ export function PriceComparison({
 
   const verdict = noEstimate
     ? {
-        wrapper: "bg-surface text-content",
-        muted: "text-content-muted",
+        wrapper: "bg-[var(--erander-surface)] text-[color:var(--erander-text)]",
+        muted: "text-[color:var(--erander-text-muted)]",
         title: "No estimate to compare against",
         icon: Info,
         advice: L.noEstimateAdvice,
       }
     : !difference.available
       ? {
-          wrapper: "bg-surface text-content",
-          muted: "text-content-muted",
+          wrapper: "bg-[var(--erander-surface)] text-[color:var(--erander-text)]",
+          muted: "text-[color:var(--erander-text-muted)]",
           title: "Price comparison incomplete",
           icon: Info,
           advice: L.incompleteAdvice,
         }
       : difference.increased
         ? {
-            wrapper: "bg-rose-50 text-rose-950",
-            muted: "text-rose-800",
+            wrapper: "bg-[var(--erander-danger-soft)] text-[color:var(--erander-danger-text)]",
+            muted: "text-[color:var(--erander-danger-text)]",
             title: L.above,
             icon: AlertTriangle,
             advice: L.aboveAdvice(formatMoney(comparison.proposed, currency)),
           }
         : difference.decreased
           ? {
-              wrapper: "bg-success-soft text-success-dark",
-              muted: "text-success-dark",
+              wrapper: "bg-[var(--erander-success-soft)] text-[color:var(--erander-success-dark)]",
+              muted: "text-[color:var(--erander-success-dark)]",
               title: L.below,
               icon: CheckCircle2,
               advice: L.belowAdvice,
             }
           : {
-              wrapper: "bg-surface text-content",
-              muted: "text-content-muted",
+              wrapper: "bg-[var(--erander-surface)] text-[color:var(--erander-text)]",
+              muted: "text-[color:var(--erander-text-muted)]",
               title: L.match,
               icon: Info,
               advice: L.matchAdvice,
@@ -1002,27 +1019,27 @@ export function PriceComparison({
     const parts = [
       {
         key: "items",
-        label: "Items",
+        label: comparison.noItemised ? "Errand cost" : "Items",
         value: feeBreakdown.itemTotal ?? comparison.proposalItemTotal,
-        className: "bg-brand-navy",
+        className: "bg-[var(--erander-brand)]",
       },
       {
         key: "service",
         label: "Service fee",
         value: feeBreakdown.serviceFee,
-        className: "bg-brand-green",
+        className: "bg-[var(--erander-action)]",
       },
       {
         key: "delivery",
         label: "Delivery fee",
         value: feeBreakdown.deliveryFee,
-        className: "bg-brand-mint",
+        className: "bg-[var(--erander-action)]",
       },
       {
         key: "other",
         label: "Other fees",
         value: feeBreakdown.otherFees,
-        className: "bg-line-strong",
+        className: "bg-[var(--erander-border-strong)]",
       },
     ];
 
@@ -1113,7 +1130,7 @@ export function PriceComparison({
 
       {/* High fee flag */}
       {feeShare !== null && feeShare > HIGH_FEE_SHARE && (
-        <div className="mt-5 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+        <div className="mt-5 flex gap-3 rounded-xl border border-[color:var(--erander-warning-border)] bg-[var(--erander-warning-soft)] p-4 text-[color:var(--erander-warning-text)]">
           <AlertTriangle
             size={18}
             className="mt-0.5 shrink-0"
@@ -1130,7 +1147,7 @@ export function PriceComparison({
 
       {/* Reconciliation warning */}
       {comparison.reconciliationStatus === "mismatch" && (
-        <div className="mt-5 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+        <div className="mt-5 flex gap-3 rounded-xl border border-[color:var(--erander-warning-border)] bg-[var(--erander-warning-soft)] p-4 text-[color:var(--erander-warning-text)]">
           <AlertTriangle
             size={18}
             className="mt-0.5 shrink-0"
@@ -1158,7 +1175,7 @@ export function PriceComparison({
       {comparison.reconciliationStatus === "unavailable" &&
         comparison.proposed !== null &&
         feeBreakdown && (
-          <div className="mt-5 flex gap-3 rounded-xl border border-line bg-surface p-4 text-content-muted">
+          <div className="mt-5 flex gap-3 rounded-xl border border-[color:var(--erander-border)] bg-[var(--erander-surface)] p-4 text-[color:var(--erander-text-muted)]">
             <Info size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
             <p className="text-sm leading-6">
               Not all fee components were supplied, so the proposal total
@@ -1169,7 +1186,7 @@ export function PriceComparison({
 
       {(comparison.hasMissingEstimates ||
         comparison.hasMissingProposedPrices) && (
-        <div className="mt-5 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+        <div className="mt-5 flex gap-3 rounded-xl border border-[color:var(--erander-warning-border)] bg-[var(--erander-warning-soft)] p-4 text-[color:var(--erander-warning-text)]">
           <Info size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
           <p className="text-sm leading-6">
             Some item prices or quantities are missing or invalid. Those lines
@@ -1194,12 +1211,12 @@ export function PriceComparison({
             }
           />
         ) : (
-          <dl className="divide-y divide-line-soft border-y border-line-soft">
+          <dl className="divide-y divide-[color:var(--erander-border-soft)] border-y border-[color:var(--erander-border-soft)]">
             <div className="flex items-baseline justify-between gap-4 py-3">
-              <dt className="text-sm font-semibold text-content">
+              <dt className="text-sm font-semibold text-[color:var(--erander-text)]">
                 {L.estimate}
               </dt>
-              <dd className="text-sm font-bold tabular-nums text-content">
+              <dd className="text-sm font-bold tabular-nums text-[color:var(--erander-text)]">
                 {formatMoney(comparison.original, currency)}
               </dd>
             </div>
@@ -1216,28 +1233,30 @@ export function PriceComparison({
                   key={step.key}
                   className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-3 sm:grid-cols-[180px_minmax(0,1fr)_120px]"
                 >
-                  <dt className="text-sm text-content-muted">{step.label}</dt>
+                  <dt className="text-sm text-[color:var(--erander-text-muted)]">{step.label}</dt>
                   <dd className="order-last col-span-2 sm:order-none sm:col-span-1">
-                    <span className="block h-2 overflow-hidden rounded-full bg-surface-muted">
-                      <span
+                    <span className="block h-2 overflow-hidden rounded-full bg-[var(--erander-surface-muted)]">
+                      <motion.span
                         className={`block h-full rounded-full ${
                           flat
                             ? "bg-transparent"
                             : up
-                              ? "bg-rose-400"
-                              : "bg-success"
+                              ? "bg-[var(--erander-danger)]"
+                              : "bg-[var(--erander-success)]"
                         }`}
-                        style={{ width: `${flat ? 0 : Math.max(width, 3)}%` }}
+                        initial={{ width: 0 }}
+                        animate={{ width: `${flat ? 0 : Math.max(width, 3)}%` }}
+                        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
                       />
                     </span>
                   </dd>
                   <dd
                     className={`text-right text-sm font-bold tabular-nums ${
                       flat
-                        ? "text-content-muted"
+                        ? "text-[color:var(--erander-text-muted)]"
                         : up
-                          ? "text-rose-700"
-                          : "text-success-dark"
+                          ? "text-[color:var(--erander-danger-text)]"
+                          : "text-[color:var(--erander-success-dark)]"
                     }`}
                   >
                     {signed(step.value, currency)}
@@ -1246,10 +1265,10 @@ export function PriceComparison({
               );
             })}
             <div className="flex items-baseline justify-between gap-4 py-3">
-              <dt className="text-sm font-extrabold text-content">
+              <dt className="text-sm font-extrabold text-[color:var(--erander-text)]">
                 Proposal total
               </dt>
-              <dd className="text-base font-extrabold tabular-nums text-content">
+              <dd className="text-base font-extrabold tabular-nums text-[color:var(--erander-text)]">
                 {formatMoney(comparison.proposed, currency)}
               </dd>
             </div>
@@ -1260,12 +1279,45 @@ export function PriceComparison({
       {/* Items */}
       <div className="mt-8">
         <SubHeading
-          title="Item by item"
-          description={L.itemsDescription}
-          action={<ViewToggle value={view} onChange={setView} />}
+          title={comparison.noItemised ? "Errand cost" : "Item by item"}
+          description={
+            comparison.noItemised
+              ? `${L.estimate} against the proposed cost of the errand.`
+              : L.itemsDescription
+          }
+          action={
+            comparison.noItemised ? null : (
+              <ViewToggle value={view} onChange={setView} />
+            )
+          }
         />
 
-        {comparison.rows.length === 0 &&
+        {comparison.noItemised ? (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[var(--erander-surface)] p-4 sm:p-5">
+            <dl className="flex items-center gap-5">
+              <div>
+                <dt className="text-xs font-medium text-[color:var(--erander-text-muted)]">{L.estimate}</dt>
+                <dd className="mt-0.5 text-base font-bold tabular-nums text-[color:var(--erander-text)]">
+                  {comparison.original === null ? "Not set" : formatMoney(comparison.original, currency)}
+                </dd>
+              </div>
+              <ArrowRight size={16} className="text-[color:var(--erander-text-subtle)]" aria-hidden="true" />
+              <div>
+                <dt className="text-xs font-medium text-[color:var(--erander-text-muted)]">Proposed</dt>
+                <dd className="mt-0.5 text-base font-bold tabular-nums text-[color:var(--erander-text)]">
+                  {formatMoney(comparison.proposalItemTotal, currency)}
+                </dd>
+              </div>
+            </dl>
+            {comparison.original !== null && comparison.proposalItemTotal !== null ? (
+              <DifferenceIndicator
+                original={comparison.original}
+                proposed={comparison.proposalItemTotal}
+                currency={currency}
+              />
+            ) : null}
+          </div>
+        ) : comparison.rows.length === 0 &&
         comparison.additionalItems.length === 0 ? (
           <EmptyState
             message="Item comparison will appear when item details are available."
@@ -1275,7 +1327,7 @@ export function PriceComparison({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[620px] text-left text-sm">
               <thead>
-                <tr className="border-b border-line text-xs text-content-muted">
+                <tr className="border-b border-[color:var(--erander-border)] text-xs text-[color:var(--erander-text-muted)]">
                   <th className="py-2.5 pr-4 font-semibold">Item</th>
                   <th className="px-4 py-2.5 text-right font-semibold">
                     {L.estimate}
@@ -1288,38 +1340,38 @@ export function PriceComparison({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line-soft">
+              <tbody className="divide-y divide-[color:var(--erander-border-soft)]">
                 {comparison.rows.map((row, index) => (
                   <tr key={getOriginalItemId(row.originalItem) || index}>
                     <td className="py-3.5 pr-4">
-                      <p className="font-semibold text-content">
+                      <p className="font-semibold text-[color:var(--erander-text)]">
                         {getItemName(row.originalItem)}
                       </p>
                       {row.proposedItem && (
                         <>
-                          <p className="mt-0.5 text-xs text-content-muted">
+                          <p className="mt-0.5 text-xs text-[color:var(--erander-text-muted)]">
                             Proposed quantity{" "}
                             {getItemQuantity(row.proposedItem, true) ?? "—"}
                           </p>
                           {row.proposedItem.notes && (
-                            <p className="mt-1 text-xs text-content-muted">
+                            <p className="mt-1 text-xs text-[color:var(--erander-text-muted)]">
                               {row.proposedItem.notes}
                             </p>
                           )}
                         </>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 text-right tabular-nums text-content-muted">
+                    <td className="px-4 py-3.5 text-right tabular-nums text-[color:var(--erander-text-muted)]">
                       {formatMoney(row.originalPrice, currency)}
                     </td>
-                    <td className="px-4 py-3.5 text-right tabular-nums text-content-muted">
+                    <td className="px-4 py-3.5 text-right tabular-nums text-[color:var(--erander-text-muted)]">
                       {row.proposedPrice === null
                         ? "Not proposed"
                         : formatMoney(row.proposedPrice, currency)}
                     </td>
                     <td className="py-3.5 pl-4 text-right">
                       {row.proposedPrice === null ? (
-                        <span className="text-xs font-semibold text-amber-700">
+                        <span className="text-xs font-semibold text-[color:var(--erander-warning)]">
                           Missing
                         </span>
                       ) : (
@@ -1336,28 +1388,28 @@ export function PriceComparison({
                 {comparison.additionalItems.map((item, index) => (
                   <tr
                     key={getValue(item, ["id"], `additional-${index}`)}
-                    className="bg-amber-50/50"
+                    className="bg-[var(--erander-warning-soft)]"
                   >
                     <td className="py-3.5 pr-4">
-                      <p className="font-semibold text-content">
+                      <p className="font-semibold text-[color:var(--erander-text)]">
                         {getItemName(item)}
                       </p>
-                      <span className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
+                      <span className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-[color:var(--erander-warning)]">
                         {!comparison.originalMissing && (
                           <Plus size={12} aria-hidden="true" />
                         )}
                         {addedLabel}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 text-right text-content-subtle">
+                    <td className="px-4 py-3.5 text-right text-[color:var(--erander-text-subtle)]">
                       —
                     </td>
-                    <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-content">
+                    <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-[color:var(--erander-text)]">
                       {getItemTotal(item, true) === null
                         ? "Not proposed"
                         : formatMoney(getItemTotal(item, true), currency)}
                     </td>
-                    <td className="py-3.5 pl-4 text-right text-content-subtle">
+                    <td className="py-3.5 pl-4 text-right text-[color:var(--erander-text-subtle)]">
                       —
                     </td>
                   </tr>
@@ -1366,7 +1418,7 @@ export function PriceComparison({
             </table>
           </div>
         ) : (
-          <ul className="divide-y divide-line-soft border-y border-line-soft">
+          <ul className="divide-y divide-[color:var(--erander-border-soft)] border-y border-[color:var(--erander-border-soft)]">
             {comparison.rows.map((row, index) => {
               const rowMax = Math.max(
                 row.originalPrice ?? 0,
@@ -1378,10 +1430,10 @@ export function PriceComparison({
                   ? ""
                   : row.originalPrice === null ||
                       row.proposedPrice > row.originalPrice
-                    ? "bg-rose-400"
+                    ? "bg-[var(--erander-danger)]"
                     : row.proposedPrice < row.originalPrice
-                      ? "bg-success"
-                      : "bg-brand-navy";
+                      ? "bg-[var(--erander-success)]"
+                      : "bg-[var(--erander-brand)]";
 
               return (
                 <li
@@ -1389,11 +1441,11 @@ export function PriceComparison({
                   className="py-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="min-w-0 break-words text-sm font-bold text-content">
+                    <p className="min-w-0 break-words text-sm font-bold text-[color:var(--erander-text)]">
                       {getItemName(row.originalItem)}
                     </p>
                     {row.proposedPrice === null ? (
-                      <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700">
+                      <span className="rounded-full bg-[var(--erander-warning-soft)] px-2.5 py-1 text-xs font-bold text-[color:var(--erander-warning)]">
                         Not proposed
                       </span>
                     ) : (
@@ -1411,7 +1463,7 @@ export function PriceComparison({
                       amount={row.originalPrice}
                       max={rowMax}
                       currency={currency}
-                      barClassName="bg-line-strong"
+                      barClassName="bg-[var(--erander-border-strong)]"
                     />
                     {row.proposedPrice !== null && (
                       <BarLine
@@ -1424,7 +1476,7 @@ export function PriceComparison({
                     )}
                   </div>
                   {row.proposedItem?.notes && (
-                    <p className="mt-2 text-xs leading-5 text-content-muted">
+                    <p className="mt-2 text-xs leading-5 text-[color:var(--erander-text-muted)]">
                       {L.note} {row.proposedItem.notes}
                     </p>
                   )}
@@ -1434,13 +1486,13 @@ export function PriceComparison({
             {comparison.additionalItems.map((item, index) => (
               <li
                 key={getValue(item, ["id"], `additional-${index}`)}
-                className="flex flex-wrap items-center justify-between gap-3 bg-amber-50/50 py-4"
+                className="flex flex-wrap items-center justify-between gap-3 bg-[var(--erander-warning-soft)] py-4"
               >
                 <div className="min-w-0">
-                  <p className="break-words text-sm font-bold text-content">
+                  <p className="break-words text-sm font-bold text-[color:var(--erander-text)]">
                     {getItemName(item)}
                   </p>
-                  <span className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
+                  <span className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-[color:var(--erander-warning)]">
                     {!comparison.originalMissing && (
                       <Plus size={12} aria-hidden="true" />
                     )}
@@ -1456,8 +1508,8 @@ export function PriceComparison({
           </ul>
         )}
 
-        <p className="mt-3 text-xs text-content-muted">
-          {comparison.originalMissing ? (
+        <p className="mt-3 text-xs text-[color:var(--erander-text-muted)]">
+          {comparison.noItemised ? null : comparison.originalMissing ? (
             "The errand's original item details were not loaded, so these items could not be matched to your estimates."
           ) : (
             <>
@@ -1465,12 +1517,12 @@ export function PriceComparison({
               {comparison.rows.length === 1 ? "item" : "items"},{" "}
               {totalChangedItems} with a changed price
               {unproposedItems > 0 && (
-                <span className="font-semibold text-amber-700">
+                <span className="font-semibold text-[color:var(--erander-warning)]">
                   , {unproposedItems} not proposed
                 </span>
               )}
               {comparison.additionalItems.length > 0 && (
-                <span className="font-semibold text-amber-700">
+                <span className="font-semibold text-[color:var(--erander-warning)]">
                   , {comparison.additionalItems.length} added
                 </span>
               )}
@@ -1490,7 +1542,7 @@ export function PriceComparison({
         ) : (
           <>
             <div
-              className="flex h-3 overflow-hidden rounded-full bg-surface-muted"
+              className="flex h-3 overflow-hidden rounded-full bg-[var(--erander-surface-muted)]"
               role="img"
               aria-label="Breakdown of the proposed total"
             >
@@ -1502,10 +1554,12 @@ export function PriceComparison({
                     : 0;
                 if (width <= 0) return null;
                 return (
-                  <span
+                  <motion.span
                     key={part.key}
                     className={`h-full ${part.className}`}
-                    style={{ width: `${width}%` }}
+                    initial={{ width: 0 }}
+                    animate={{ width: `${width}%` }}
+                    transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
                   />
                 );
               })}
@@ -1521,16 +1575,16 @@ export function PriceComparison({
                     key={part.key}
                     className="flex items-center justify-between gap-3 py-2 text-sm"
                   >
-                    <dt className="flex items-center gap-2 text-content-muted">
+                    <dt className="flex items-center gap-2 text-[color:var(--erander-text-muted)]">
                       <span
                         className={`h-2.5 w-2.5 shrink-0 rounded-full ${part.className}`}
                         aria-hidden="true"
                       />
                       {part.label}
                     </dt>
-                    <dd className="text-right font-semibold tabular-nums text-content">
+                    <dd className="text-right font-semibold tabular-nums text-[color:var(--erander-text)]">
                       {formatMoney(part.value, currency)}
-                      <span className="ml-2 text-xs font-medium text-content-subtle">
+                      <span className="ml-2 text-xs font-medium text-[color:var(--erander-text-subtle)]">
                         {percent === null ? "—" : `${percent.toFixed(0)}%`}
                       </span>
                     </dd>
@@ -1539,7 +1593,7 @@ export function PriceComparison({
               })}
             </dl>
             {!composition.percentagesAvailable && (
-              <p className="mt-2 text-xs text-content-muted">
+              <p className="mt-2 text-xs text-[color:var(--erander-text-muted)]">
                 Percentages are withheld because the supplied components are
                 incomplete or do not reconcile to the proposal total.
               </p>
@@ -1549,25 +1603,25 @@ export function PriceComparison({
       </div>
 
       {/* Final amount */}
-      <div className="mt-8 flex flex-wrap items-end justify-between gap-4 rounded-2xl bg-brand-navy p-5 text-content-inverse sm:p-6">
+      <div className="mt-8 flex flex-wrap items-end justify-between gap-4 rounded-2xl bg-[var(--erander-brand)] p-5 text-content-inverse sm:p-6">
         <div>
-          <p className="text-sm font-semibold text-white/70">
+          <p className="text-sm font-semibold text-[var(--erander-inverse-70)]">
             Complete proposed amount
           </p>
-          <p className="mt-1 break-words text-3xl font-extrabold tracking-tight tabular-nums">
+          <p className="mt-1 break-words text-3xl font-extrabold tracking-tight tabular-nums text-[color:var(--erander-action)]">
             {formatMoney(comparison.proposed, currency)}
           </p>
         </div>
         <dl className="grid grid-cols-2 gap-6 text-right text-sm">
           <div>
-            <dt className="text-xs font-medium text-white/70">Items</dt>
+            <dt className="text-xs font-medium text-[var(--erander-inverse-70)]">{comparison.noItemised ? "Errand cost" : "Items"}</dt>
             <dd className="mt-0.5 font-bold tabular-nums">
               {formatMoney(comparison.proposalItemTotal, currency)}
             </dd>
           </div>
           {feeBreakdown && (
             <div>
-              <dt className="text-xs font-medium text-white/70">Extra fees</dt>
+              <dt className="text-xs font-medium text-[var(--erander-inverse-70)]">Extra fees</dt>
               <dd className="mt-0.5 font-bold tabular-nums">
                 {formatMoney(feeBreakdown.additionalFees, currency)}
               </dd>
@@ -1603,7 +1657,7 @@ export function OriginalItemPriceList({ items = [], currency = "NGN" }) {
         <>
           <ItemListView items={items} currency={currency} view={view} />
           <div className="flex items-baseline justify-between gap-4 pt-4">
-            <p className="text-sm font-semibold text-content-muted">
+            <p className="text-sm font-semibold text-[color:var(--erander-text-muted)]">
               Original item total
             </p>
             <PriceValue amount={total} currency={currency} className="text-xl" />
@@ -1634,7 +1688,7 @@ export function ApprovedItemsPriceList({
       icon={CheckCircle2}
       action={
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-3 py-1.5 text-xs font-bold text-success-dark">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--erander-success-soft)] px-3 py-1.5 text-xs font-bold text-[color:var(--erander-success-dark)]">
             <CheckCircle2 size={13} aria-hidden="true" />
             Approved
           </span>
@@ -1656,13 +1710,13 @@ export function ApprovedItemsPriceList({
             view={view}
           />
           <div className="flex items-baseline justify-between gap-4 pt-4">
-            <p className="text-sm font-semibold text-content-muted">
+            <p className="text-sm font-semibold text-[color:var(--erander-text-muted)]">
               Approved item total
             </p>
             <PriceValue
               amount={total}
               currency={currency}
-              className="text-xl text-success-dark"
+              className="text-xl text-[color:var(--erander-success-dark)]"
             />
           </div>
         </>
@@ -1712,9 +1766,9 @@ export function PriceDifference({
           tone="brand"
         />
       </div>
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line-soft pt-4">
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[color:var(--erander-border-soft)] pt-4">
         <div>
-          <p className="text-sm font-bold text-content">
+          <p className="text-sm font-bold text-[color:var(--erander-text)]">
             {baseline === null
               ? "No estimate to compare against"
               : !difference.available
@@ -1725,7 +1779,7 @@ export function PriceDifference({
                     ? "Below your estimate"
                     : "Matches your estimate"}
           </p>
-          <p className="mt-0.5 text-xs text-content-muted">
+          <p className="mt-0.5 text-xs text-[color:var(--erander-text-muted)]">
             {!difference.available || difference.percentage === null
               ? "A percentage comparison is not available."
               : `${Math.abs(difference.percentage).toFixed(1)}% difference`}
@@ -1747,22 +1801,38 @@ export function PriceDifference({
 /*                               BUDGET MONITOR                                */
 /* -------------------------------------------------------------------------- */
 
-export function BudgetMonitor({ budget, approvedTotal, currency = "NGN" }) {
+export function BudgetMonitor({
+  budget,
+  proposedTotal,
+  approvedTotal,
+  approved,
+  currency = "NGN",
+}) {
   const budgetAmount = positiveOrNull(budget);
-  const approvedAmount = positiveOrNull(approvedTotal);
+
+  /*
+   * "Approved" is only true for an accepted agreement. A proposal that is
+   * still awaiting a decision is shown as "Proposed" (pass `approved={false}`
+   * or just `proposedTotal`).
+   */
+  const isApproved =
+    approved ?? (approvedTotal !== undefined && approvedTotal !== null);
+  const approvedAmount = positiveOrNull(
+    isApproved ? approvedTotal : (proposedTotal ?? approvedTotal)
+  );
 
   if (budgetAmount === null || approvedAmount === null) {
     return (
       <Block
         title="Budget check"
-        description="See how much of your budget the agreement uses."
+        description={isApproved ? "See how much of your budget the agreement uses." : "See how much of your budget this proposal would use."}
         icon={Wallet}
       >
         <EmptyState
           message={
             budgetAmount === null
               ? "You did not set a budget for this errand, so there is nothing to check the agreement against."
-              : "The budget check appears once an offer has been accepted."
+              : "The budget check appears once a proposed amount is available."
           }
           icon={Wallet}
         />
@@ -1780,10 +1850,10 @@ export function BudgetMonitor({ budget, approvedTotal, currency = "NGN" }) {
   const dash = (Math.min(Math.max(percentage, 0), 100) / 100) * circumference;
 
   const strokeClass = exceeded
-    ? "stroke-rose-500"
+    ? "stroke-[color:var(--erander-danger)]"
     : nearLimit
-      ? "stroke-brand-green"
-      : "stroke-success";
+      ? "stroke-[color:var(--erander-action)]"
+      : "stroke-[color:var(--erander-success)]";
 
   const statusLabel = exceeded
     ? "Over budget"
@@ -1792,15 +1862,15 @@ export function BudgetMonitor({ budget, approvedTotal, currency = "NGN" }) {
       : "Within budget";
 
   const statusClass = exceeded
-    ? "bg-rose-50 text-rose-700"
+    ? "bg-[var(--erander-danger-soft)] text-[color:var(--erander-danger-text)]"
     : nearLimit
-      ? "bg-brand-pale text-brand-navy"
-      : "bg-success-soft text-success-dark";
+      ? "bg-[var(--erander-action-soft)] text-[color:var(--erander-brand)]"
+      : "bg-[var(--erander-success-soft)] text-[color:var(--erander-success-dark)]";
 
   return (
     <Block
       title="Budget check"
-      description="What the agreement uses of the budget you set."
+      description={isApproved ? "What the agreement uses of the budget you set." : "What this proposal would use of the budget you set."}
       icon={Wallet}
       action={
         <span
@@ -1823,49 +1893,51 @@ export function BudgetMonitor({ budget, approvedTotal, currency = "NGN" }) {
               r={radius}
               fill="none"
               strokeWidth="12"
-              className="stroke-surface-muted"
+              className="stroke-[color:var(--erander-surface-muted)]"
             />
-            <circle
+            <motion.circle
               cx="64"
               cy="64"
               r={radius}
               fill="none"
               strokeWidth="12"
               strokeLinecap="round"
-              strokeDasharray={`${dash} ${circumference}`}
-              className={`${strokeClass} transition-[stroke-dasharray] duration-700`}
+              initial={{ strokeDasharray: `0 ${circumference}` }}
+              animate={{ strokeDasharray: `${dash} ${circumference}` }}
+              transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+              className={strokeClass}
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-3xl font-extrabold tabular-nums text-content">
+            <span className="text-3xl font-extrabold tabular-nums text-[color:var(--erander-text)]">
               {percentage.toFixed(0)}%
             </span>
-            <span className="text-xs font-medium text-content-muted">
+            <span className="text-xs font-medium text-[color:var(--erander-text-muted)]">
               of budget used
             </span>
           </div>
         </div>
 
-        <dl className="w-full min-w-0 flex-1 divide-y divide-line-soft border-y border-line-soft">
+        <dl className="w-full min-w-0 flex-1 divide-y divide-[color:var(--erander-border-soft)] border-y border-[color:var(--erander-border-soft)]">
           <div className="flex items-baseline justify-between gap-4 py-3">
-            <dt className="text-sm text-content-muted">Your budget</dt>
-            <dd className="text-sm font-bold tabular-nums text-content">
+            <dt className="text-sm text-[color:var(--erander-text-muted)]">Your budget</dt>
+            <dd className="text-sm font-bold tabular-nums text-[color:var(--erander-text)]">
               {formatMoney(budgetAmount, currency)}
             </dd>
           </div>
           <div className="flex items-baseline justify-between gap-4 py-3">
-            <dt className="text-sm text-content-muted">Approved amount</dt>
-            <dd className="text-sm font-bold tabular-nums text-content">
+            <dt className="text-sm text-[color:var(--erander-text-muted)]">{isApproved ? "Approved amount" : "Proposed amount"}</dt>
+            <dd className="text-sm font-bold tabular-nums text-[color:var(--erander-text)]">
               {formatMoney(approvedAmount, currency)}
             </dd>
           </div>
           <div className="flex items-baseline justify-between gap-4 py-3">
-            <dt className="text-sm font-semibold text-content">
+            <dt className="text-sm font-semibold text-[color:var(--erander-text)]">
               {exceeded ? "Over budget by" : "Left in budget"}
             </dt>
             <dd
               className={`text-lg font-extrabold tabular-nums ${
-                exceeded ? "text-rose-700" : "text-success-dark"
+                exceeded ? "text-[color:var(--erander-danger-text)]" : "text-[color:var(--erander-success-dark)]"
               }`}
             >
               {formatMoney(Math.abs(remaining), currency)}
@@ -1873,12 +1945,18 @@ export function BudgetMonitor({ budget, approvedTotal, currency = "NGN" }) {
           </div>
         </dl>
       </div>
-      <p className="mt-5 text-sm leading-6 text-content-muted">
-        {exceeded
-          ? "The agreed amount is higher than the budget you set."
-          : nearLimit
-            ? "Most of your budget will be used by this agreement."
-            : "You have room left after the approved amount."}
+      <p className="mt-5 text-sm leading-6 text-[color:var(--erander-text-muted)]">
+        {isApproved
+          ? exceeded
+            ? "The agreed amount is higher than the budget you set."
+            : nearLimit
+              ? "Most of your budget will be used by this agreement."
+              : "You have room left after the approved amount."
+          : exceeded
+            ? "This proposal is higher than the budget you set."
+            : nearLimit
+              ? "Accepting this proposal would use most of your budget."
+              : "You would have room left if you accept this proposal."}
       </p>
     </Block>
   );
@@ -1991,8 +2069,8 @@ export function ErrandActivity({ activity = [], title = "Errand activity" }) {
         <div className="space-y-8">
           {groups.map(([day, events]) => (
             <div key={day}>
-              <h4 className="text-sm font-bold text-content">{day}</h4>
-              <ol className="mt-3 space-y-5 border-l-2 border-line pl-5">
+              <h4 className="text-sm font-bold text-[color:var(--erander-text)]">{day}</h4>
+              <ol className="mt-3 space-y-5 border-l-2 border-[color:var(--erander-border)] pl-5">
                 {events.map((event, index) => {
                   const eventTitle = getValue(
                     event,
@@ -2023,19 +2101,19 @@ export function ErrandActivity({ activity = [], title = "Errand activity" }) {
                     >
                       <span
                         aria-hidden="true"
-                        className="absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-surface-white bg-brand-navy"
+                        className="absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-surface-white bg-[var(--erander-brand)]"
                       />
                       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
-                        <p className="text-sm font-bold text-content">
+                        <p className="text-sm font-bold text-[color:var(--erander-text)]">
                           {formatLabel(eventTitle)}
                         </p>
-                        <p className="text-xs font-medium text-content-subtle">
+                        <p className="text-xs font-medium text-[color:var(--erander-text-subtle)]">
                           {formatTimeOnly(timestamp) ||
                             (timestamp ? formatDateTime(timestamp) : "")}
                         </p>
                       </div>
                       {description && (
-                        <p className="mt-1 max-w-xl text-sm leading-6 text-content-muted">
+                        <p className="mt-1 max-w-xl text-sm leading-6 text-[color:var(--erander-text-muted)]">
                           {description}
                         </p>
                       )}

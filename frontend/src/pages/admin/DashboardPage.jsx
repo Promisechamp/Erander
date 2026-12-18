@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import CurrencySelect from "@/components/CurrencySelect";
 import { Link } from "react-router-dom";
 import {
   Activity,
@@ -477,26 +478,14 @@ function CurrencyTabs({ currencies, value, onChange }) {
   if (currencies.length < 2) return null;
 
   return (
-    <div
-      role="group"
-      aria-label="Currency"
-      className="inline-flex rounded-full bg-surface-muted p-1"
-    >
-      {currencies.map((code) => (
-        <button
-          key={code}
-          type="button"
-          aria-pressed={value === code}
-          onClick={() => onChange(code)}
-          className={`h-8 rounded-full px-3.5 text-xs font-extrabold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-            value === code
-              ? "bg-brand text-content-inverse shadow-sm"
-              : "text-content-muted hover:text-content"
-          }`}
-        >
-          {code}
-        </button>
-      ))}
+    <div className="w-36">
+      <CurrencySelect
+        compact
+        currencies={currencies}
+        value={value}
+        onChange={onChange}
+        label="Dashboard currency"
+      />
     </div>
   );
 }
@@ -547,7 +536,6 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [live, setLive] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [currency, setCurrency] = useState("");
   const [, setTick] = useState(0);
@@ -567,7 +555,7 @@ export default function AdminDashboardPage() {
 
       setOverview(response.data);
     } catch (requestError) {
-      setError(requestError?.message || "Unable to load the live admin dashboard.");
+      setError(requestError?.message || "Unable to load the admin dashboard.");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -578,16 +566,6 @@ export default function AdminDashboardPage() {
     loadOverview();
   }, [loadOverview]);
 
-  // Live mode: quiet refresh every minute while the tab is visible.
-  useEffect(() => {
-    if (!live) return undefined;
-
-    const timer = window.setInterval(() => {
-      if (!document.hidden) loadOverview({ background: true });
-    }, 60000);
-
-    return () => window.clearInterval(timer);
-  }, [live, loadOverview]);
 
   // Keeps "Updated 2m ago" fresh.
   useEffect(() => {
@@ -858,7 +836,7 @@ export default function AdminDashboardPage() {
                 ? `${needsAction} ${needsAction === 1 ? "area needs" : "areas need"} your attention right now.`
                 : queue.length
                   ? "Everything in your queue is clear."
-                  : "Live operational summaries from the ERANDER database."}{" "}
+                  : "Operational summaries from the ERANDER database."}{" "}
               Money is always shown per currency.
             </p>
           </div>
@@ -882,25 +860,6 @@ export default function AdminDashboardPage() {
               {hidden ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setLive((value) => !value)}
-              aria-pressed={live}
-              title="Refresh every minute"
-              className={`inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint ${
-                live
-                  ? "bg-brand-mint/20 text-brand-mint ring-1 ring-inset ring-brand-mint/40"
-                  : "bg-white/10 text-white/80 hover:bg-white/20"
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`h-2 w-2 rounded-full ${
-                  live ? "animate-pulse bg-brand-mint" : "bg-white/50"
-                }`}
-              />
-              Live
-            </button>
 
             <button
               type="button"
@@ -927,7 +886,7 @@ export default function AdminDashboardPage() {
           <div>
             <p className="text-sm font-bold text-amber-950">Some dashboard data could not be loaded</p>
             <p className="mt-1 text-xs leading-5 text-amber-900">
-              Affected groups: {overview.warnings.join(", ")}. Other figures are still live. Check the
+              Affected groups: {overview.warnings.join(", ")}. Other figures remain available. Check the
               backend log for the affected query.
             </p>
           </div>

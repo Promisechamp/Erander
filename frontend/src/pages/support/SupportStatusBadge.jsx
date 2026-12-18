@@ -3,23 +3,23 @@ import { getStatusLabel } from "./supportUtils";
 
 const statusStyles = {
   open: {
-    className: "bg-blue-50 text-blue-700 border-blue-100",
+    className: "bg-info-soft text-info-text border-info-border",
     icon: CircleDot,
   },
   in_progress: {
-    className: "bg-amber-50 text-amber-700 border-amber-100",
+    className: "bg-warning-soft text-warning-text border-warning-border",
     icon: Clock3,
   },
   awaiting_user: {
-    className: "bg-violet-50 text-violet-700 border-violet-100",
+    className: "bg-action-soft text-brand border-action-ring",
     icon: MessageCircle,
   },
   resolved: {
-    className: "bg-emerald-50 text-emerald-700 border-emerald-100",
+    className: "bg-success-soft text-success-dark border-action-ring",
     icon: CheckCircle2,
   },
   closed: {
-    className: "bg-slate-100 text-slate-600 border-slate-200",
+    className: "bg-surface-muted text-content-muted border-line",
     icon: CheckCircle2,
   },
 };

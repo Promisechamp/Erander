@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import { useAdminAuth } from "@/contexts/AdminAuthContext";
 import { listAdminFundReleaseRequests } from "@/services/admin/fundReleasesApi";
 
-import RecordsCards from "../shared/data-table/RecordsCards";
+import RecordsCards from "@/components/data-table/RecordsCards";
 import {
 	CopyButton,
 	LastUpdated,
@@ -28,11 +28,11 @@ import {
 	SkeletonRows,
 	StatCard,
 	TruncatedText,
-} from "../shared/data-table/RecordsUI";
-import RecordsTable from "../shared/data-table/RecordsTable";
-import RecordsToolbar from "../shared/data-table/RecordsToolbar";
-import { BTN_GHOST, BTN_NAVY } from "../shared/data-table/recordsStyles";
-import useViewPrefs from "../shared/data-table/useViewPrefs";
+} from "@/components/data-table/RecordsUi";
+import RecordsTable from "@/components/data-table/RecordsTable";
+import RecordsToolbar from "@/components/data-table/RecordsToolbar";
+import { BTN_GHOST, BTN_NAVY } from "@/components/data-table/recordsStyles";
+import useViewPrefs from "@/components/data-table/useViewPrefs";
 import {
 	MAX_CARD_FIELDS,
 	PAGE_SIZES,
@@ -40,7 +40,7 @@ import {
 	copyText,
 	exportRows,
 	humanize,
-} from "../shared/data-table/recordsUtils";
+} from "@/components/data-table/recordsUtils";
 
 import FundReleaseDetails from "./FundReleaseDetails";
 import {
@@ -976,7 +976,7 @@ export default function FundReleasePage() {
 				{/* Loading, error and data */}
 
 				{loading ? (
-					prefs.view === "cards" ? (
+					(prefs.view === "cards" || prefs.view === "list") ? (
 						<SkeletonCards />
 					) : (
 						<SkeletonRows />
@@ -1009,8 +1009,9 @@ export default function FundReleasePage() {
 						onClear={clearFilters}
 						hasFilters={hasFilters}
 					/>
-				) : prefs.view === "cards" ? (
+				) : (prefs.view === "cards" || prefs.view === "list") ? (
 					<RecordsCards
+						layout={prefs.view === "list" ? "list" : "cards"}
 						rows={sortedRows}
 						fields={cardFields}
 						section="finance"
@@ -1053,7 +1054,7 @@ export default function FundReleasePage() {
 							? `${rangeFrom}–${rangeTo} of ${Number(
 									totalRecords || items.length,
 							  ).toLocaleString()} records`
-							: "Live database records"}
+							: "Database records"}
 
 						{sortKey && prefs.view === "table"
 							? ` · sorted by ${humanize(sortKey)} (this page)`

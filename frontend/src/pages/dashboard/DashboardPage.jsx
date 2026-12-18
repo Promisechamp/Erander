@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import ActionBanner from "@/components/ActionBanner";
 import { useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -14,6 +15,8 @@ import {
   ChevronDown,
   ChevronRight,
   CircleHelp,
+  Eye,
+  EyeOff,
   Clock3,
   Compass,
   Heart,
@@ -35,7 +38,7 @@ import {
   getMyDirectAssignments,
   getMyErandOffers,
 } from "@/services/offers/offersApi";
-import { getMyProfile } from "@/services/profiles/profilesApi";
+import { getMyPreferences, getMyProfile } from "@/services/profiles/profilesApi";
 import { getWalletOverview } from "@/services/wallet/walletApi";
 import { getNotifications } from "@/services/notifications/notificationsApi";
 import { getMyEranderDiscoverySettings } from "@/services/errands/eranderDiscoveryApi";
@@ -56,52 +59,25 @@ const CURRENCY_LOCALES = {
 const ATTENTION_PREVIEW = 5;
 const DISCOVERY_PATH = "/dashboard/erander-discovery-settings";
 
-
-
-/*
-  ──────────────────────────────────────────────────────────────────────────
-  BRAND SYSTEM — "Deep Teal + Signal Lime"
-
-  Tune once here; everything below consumes these tokens.
-
-  Brand primary       #0B3D2E  deep forest teal (surfaces, header, brand text)
-  Brand action        #00C48C  rich teal-green (buttons, links, focus rings)
-  Brand action soft   #E6FAF3  tinted backgrounds for brand action
-  Signal accent       #C6F24E  lime — high energy, used sparingly
-  Attention           #F59E0B  amber (warnings/needs-you)
-  Attention soft      #FEF6E7
-  Danger              #E11D48  rose-600
-  Danger soft         #FEECEF
-  Surface warm        #F8FAF9  page background tint
-  Surface muted       #F1F5F3  panel muted
-  Line                #E4EAE7  hairline
-  Content             #0B1F17  near-black w/ green undertone
-  Content muted       #5A6B63  warm slate
-  Content subtle      #94A39B  lighter warm slate
-  ──────────────────────────────────────────────────────────────────────────
-*/
-
 const BRAND = {
-  primary: "#0B3D2E",
-  primaryHover: "#0F4E3B",
-  action: "#00C48C",
-  actionHover: "#00A878",
-  actionSoft: "#E6FAF3",
-  actionSoftRing: "#B8EEDB",
-  signal: "#C6F24E",
-  signalHover: "#D4F86C",
-  attention: "#B45309",
-  attentionText: "#78350F",
-  attentionSoft: "#FEF6E7",
-  attentionBorder: "#FBE2B4",
-  danger: "#E11D48",
-  dangerSoft: "#FEECEF",
-  surface: "#F8FAF9",
-  surfaceMuted: "#F1F5F3",
-  line: "#E4EAE7",
-  content: "#0B1F17",
-  contentMuted: "#5A6B63",
-  contentSubtle: "#94A39B",
+  primary: "var(--erander-brand)",
+  primaryHover: "var(--erander-brand-soft)",
+  action: "var(--erander-action)",
+  actionHover: "var(--erander-action-hover)",
+  actionSoft: "var(--erander-action-soft)",
+  actionSoftRing: "var(--erander-action-ring)",
+  attention: "var(--erander-warning)",
+  attentionText: "var(--erander-warning-text)",
+  attentionSoft: "var(--erander-warning-soft)",
+  attentionBorder: "var(--erander-warning-border)",
+  danger: "var(--erander-danger)",
+  dangerSoft: "var(--erander-danger-soft)",
+  surface: "var(--erander-off-white)",
+  surfaceMuted: "var(--erander-surface-muted)",
+  line: "var(--erander-border)",
+  content: "var(--erander-text)",
+  contentMuted: "var(--erander-text-muted)",
+  contentSubtle: "var(--erander-text-subtle)",
 };
 
 const CUSTOMER_ACTIVE = new Set([
@@ -148,11 +124,11 @@ const STATUS_TONE = {
 
 /* Status pill styles: use the brand action soft instead of emerald. */
 const STATUS_STYLE = {
-  success: "bg-[#E6FAF3] text-[#0B6E52] ring-[#B8EEDB]",
-  info: "bg-[#EAF4FF] text-[#1E5FA8] ring-[#C7DEFB]",
-  attention: "bg-[#FEF6E7] text-[#78350F] ring-[#FBE2B4]",
-  danger: "bg-[#FEECEF] text-[#9F1239] ring-[#FBCFD6]",
-  neutral: "bg-[#F1F5F3] text-[#5A6B63] ring-[#E4EAE7]",
+  success: "bg-[var(--erander-action-soft)] text-[var(--erander-success-dark)] ring-[var(--erander-action-ring)]",
+  info: "bg-[var(--erander-info-soft)] text-[var(--erander-info)] ring-[var(--erander-info-border)]",
+  attention: "bg-[var(--erander-warning-soft)] text-[var(--erander-warning-text)] ring-[var(--erander-warning-border)]",
+  danger: "bg-[var(--erander-danger-soft)] text-[var(--erander-danger-text)] ring-[var(--erander-danger-border)]",
+  neutral: "bg-[var(--erander-surface-muted)] text-[var(--erander-text-muted)] ring-[var(--erander-border)]",
 };
 
 const cn = (...values) => values.filter(Boolean).join(" ");
@@ -299,7 +275,7 @@ function Panel({ title, description, action, children, className = "" }) {
   return (
     <section
       className={cn(
-        "min-w-0 overflow-hidden rounded-[24px] border bg-white shadow-[0_2px_12px_rgba(11,31,23,0.035)]",
+        "min-w-0 overflow-hidden rounded-[24px] border bg-surface-white shadow-erander-card",
         className
       )}
       style={{ borderColor: BRAND.line }}
@@ -371,12 +347,12 @@ function Metric({ icon: Icon, label, value, hint, onClick, loading, tone = "acti
       fg: BRAND.attention,
     },
     info: {
-      bg: "#EAF4FF",
-      fg: "#1E5FA8",
+      bg: "var(--erander-info-soft)",
+      fg: "var(--erander-info)",
     },
     danger: {
       bg: BRAND.dangerSoft,
-      fg: "#9F1239",
+      fg: "var(--erander-danger-text)",
     },
   };
   const palette = tones[tone] || tones.action;
@@ -385,7 +361,7 @@ function Metric({ icon: Icon, label, value, hint, onClick, loading, tone = "acti
     <button
       type="button"
       onClick={onClick}
-      className="group min-w-0 rounded-[20px] border bg-white p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(11,31,23,0.07)] focus:outline-none focus-visible:ring-2 sm:p-5"
+      className="group min-w-0 rounded-[20px] border bg-surface-white p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-erander-card focus:outline-none focus-visible:ring-2 sm:p-5"
       style={{ borderColor: BRAND.line, outlineColor: BRAND.action }}
     >
       <div className="flex items-start justify-between gap-2">
@@ -449,9 +425,9 @@ function WorkspaceSwitch({ value, onChange, counts }) {
               "flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl px-5 text-sm font-extrabold transition sm:flex-none"
             )}
             style={{
-              backgroundColor: active ? "#ffffff" : "transparent",
+              backgroundColor: active ? "var(--erander-white)" : "transparent",
               color: active ? BRAND.content : BRAND.contentMuted,
-              boxShadow: active ? "0 1px 2px rgba(11,31,23,0.06)" : "none",
+              boxShadow: active ? "0 1px 2px color-mix(in srgb, var(--erander-text) 6%, transparent)" : "none",
             }}
           >
             {option.label}
@@ -477,10 +453,10 @@ function AttentionRow({ item, onClick }) {
   const Icon = item.icon || Activity;
   const toneStyle =
     item.tone === "danger"
-      ? { bg: BRAND.dangerSoft, fg: "#9F1239" }
+      ? { bg: BRAND.dangerSoft, fg: "var(--erander-danger-text)" }
       : item.tone === "info"
-      ? { bg: "#EAF4FF", fg: "#1E5FA8" }
-      : { bg: "#FCE7C2", fg: BRAND.attentionText };
+      ? { bg: "var(--erander-info-soft)", fg: "var(--erander-info)" }
+      : { bg: "var(--erander-warning-border)", fg: BRAND.attentionText };
 
   return (
     <li>
@@ -544,7 +520,7 @@ function AttentionPanel({ items, expanded, onToggle, onOpen }) {
         <div className="flex items-center gap-3">
           <span
             className="flex h-10 w-10 items-center justify-center rounded-[14px]"
-            style={{ backgroundColor: "#FCE7C2", color: BRAND.attentionText }}
+            style={{ backgroundColor: "var(--erander-warning-border)", color: BRAND.attentionText }}
           >
             <AlertCircle size={19} />
           </span>
@@ -565,7 +541,7 @@ function AttentionPanel({ items, expanded, onToggle, onOpen }) {
         </div>
         <span
           className="flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-xs font-black"
-          style={{ backgroundColor: "#F5D48F", color: BRAND.attentionText }}
+          style={{ backgroundColor: "var(--erander-warning-border)", color: BRAND.attentionText }}
         >
           {items.length}
         </span>
@@ -616,7 +592,7 @@ function AllClear() {
       }}
     >
       <span
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-white"
         style={{ color: BRAND.actionHover }}
       >
         <CheckCircle2 size={21} />
@@ -630,7 +606,7 @@ function AllClear() {
         </p>
         <p
           className="mt-1 text-xs"
-          style={{ color: "#0B6E52" }}
+          style={{ color: "var(--erander-success-dark)" }}
         >
           Nothing is waiting on you right now.
         </p>
@@ -645,15 +621,51 @@ function AllClear() {
   );
 }
 
+const MASK = "••••••";
+
 function WalletStrip({ wallets, loading, onOpen }) {
+  // Respect the "Hide wallet balance" setting. Hidden until the preference has loaded.
+  const [hideSetting, setHideSetting] = useState(true);
+  const [revealed, setRevealed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getMyPreferences()
+      .then((response) => {
+        if (active) setHideSetting(Boolean(response?.data?.preferences?.hide_wallet_balance));
+      })
+      .catch(() => {
+        if (active) setHideSetting(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const hidden = hideSetting && !revealed;
+  const money = (value, currency) => (hidden ? MASK : formatMoney(value, currency));
+
   return (
     <Panel
       title="Your wallet"
       description="Your balances, clearly separated by currency."
       action={
-        <LinkButton onClick={onOpen}>
-          Full wallet <ArrowUpRight size={14} />
-        </LinkButton>
+        <div className="flex items-center gap-3">
+          {hideSetting && (
+            <button
+              type="button"
+              onClick={() => setRevealed((value) => !value)}
+              aria-label={revealed ? "Hide balances" : "Show balances"}
+              aria-pressed={revealed}
+              className="flex h-8 w-8 items-center justify-center rounded-full text-content-muted transition hover:bg-surface-muted"
+            >
+              {revealed ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
+          )}
+          <LinkButton onClick={onOpen}>
+            Full wallet <ArrowUpRight size={14} />
+          </LinkButton>
+        </div>
       }
     >
       {loading ? (
@@ -677,13 +689,13 @@ function WalletStrip({ wallets, loading, onOpen }) {
                 className="relative overflow-hidden rounded-[20px] p-5"
                 style={{
                   backgroundColor: isPrimary ? BRAND.primary : BRAND.surfaceMuted,
-                  color: isPrimary ? "#ffffff" : BRAND.content,
+                  color: isPrimary ? "var(--erander-white)" : BRAND.content,
                 }}
               >
                 {isPrimary && (
                   <>
-                    <div className="absolute -right-8 -top-12 h-36 w-36 rounded-full border border-white/10" />
-                    <div className="absolute -right-2 -top-6 h-24 w-24 rounded-full border border-white/10" />
+                    <div className="absolute -right-8 -top-12 h-36 w-36 rounded-full border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)]" />
+                    <div className="absolute -right-2 -top-6 h-24 w-24 rounded-full border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)]" />
                   </>
                 )}
                 <div className="relative flex items-center justify-between gap-2">
@@ -692,9 +704,9 @@ function WalletStrip({ wallets, loading, onOpen }) {
                       className="flex h-8 w-8 items-center justify-center rounded-xl"
                       style={{
                         backgroundColor: isPrimary
-                          ? "rgba(198, 242, 78, 0.15)"
-                          : "#ffffff",
-                        color: isPrimary ? BRAND.signal : BRAND.actionHover,
+                          ? "color-mix(in srgb, var(--erander-action) 15%, transparent)"
+                          : "var(--erander-white)",
+                        color: isPrimary ? BRAND.action : BRAND.actionHover,
                       }}
                     >
                       <Wallet size={16} />
@@ -707,9 +719,9 @@ function WalletStrip({ wallets, loading, onOpen }) {
                     className="rounded-full px-2.5 py-1 text-[10px] font-bold"
                     style={{
                       backgroundColor: isPrimary
-                        ? "rgba(255,255,255,0.1)"
-                        : "#ffffff",
-                      color: isPrimary ? "#C7E8D9" : BRAND.contentMuted,
+                        ? "color-mix(in srgb, var(--erander-text-inverse) 10%, transparent)"
+                        : "var(--erander-white)",
+                      color: isPrimary ? "var(--erander-action-ring)" : BRAND.contentMuted,
                     }}
                   >
                     {humanize(wallet.status || "active")}
@@ -717,17 +729,17 @@ function WalletStrip({ wallets, loading, onOpen }) {
                 </div>
                 <p
                   className="relative mt-5 text-[11px] font-semibold"
-                  style={{ color: isPrimary ? "rgba(199,232,217,0.7)" : BRAND.contentMuted }}
+                  style={{ color: isPrimary ? "color-mix(in srgb, var(--erander-action-ring) 70%, transparent)" : BRAND.contentMuted }}
                 >
                   Available balance
                 </p>
                 <p className="relative mt-1 break-words text-[25px] font-black tracking-tight tabular-nums">
-                  {formatMoney(wallet.availableBalance, currency)}
+                  {money(wallet.availableBalance, currency)}
                 </p>
                 <div
                   className="relative mt-5 grid grid-cols-2 gap-4 border-t pt-3"
                   style={{
-                    borderColor: isPrimary ? "rgba(255,255,255,0.15)" : BRAND.line,
+                    borderColor: isPrimary ? "color-mix(in srgb, var(--erander-text-inverse) 15%, transparent)" : BRAND.line,
                   }}
                 >
                   <div>
@@ -735,14 +747,14 @@ function WalletStrip({ wallets, loading, onOpen }) {
                       className="text-[10px] font-semibold"
                       style={{
                         color: isPrimary
-                          ? "rgba(199,232,217,0.6)"
+                          ? "color-mix(in srgb, var(--erander-action-ring) 60%, transparent)"
                           : BRAND.contentSubtle,
                       }}
                     >
                       Pending
                     </p>
                     <p className="mt-1 text-xs font-extrabold tabular-nums">
-                      {formatMoney(wallet.pendingBalance, currency)}
+                      {money(wallet.pendingBalance, currency)}
                     </p>
                   </div>
                   <div>
@@ -750,14 +762,14 @@ function WalletStrip({ wallets, loading, onOpen }) {
                       className="text-[10px] font-semibold"
                       style={{
                         color: isPrimary
-                          ? "rgba(199,232,217,0.6)"
+                          ? "color-mix(in srgb, var(--erander-action-ring) 60%, transparent)"
                           : BRAND.contentSubtle,
                       }}
                     >
                       Reserved
                     </p>
                     <p className="mt-1 text-xs font-extrabold tabular-nums">
-                      {formatMoney(wallet.reservedBalance, currency)}
+                      {money(wallet.reservedBalance, currency)}
                     </p>
                   </div>
                 </div>
@@ -801,9 +813,9 @@ function ActivityRow({ item, onClick }) {
 
   const iconStyle =
     item.kind === "notification"
-      ? { bg: "#EAF4FF", fg: "#1E5FA8" }
+      ? { bg: "var(--erander-info-soft)", fg: "var(--erander-info)" }
       : item.kind === "offer"
-      ? { bg: "#F4EBFF", fg: "#6B21A8" }
+      ? { bg: "var(--erander-info-soft)", fg: "var(--erander-info-text)" }
       : { bg: BRAND.actionSoft, fg: BRAND.actionHover };
 
   return (
@@ -839,7 +851,7 @@ function ActivityRow({ item, onClick }) {
         {item.unread && (
           <span
             className="h-2.5 w-2.5 shrink-0 rounded-full"
-            style={{ backgroundColor: BRAND.signal }}
+            style={{ backgroundColor: BRAND.action }}
             aria-label="Unread"
           />
         )}
@@ -933,7 +945,7 @@ function SetupCard({ items, onOpen }) {
             className="mt-4 flex items-center gap-2 rounded-xl p-3 text-xs font-bold"
             style={{
               backgroundColor: BRAND.actionSoft,
-              color: "#0B6E52",
+              color: "var(--erander-success-dark)",
             }}
           >
             <CheckCircle2 size={16} />
@@ -957,9 +969,9 @@ function DiscoveryCard({ discovery, loading, ready, suspendedUntil, suspended, o
   const state = loading
     ? { label: "Loading status", dot: BRAND.contentSubtle, tone: BRAND.surfaceMuted, text: BRAND.contentMuted }
     : suspended
-    ? { label: "Temporarily paused", dot: BRAND.danger, tone: BRAND.dangerSoft, text: "#9F1239" }
+    ? { label: "Temporarily paused", dot: BRAND.danger, tone: BRAND.dangerSoft, text: "var(--erander-danger-text)" }
     : ready
-    ? { label: "Discoverable", dot: BRAND.action, tone: BRAND.actionSoft, text: "#0B6E52" }
+    ? { label: "Discoverable", dot: BRAND.action, tone: BRAND.actionSoft, text: "var(--erander-success-dark)" }
     : { label: "Setup required", dot: BRAND.attention, tone: BRAND.attentionSoft, text: BRAND.attentionText };
 
   const periods = discovery?.availability?.length || 0;
@@ -1033,7 +1045,7 @@ function DiscoveryCard({ discovery, loading, ready, suspendedUntil, suspended, o
           <button
             type="button"
             onClick={onManage}
-            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold text-white transition"
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-extrabold text-content-inverse transition"
             style={{ backgroundColor: BRAND.primary }}
             onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = BRAND.primaryHover)}
             onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = BRAND.primary)}
@@ -1056,7 +1068,7 @@ function Shortcuts({ items, onOpen }) {
             <button
               type="button"
               onClick={() => onOpen(path)}
-              className="group flex min-h-[66px] w-full items-center gap-2.5 rounded-[16px] border bg-white px-3 text-left transition"
+              className="group flex min-h-[66px] w-full items-center gap-2.5 rounded-[16px] border bg-surface-white px-3 text-left transition"
               style={{ borderColor: BRAND.line }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.borderColor = BRAND.actionSoftRing;
@@ -1064,7 +1076,7 @@ function Shortcuts({ items, onOpen }) {
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.borderColor = BRAND.line;
-                e.currentTarget.style.backgroundColor = "#ffffff";
+                e.currentTarget.style.backgroundColor = "var(--erander-white)";
               }}
             >
               <span
@@ -1878,25 +1890,26 @@ export default function DashboardPage() {
   return (
     <DashboardLayout title="Dashboard" description="Your ERANDER marketplace workspace.">
       <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
-        {/* WELCOME HEADER — brand primary, signal lime CTA */}
+        <ActionBanner />
+        {/* WELCOME HEADER — */}
         <header
-          className="relative overflow-hidden rounded-[28px] px-5 py-7 text-white shadow-[0_12px_40px_rgba(11,61,46,0.18)] sm:px-8 sm:py-9"
+          className="relative overflow-hidden rounded-[28px] px-5 py-7 text-content-inverse shadow-erander-card sm:px-8 sm:py-9"
           style={{ backgroundColor: BRAND.primary }}
         >
-          <div className="pointer-events-none absolute -right-20 -top-32 h-80 w-80 rounded-full border border-white/[0.07]" />
-          <div className="pointer-events-none absolute -right-8 -top-20 h-56 w-56 rounded-full border border-white/[0.07]" />
+          <div className="pointer-events-none absolute -right-20 -top-32 h-80 w-80 rounded-full border border-surface-white/[0.07]" />
+          <div className="pointer-events-none absolute -right-8 -top-20 h-56 w-56 rounded-full border border-surface-white/[0.07]" />
           <div
             className="pointer-events-none absolute -bottom-32 right-32 h-64 w-64 rounded-full blur-3xl"
-            style={{ backgroundColor: "rgba(0,196,140,0.10)" }}
+            style={{ backgroundColor: "color-mix(in srgb, var(--erander-action) 10%, transparent)" }}
           />
 
           <div className="relative flex flex-col justify-between gap-7 lg:flex-row lg:items-end">
             <div className="min-w-0">
-              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.07] px-3 py-1.5">
-                <Sparkles size={13} style={{ color: BRAND.signal }} />
+              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] bg-surface-white/[0.07] px-3 py-1.5">
+                <Sparkles size={13} style={{ color: BRAND.action }} />
                 <span
                   className="text-[10px] font-extrabold uppercase tracking-[0.16em]"
-                  style={{ color: "#C7E8D9" }}
+                  style={{ color: "var(--erander-action-ring)" }}
                 >
                   Your marketplace
                 </span>
@@ -1908,7 +1921,7 @@ export default function DashboardPage() {
 
               <p
                 className="mt-2 max-w-xl text-sm leading-6"
-                style={{ color: "rgba(199,232,217,0.75)" }}
+                style={{ color: "color-mix(in srgb, var(--erander-action-ring) 75%, transparent)" }}
                 aria-live="polite"
               >
                 {lead}
@@ -1921,12 +1934,12 @@ export default function DashboardPage() {
                 onClick={() => loadDashboard({ silent: true })}
                 disabled={refreshing || loading}
                 aria-label="Refresh dashboard"
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.07] px-4 text-xs font-bold text-white transition disabled:opacity-50"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[color:color-mix(in_srgb,var(--erander-white)_15%,transparent)] bg-surface-white/[0.07] px-4 text-xs font-bold text-content-inverse transition disabled:opacity-50"
                 onMouseEnter={(e) =>
-                  (e.currentTarget.style.backgroundColor = "rgba(255,255,255,0.14)")
+                  (e.currentTarget.style.backgroundColor = "color-mix(in srgb, var(--erander-text-inverse) 14%, transparent)")
                 }
                 onMouseLeave={(e) =>
-                  (e.currentTarget.style.backgroundColor = "rgba(255,255,255,0.07)")
+                  (e.currentTarget.style.backgroundColor = "color-mix(in srgb, var(--erander-text-inverse) 7%, transparent)")
                 }
               >
                 <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
@@ -1937,13 +1950,13 @@ export default function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => go(primaryAction.path)}
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-xs font-black transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-xs font-black transition focus:outline-none focus-visible:ring-2 focus-visible:ring-surface-white"
                   style={{
-                    backgroundColor: BRAND.signal,
+                    backgroundColor: BRAND.action,
                     color: BRAND.primary,
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = BRAND.signalHover)}
-                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = BRAND.signal)}
+                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = BRAND.actionHover)}
+                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = BRAND.action)}
                 >
                   <primaryAction.icon size={16} />
                   {primaryAction.label}
@@ -1956,18 +1969,18 @@ export default function DashboardPage() {
           <div
             className="relative mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 border-t pt-5 text-[11px] font-semibold"
             style={{
-              borderColor: "rgba(255,255,255,0.1)",
-              color: "rgba(199,232,217,0.65)",
+              borderColor: "color-mix(in srgb, var(--erander-text-inverse) 10%, transparent)",
+              color: "color-mix(in srgb, var(--erander-action-ring) 65%, transparent)",
             }}
           >
             <span className="inline-flex items-center gap-2">
               <span
                 className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: BRAND.signal }}
+                style={{ backgroundColor: BRAND.action }}
               />
               ERANDER marketplace
             </span>
-            <span className="hidden h-3 w-px bg-white/15 sm:block" />
+            <span className="hidden h-3 w-px bg-[color-mix(in_srgb,var(--erander-white)_15%,transparent)] sm:block" />
             <span>
               {loading
                 ? "Updating your overview"
@@ -2173,9 +2186,9 @@ export default function DashboardPage() {
                       onClick={() => setActivityFilter(filter.value)}
                       className="min-h-9 shrink-0 rounded-full border px-3.5 text-[11px] font-extrabold transition"
                       style={{
-                        backgroundColor: active ? BRAND.primary : "#ffffff",
+                        backgroundColor: active ? BRAND.primary : "var(--erander-white)",
                         borderColor: active ? BRAND.primary : BRAND.line,
-                        color: active ? "#ffffff" : BRAND.contentMuted,
+                        color: active ? "var(--erander-white)" : BRAND.contentMuted,
                       }}
                     >
                       {filter.label}
@@ -2236,7 +2249,7 @@ export default function DashboardPage() {
                       release. The reservation is not a platform fee.
                     </p>
                     <p>
-                      Response reliability is a private discovery signal, separate from
+                      Response reliability is a private discovery action, separate from
                       customer ratings. The expectation is a reply within 30 minutes of your
                       declared active availability.
                     </p>
@@ -2253,11 +2266,11 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => go("/dashboard/notifications")}
-              className="group flex w-full items-center gap-4 rounded-[22px] border bg-white p-5 text-left transition"
+              className="group flex w-full items-center gap-4 rounded-[22px] border bg-surface-white p-5 text-left transition"
               style={{ borderColor: BRAND.line }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.borderColor = BRAND.actionSoftRing;
-                e.currentTarget.style.boxShadow = "0 4px 16px rgba(11,31,23,0.05)";
+                e.currentTarget.style.boxShadow = "0 4px 16px color-mix(in srgb, var(--erander-text) 5%, transparent)";
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.borderColor = BRAND.line;
@@ -2266,7 +2279,7 @@ export default function DashboardPage() {
             >
               <span
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[15px]"
-                style={{ backgroundColor: "#EAF4FF", color: "#1E5FA8" }}
+                style={{ backgroundColor: "var(--erander-info-soft)", color: "var(--erander-info)" }}
               >
                 <Bell size={19} />
               </span>

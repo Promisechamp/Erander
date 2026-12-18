@@ -104,11 +104,13 @@ export function recordToInitialValues(record) {
     form: {
       title: record.title || "",
       description: record.description || "",
+      category: record.category || "",
       estimated_total: text(record.estimated_total),
       customer_notes: record.customer_notes || "",
       scheduled_for: toLocalInput(record.scheduled_for),
       expires_at: toLocalInput(record.expires_at),
       max_erander_offers: sanitizeMaxOffers(record.max_erander_offers ?? 5),
+      listed_publicly: record.listed_publicly !== false,
       category_details: record.category_details || {},
     },
     items: existingItems.map((item) => ({

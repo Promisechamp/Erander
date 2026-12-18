@@ -1,13 +1,4 @@
-/**
- * ERANDER Tailwind Design System
- * Source of truth: src/index.css
- * Use semantic tokens: brand, action, signal, surface, content, line, success
- *
- * Brand system: Deep Teal + Signal Lime
- *   brand     → deep forest teal   (surfaces, header, primary buttons)
- *   action    → rich teal-green    (links, focus rings, "you can tap this")
- *   signal    → lime               (sparingly: hero CTA, unread dots)
- */
+
 
 export default {
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
@@ -31,12 +22,6 @@ export default {
           hover: "var(--erander-action-hover)",
           soft: "var(--erander-action-soft)",
           ring: "var(--erander-action-ring)",
-        },
-
-        /* NEW: signal accent — use sparingly */
-        signal: {
-          DEFAULT: "var(--erander-signal)",
-          hover: "var(--erander-signal-hover)",
         },
 
         surface: {
@@ -92,83 +77,82 @@ export default {
 
         // Backward-compat: old slate-* now maps to warm-teal ERANDER tokens
         slate: {
-          50: "#f8faf9",
-          100: "#f1f5f3",
+          50: "var(--erander-slate-50)",
+          100: "var(--erander-slate-100)",
           200: "var(--erander-border)",
           300: "var(--erander-border-strong)",
           400: "var(--erander-text-subtle)",
           500: "var(--erander-text-muted)",
-          600: "#4a5b53",
-          700: "var(--erander-brand)",
-          800: "#0f3a2c",
+          600: "var(--erander-slate-600)",
+          700: "var(--erander-slate-700)",
+          800: "var(--erander-slate-800)",
           900: "var(--erander-text)",
-          950: "#04120b",
+          950: "var(--erander-slate-950)",
         },
 
         // Backward-compat: old emerald-* now maps to the new action scale
         emerald: {
           50: "var(--erander-action-soft)",
-          100: "#c9f3e3",
+          100: "var(--erander-emerald-100)",
           200: "var(--erander-action-ring)",
-          300: "#7de8c4",
+          300: "var(--erander-emerald-300)",
           400: "var(--erander-action)",
           500: "var(--erander-action)",
           600: "var(--erander-action-hover)",
           700: "var(--erander-success-dark)",
-          800: "#085a43",
-          900: "#063f2f",
-          950: "#031f17",
+          800: "var(--erander-emerald-800)",
+          900: "var(--erander-emerald-900)",
+          950: "var(--erander-emerald-950)",
         },
 
         // Backward-compat: old amber-* now maps to the new warning scale
         amber: {
           50: "var(--erander-warning-soft)",
-          100: "#fce7c2",
+          100: "var(--erander-amber-100)",
           200: "var(--erander-warning-border)",
-          300: "#f7cf8a",
-          400: "#f0b455",
+          300: "var(--erander-amber-300)",
+          400: "var(--erander-amber-400)",
           500: "var(--erander-warning)",
-          600: "#a34708",
-          700: "#8a3a06",
+          600: "var(--erander-amber-600)",
+          700: "var(--erander-amber-700)",
           800: "var(--erander-warning-text)",
-          900: "#5c2807",
-          950: "#321503",
+          900: "var(--erander-amber-900)",
+          950: "var(--erander-amber-950)",
         },
 
         // Backward-compat: old rose-* now maps to the new danger scale
         rose: {
           50: "var(--erander-danger-soft)",
-          100: "#fdd9e0",
+          100: "var(--erander-rose-100)",
           200: "var(--erander-danger-border)",
-          300: "#f8a8b7",
-          400: "#f2688a",
+          300: "var(--erander-rose-300)",
+          400: "var(--erander-rose-400)",
           500: "var(--erander-danger)",
-          600: "#c4143a",
+          600: "var(--erander-rose-600)",
           700: "var(--erander-danger-text)",
-          800: "#841033",
-          900: "#630c27",
-          950: "#380514",
+          800: "var(--erander-rose-800)",
+          900: "var(--erander-rose-900)",
+          950: "var(--erander-rose-950)",
         },
 
         // Backward-compat: old sky-* now maps to the new info scale
         sky: {
           50: "var(--erander-info-soft)",
-          100: "#d8e8fb",
+          100: "var(--erander-sky-100)",
           200: "var(--erander-info-border)",
-          300: "#a5c9f4",
-          400: "#6ba4ec",
+          300: "var(--erander-sky-300)",
+          400: "var(--erander-sky-400)",
           500: "var(--erander-info)",
-          600: "#1a4f8c",
+          600: "var(--erander-sky-600)",
           700: "var(--erander-info-text)",
-          800: "#163e6d",
-          900: "#122f52",
-          950: "#0a1c33",
+          800: "var(--erander-sky-800)",
+          900: "var(--erander-sky-900)",
+          950: "var(--erander-sky-950)",
         },
       },
 
       fontFamily: {
-        sans: ["Manrope", "sans-serif"],
-        manrope: ["Manrope", "sans-serif"],
+        sans: ['"Nunito"', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
       },
 
       maxWidth: {

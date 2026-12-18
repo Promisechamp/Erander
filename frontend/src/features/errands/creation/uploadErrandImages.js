@@ -4,14 +4,14 @@ import { uploadErrandImage } from "@/services/errands/errandMediaApi";
  * Uploads reference images one by one. A failed image never blocks the rest.
  * Resolves with the number of images that could not be attached.
  */
-export async function uploadErrandImages(errandId, files = []) {
+export async function uploadErrandImages(errandId, files = [], upload = uploadErrandImage) {
   if (!errandId || files.length === 0) return 0;
 
   let failed = 0;
 
   for (const file of files) {
     try {
-      await uploadErrandImage(errandId, file);
+      await upload(errandId, file);
     } catch {
       failed += 1;
     }

@@ -81,7 +81,7 @@ function ChoiceCard({ active, disabled, icon: Icon, title, description, onClick 
       onClick={onClick}
       className={`flex w-full items-start gap-3 rounded-2xl border p-4 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 ${
         active
-          ? "border-brand-navy bg-brand-pale/60 ring-2 ring-brand-pale"
+          ? "border-brand-navy bg-[color-mix(in_srgb,var(--erander-action-soft)_60%,transparent)] ring-2 ring-brand-pale"
           : "border-line bg-surface-white hover:border-line-strong hover:bg-surface"
       }`}
     >
@@ -139,8 +139,8 @@ function Row({ label, value, strong = false }) {
 
 function Notice({ tone = "danger", icon: Icon = AlertCircle, title, children }) {
   const styles = {
-    danger: "border-red-500 bg-red-50 text-red-950",
-    attention: "border-amber-400 bg-amber-50 text-amber-900",
+    danger: "border-danger bg-danger-soft text-danger-text",
+    attention: "border-warning bg-warning-soft text-warning-text",
     success: "border-success bg-brand-pale text-brand-navy",
   };
 
@@ -493,7 +493,7 @@ export default function SecurityDepositFundingModal({
       {loading ? (
         <div role="status" aria-live="polite" className="space-y-4 py-2">
           <span className="sr-only">Loading your wallet and security-deposit details</span>
-          <div className="h-36 animate-pulse rounded-3xl bg-brand-navy/90" />
+          <div className="h-36 animate-pulse rounded-3xl bg-[color-mix(in_srgb,var(--erander-brand)_90%,transparent)]" />
           <div className="h-20 animate-pulse rounded-2xl bg-surface-muted" />
           <div className="h-20 animate-pulse rounded-2xl bg-surface-muted" />
         </div>
@@ -532,13 +532,13 @@ export default function SecurityDepositFundingModal({
           {/* Required amount */}
           <div className="overflow-hidden rounded-3xl bg-brand-navy text-content-inverse">
             <div className="px-5 pb-5 pt-5 sm:px-6">
-              <p className="truncate text-xs font-semibold uppercase tracking-[0.1em] text-white/70">
+              <p className="truncate text-xs font-semibold uppercase tracking-[0.1em] text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)]">
                 {errandTitle || "Accepted errand"}
               </p>
 
               <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-white/70">
+                  <p className="text-sm font-medium text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)]">
                     Required security deposit (100%)
                   </p>
 
@@ -547,15 +547,15 @@ export default function SecurityDepositFundingModal({
                   </p>
                 </div>
 
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-white">
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] px-3 py-1 text-xs font-bold text-content-inverse">
                   <LockKeyhole size={12} aria-hidden="true" />
                   Reserved, not a fee
                 </span>
               </div>
             </div>
 
-            <div className="flex items-baseline justify-between gap-3 border-t border-white/10 px-5 py-3.5 text-sm sm:px-6">
-              <span className="text-white/70">Available wallet balance</span>
+            <div className="flex items-baseline justify-between gap-3 border-t border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] px-5 py-3.5 text-sm sm:px-6">
+              <span className="text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)]">Available wallet balance</span>
               <strong className="tabular-nums">
                 {money(fromMinor(availableMinor), currency)}
               </strong>
@@ -667,7 +667,7 @@ export default function SecurityDepositFundingModal({
                     aria-describedby="wallet-contribution-help"
                     className={`min-h-11 w-full rounded-full border bg-surface-white px-5 text-sm font-bold tabular-nums text-content outline-none transition focus:ring-2 ${
                       walletError
-                        ? "border-red-400 focus:border-red-500 focus:ring-red-100"
+                        ? "border-danger focus:border-danger focus:ring-danger-border"
                         : "border-line focus:border-brand-navy focus:ring-brand-pale"
                     }`}
                   />
@@ -675,7 +675,7 @@ export default function SecurityDepositFundingModal({
                   <p
                     id="wallet-contribution-help"
                     className={`mt-1.5 px-1 text-xs ${
-                      walletError ? "font-semibold text-red-700" : "text-content-muted"
+                      walletError ? "font-semibold text-danger-text" : "text-content-muted"
                     }`}
                   >
                     {walletError ||

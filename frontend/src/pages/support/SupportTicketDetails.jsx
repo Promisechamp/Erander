@@ -3,12 +3,12 @@ import { useNavigate, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   AlertCircle,
-  ArrowLeft,
   CalendarDays,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock3,
+  Info,
   Loader2,
   MessageCircle,
   RefreshCw,
@@ -19,7 +19,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import DashboardLayout from "@/components/layout/DashboardLayout";
+import WorkspacePage from "@/components/ui/WorkspacePage";
+
+
+import { useWorkspace } from "@/workspaces/WorkspaceContext";
 import {
   getSupportTicketDetails,
   sendSupportTicketMessage,
@@ -138,7 +141,7 @@ function PageSkeleton() {
       </div>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-white">
+        <section className="overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-surface-white">
           <div className="flex items-center gap-3 border-b border-[var(--erander-border-soft)] px-5 py-3.5 sm:px-6">
             <Pulse className="h-9 w-9" rounded="rounded-xl" />
             <div className="flex-1 space-y-1.5">
@@ -147,7 +150,7 @@ function PageSkeleton() {
             </div>
             <Pulse className="h-6 w-16" rounded="rounded-full" />
           </div>
-          <div className="space-y-3 bg-[var(--erander-surface)]/40 p-5">
+          <div className="space-y-3 bg-[color-mix(in_srgb,var(--erander-surface)_40%,transparent)] p-5">
             {[0, 1, 2].map((i) => (
               <div key={i} className={cn("flex gap-2", i % 2 ? "justify-end" : "")}>
                 <Pulse className="h-8 w-8 shrink-0" rounded="rounded-full" />
@@ -164,7 +167,7 @@ function PageSkeleton() {
           {[0, 1].map((i) => (
             <div
               key={i}
-              className="space-y-3 rounded-2xl border border-[var(--erander-border)] bg-white p-5"
+              className="space-y-3 rounded-2xl border border-[var(--erander-border)] bg-surface-white p-5"
             >
               <Pulse className="h-4 w-32" />
               <Pulse className="h-3 w-full" />
@@ -202,16 +205,74 @@ function PriorityBadge({ priority }) {
 
 function DetailRow({ icon: Icon, label, children }) {
   return (
-    <div className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-surface-muted)] text-[var(--erander-text-muted)]">
-        <Icon size={15} aria-hidden="true" />
+    <div className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--erander-surface-muted)] text-[var(--erander-text-muted)]">
+        <Icon size={14} aria-hidden="true" />
       </span>
-      <div className="min-w-0">
-        <dt className="text-xs font-semibold text-[var(--erander-text-muted)]">{label}</dt>
-        <dd className="mt-0.5 break-words text-sm font-bold text-[var(--erander-text)]">
-          {children}
-        </dd>
+      <div className="min-w-0 flex-1">
+        <dt className="text-[11px] font-semibold text-[var(--erander-text-muted)]">{label}</dt>
+        <dd className="break-words text-[13px] font-bold leading-5 text-[var(--erander-text)]">{children}</dd>
       </div>
+    </div>
+  );
+}
+
+function TicketDetails({ ticket }) {
+  return (
+    <section className="rounded-2xl border border-[var(--erander-border)] bg-surface-white p-4 shadow-[var(--shadow-erander-card)]">
+      <h2 className="mb-3 text-[13px] font-extrabold text-[var(--erander-text)]">Ticket details</h2>
+      <dl className="divide-y divide-[var(--erander-border-soft)]">
+        <DetailRow icon={Tag} label="Category">
+          {getCategoryLabel(ticket.category)}
+        </DetailRow>
+        <DetailRow icon={ShieldCheck} label="Request type">
+          {ticket.ticket_type === "issue" ? "Errand issue" : "General support"}
+        </DetailRow>
+        <DetailRow icon={CalendarDays} label="Created">
+          {formatSupportDate(ticket.created_at, true)}
+        </DetailRow>
+        <DetailRow icon={Clock3} label="Last updated">
+          {formatSupportDate(ticket.updated_at, true)}
+        </DetailRow>
+      </dl>
+    </section>
+  );
+}
+
+/* Phones and tablets: the request and details fold away above the chat. */
+function MobileInfo({ ticket }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="lg:hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2.5 rounded-2xl border border-[var(--erander-border)] bg-surface-white px-3.5 py-2.5 text-left shadow-[var(--shadow-erander-card)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)]"
+      >
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--erander-action-soft)] text-[var(--erander-success-dark)]">
+          <Info size={14} aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[13px] font-extrabold text-[var(--erander-text)]">Request &amp; ticket details</span>
+          <span className="block truncate text-[11px] text-[var(--erander-text-muted)]">
+            {getCategoryLabel(ticket.category)} · Created {formatSupportDate(ticket.created_at)}
+          </span>
+        </span>
+        <ChevronDown
+          size={16}
+          aria-hidden="true"
+          className={cn("shrink-0 text-[var(--erander-text-muted)] transition-transform", open && "rotate-180")}
+        />
+      </button>
+
+      {open ? (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <CollapsibleRequest description={ticket.description} />
+          <TicketDetails ticket={ticket} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -224,7 +285,7 @@ function DaySeparator({ value }) {
       aria-label={dayLabel(value)}
     >
       <span className="h-px flex-1 bg-[var(--erander-border-soft)]" />
-      <span className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-[var(--erander-text-muted)] ring-1 ring-inset ring-[var(--erander-border)]">
+      <span className="rounded-full bg-surface-white px-3 py-1 text-[11px] font-bold text-[var(--erander-text-muted)] ring-1 ring-inset ring-[var(--erander-border)]">
         {dayLabel(value)}
       </span>
       <span className="h-px flex-1 bg-[var(--erander-border-soft)]" />
@@ -241,20 +302,20 @@ function MessageBubble({ message, isOwnMessage, showName, showAvatar }) {
       : message.sender_name || "Support participant";
 
   return (
-    <li className={cn("flex items-end gap-2.5", isOwnMessage ? "flex-row-reverse" : "flex-row")}>
-      <span className="h-8 w-8 shrink-0" aria-hidden="true">
+    <li className={cn("flex items-end gap-2", isOwnMessage ? "flex-row-reverse" : "flex-row")}>
+      <span className="h-7 w-7 shrink-0" aria-hidden="true">
         {showAvatar && (
           <span
             className={cn(
-              "flex h-8 w-8 items-center justify-center rounded-full",
+              "flex h-7 w-7 items-center justify-center rounded-full",
               isAdmin
-                ? "bg-[var(--erander-brand)] text-[var(--erander-signal)]"
+                ? "bg-[var(--erander-brand)] text-[var(--erander-action)]"
                 : isOwnMessage
                   ? "bg-[var(--erander-action-soft)] text-[var(--erander-success-dark)]"
                   : "bg-[var(--erander-surface-muted)] text-[var(--erander-text-muted)]"
             )}
           >
-            {isAdmin ? <ShieldCheck size={15} /> : <UserRound size={15} />}
+            {isAdmin ? <ShieldCheck size={14} /> : <UserRound size={14} />}
           </span>
         )}
       </span>
@@ -273,12 +334,12 @@ function MessageBubble({ message, isOwnMessage, showName, showAvatar }) {
 
         <div
           className={cn(
-            "rounded-2xl px-4 py-2.5 text-sm leading-6",
+            "rounded-2xl px-3.5 py-2 text-[13.5px] leading-6",
             isOwnMessage
-              ? "rounded-br-md bg-[var(--erander-brand)] text-white"
+              ? "rounded-br-md bg-[var(--erander-brand)] text-content-inverse"
               : isAdmin
                 ? "rounded-bl-md border border-[var(--erander-border)] bg-[var(--erander-action-soft)] text-[var(--erander-brand)]"
-                : "rounded-bl-md border border-[var(--erander-border)] bg-white text-[var(--erander-text)]"
+                : "rounded-bl-md border border-[var(--erander-border)] bg-surface-white text-[var(--erander-text)]"
           )}
         >
           <p className="whitespace-pre-wrap break-words">{message.message}</p>
@@ -324,7 +385,7 @@ function CollapsibleRequest({ description }) {
   const preview = isLong ? `${text.slice(0, REQUEST_PREVIEW_LIMIT).trimEnd()}…` : text;
 
   return (
-    <section className="rounded-2xl border border-[var(--erander-border)] bg-white p-4 shadow-[var(--shadow-erander-card)] sm:p-5">
+    <section className="rounded-2xl border border-[var(--erander-border)] bg-surface-white p-4 shadow-[var(--shadow-erander-card)]">
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
@@ -335,7 +396,7 @@ function CollapsibleRequest({ description }) {
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--erander-surface-muted)] text-[var(--erander-text-muted)]">
             <MessageCircle size={14} aria-hidden="true" />
           </span>
-          <span className="text-sm font-extrabold text-[var(--erander-text)]">
+          <span className="text-[13px] font-extrabold text-[var(--erander-text)]">
             Your request
           </span>
         </span>
@@ -354,7 +415,7 @@ function CollapsibleRequest({ description }) {
 
       <p
         className={cn(
-          "mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--erander-text-muted)]",
+          "mt-2.5 whitespace-pre-wrap break-words text-[13px] leading-6 text-[var(--erander-text-muted)]",
           expanded ? "max-h-96 overflow-y-auto pr-1" : ""
         )}
       >
@@ -371,6 +432,7 @@ function CollapsibleRequest({ description }) {
 export default function SupportTicketDetails({ activeRole = "customer" }) {
   const { ticketId } = useParams();
   const navigate = useNavigate();
+  const ws = useWorkspace();
   const scrollRef = useRef(null);
   const textareaRef = useRef(null);
 
@@ -414,6 +476,13 @@ export default function SupportTicketDetails({ activeRole = "customer" }) {
     const node = scrollRef.current;
     if (node) node.scrollTo({ top: node.scrollHeight, behavior: "smooth" });
   }, [messages, loading]);
+
+  useEffect(() => {
+    const node = textareaRef.current;
+    if (!node) return;
+    node.style.height = "auto";
+    node.style.height = `${Math.min(node.scrollHeight, 160)}px`;
+  }, [message]);
 
   const timeline = useMemo(() => {
     return messages.map((item, index) => {
@@ -473,23 +542,23 @@ export default function SupportTicketDetails({ activeRole = "customer" }) {
 
   if (loading) {
     return (
-      <DashboardLayout>
-        <main className="erander-container space-y-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
+      <WorkspacePage size="full">
+        <main className="erander-container space-y-5 px-0 pb-5 sm:px-2 lg:px-4 lg:pb-8">
           <PageSkeleton />
         </main>
-      </DashboardLayout>
+      </WorkspacePage>
     );
   }
 
   if (error || !ticket) {
     return (
-      <DashboardLayout>
-        <main className="erander-container space-y-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
+      <WorkspacePage size="full">
+        <main className="erander-container space-y-5 px-0 py-5 sm:px-6 lg:px-8 lg:py-8">
           <div
             role="alert"
-            className="mx-auto flex max-w-xl flex-col items-center rounded-2xl border border-[var(--erander-danger-border)] bg-[var(--erander-danger-soft)] px-6 py-12 text-center"
+            className="mx-auto flex max-w-xl flex-col items-center rounded-2xl border border-doted bg-[var(--erander-surface-muted)] px-6 py-12 text-center"
           >
-            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-[var(--erander-danger)]">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-white text-[var(--erander-danger)]">
               <AlertCircle size={26} aria-hidden="true" />
             </span>
             <h2 className="mt-4 text-lg font-extrabold text-[var(--erander-danger-text)]">
@@ -505,7 +574,7 @@ export default function SupportTicketDetails({ activeRole = "customer" }) {
               </button>
               <button
                 type="button"
-                onClick={() => navigate("/dashboard/support")}
+                onClick={() => navigate(ws.routes.support)}
                 className="btn-primary"
               >
                 Back to support centre
@@ -513,75 +582,72 @@ export default function SupportTicketDetails({ activeRole = "customer" }) {
             </div>
           </div>
         </main>
-      </DashboardLayout>
+      </WorkspacePage>
     );
   }
 
   return (
-    <DashboardLayout>
-      <main className="erander-container space-y-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
-        {/* SUB-PAGE HEADER — no hero, compact */}
-        <motion.div {...sectionReveal(0)} className="space-y-3">
-          <button
-            type="button"
-            onClick={() => navigate("/dashboard/support")}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--erander-text-muted)] transition hover:text-[var(--erander-brand)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] focus-visible:ring-offset-2 rounded-md"
-          >
-            <ArrowLeft size={14} aria-hidden="true" />
-            Back to support centre
-          </button>
+    <WorkspacePage size="full">
+      <main className="erander-container space-y-4 px-0 pb-5 sm:px-2 lg:px-4 lg:pb-8">
+        {/* HEADER */}
+        <motion.header {...sectionReveal(0)} className="space-y-3">
 
-          <div className="flex flex-wrap items-start justify-between gap-3">
+
+          <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[var(--erander-success-dark)]">
                 {ticket.ticket_number ?? "Support ticket"}
               </p>
-              <h1 className="mt-1 break-words text-xl font-extrabold leading-tight tracking-tight text-[var(--erander-brand)] sm:text-2xl">
+              <h1 className="mt-0.5 line-clamp-2 break-words text-lg font-extrabold leading-snug tracking-tight text-[var(--erander-brand)] sm:text-2xl">
                 {ticket.subject}
               </h1>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <SupportStatusBadge status={ticket.status} />
-              <PriorityBadge priority={ticket.priority} />
-              <button
-                type="button"
-                onClick={() => loadTicket({ silent: true })}
-                disabled={refreshing}
-                aria-label="Refresh conversation"
-                title="Refresh"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--erander-border)] bg-white text-[var(--erander-text-muted)] transition hover:bg-[var(--erander-surface-muted)] hover:text-[var(--erander-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] disabled:opacity-60"
-              >
-                <RefreshCw
-                  size={14}
-                  aria-hidden="true"
-                  className={refreshing ? "animate-spin" : ""}
-                />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => loadTicket({ silent: true })}
+              disabled={refreshing}
+              aria-label="Refresh conversation"
+              title="Refresh"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--erander-border)] bg-surface-white text-[var(--erander-text-muted)] transition hover:bg-[var(--erander-surface-muted)] hover:text-[var(--erander-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] disabled:opacity-60"
+            >
+              <RefreshCw size={14} aria-hidden="true" className={refreshing ? "animate-spin" : ""} />
+            </button>
           </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <SupportStatusBadge status={ticket.status} />
+            <PriorityBadge priority={ticket.priority} />
+            <Chip icon={Tag}>{getCategoryLabel(ticket.category)}</Chip>
+            <span className="hidden items-center gap-1.5 px-1 text-[11px] font-semibold text-[var(--erander-text-muted)] sm:inline-flex">
+              <CalendarDays size={12} aria-hidden="true" />
+              Created {formatSupportDate(ticket.created_at)}
+            </span>
+          </div>
+        </motion.header>
+
+        <motion.div {...sectionReveal(1)}>
+          <MobileInfo ticket={ticket} />
         </motion.div>
 
         <motion.div
-          {...sectionReveal(1)}
-          className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]"
+          {...sectionReveal(2)}
+          className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-5"
         >
           {/* CONVERSATION */}
           <section
             aria-label="Support conversation"
-            className="flex h-[min(76dvh,700px)] min-h-[460px] flex-col overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-white shadow-[var(--shadow-erander-card)]"
+            className="flex h-[min(74dvh,720px)] min-h-[420px] min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-surface-white shadow-[var(--shadow-erander-card)]"
           >
-            <div className="flex shrink-0 items-center gap-3 border-b border-[var(--erander-border-soft)] px-5 py-3.5 sm:px-6">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-signal)]">
-                <MessageCircle size={17} aria-hidden="true" />
+            <div className="flex shrink-0 items-center gap-2.5 border-b border-[var(--erander-border-soft)] px-4 py-3 sm:px-5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--erander-brand)] text-[var(--erander-action)]">
+                <MessageCircle size={15} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
-                <h2 className="text-sm font-extrabold text-[var(--erander-text)]">Conversation</h2>
-                <p className="text-xs text-[var(--erander-text-muted)]">
-                  With the ERANDER support team
-                </p>
+                <h2 className="text-[13px] font-extrabold leading-4 text-[var(--erander-text)]">Conversation</h2>
+                <p className="truncate text-[11px] text-[var(--erander-text-muted)]">With the ERANDER support team</p>
               </div>
-              <span className="rounded-full bg-[var(--erander-action-soft)] px-2.5 py-1 text-[11px] font-extrabold tabular-nums text-[var(--erander-success-dark)]">
+              <span className="shrink-0 rounded-full bg-[var(--erander-action-soft)] px-2.5 py-1 text-[11px] font-extrabold tabular-nums text-[var(--erander-success-dark)]">
                 {messages.length} {messages.length === 1 ? "message" : "messages"}
               </span>
             </div>
@@ -589,7 +655,7 @@ export default function SupportTicketDetails({ activeRole = "customer" }) {
             <div
               ref={scrollRef}
               aria-live="polite"
-              className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[var(--erander-surface)]/40 px-4 py-5 sm:px-6"
+              className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[color-mix(in_srgb,var(--erander-surface)_40%,transparent)] px-3 py-4 sm:px-5"
             >
               {messages.length === 0 ? (
                 <ConversationEmptyState />
@@ -598,7 +664,7 @@ export default function SupportTicketDetails({ activeRole = "customer" }) {
                   {timeline.map(({ item, showDay, showName, showAvatar }) => (
                     <Fragment key={item.id}>
                       {showDay && <DaySeparator value={item.created_at} />}
-                      <div className={showName ? "pt-3" : ""}>
+                      <div className={showName ? "pt-2.5" : ""}>
                         <MessageBubble
                           message={item}
                           isOwnMessage={item.sender_type !== "admin"}
@@ -613,26 +679,26 @@ export default function SupportTicketDetails({ activeRole = "customer" }) {
             </div>
 
             {isClosed ? (
-              <div className="shrink-0 border-t border-[var(--erander-border-soft)] p-4">
-                <div className="flex flex-col gap-4 rounded-2xl bg-[var(--erander-surface-muted)]/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-start gap-3">
+              <div className="shrink-0 border-t border-[var(--erander-border-soft)] p-3 sm:p-4">
+                <div className="flex flex-col gap-3 rounded-2xl bg-[var(--erander-surface-muted)] p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-2.5">
                     <CheckCircle2
-                      size={19}
+                      size={18}
                       className="mt-0.5 shrink-0 text-[var(--erander-success-dark)]"
                       aria-hidden="true"
                     />
                     <div>
-                      <p className="text-sm font-extrabold text-[var(--erander-text)]">
-                        This ticket has been {ticket.status}.
+                      <p className="text-[13px] font-extrabold capitalize text-[var(--erander-text)]">
+                        This ticket is {ticket.status}.
                       </p>
-                      <p className="mt-0.5 text-sm leading-6 text-[var(--erander-text-muted)]">
+                      <p className="mt-0.5 text-xs leading-5 text-[var(--erander-text-muted)]">
                         It no longer accepts messages. If you need more help, create a new ticket.
                       </p>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => navigate("/dashboard/support/new")}
+                    onClick={() => navigate(ws.routes.newSupportTicket)}
                     className="btn-green shrink-0"
                   >
                     Create a new ticket
@@ -642,102 +708,61 @@ export default function SupportTicketDetails({ activeRole = "customer" }) {
             ) : (
               <form
                 onSubmit={handleSubmit}
-                className="shrink-0 border-t border-[var(--erander-border-soft)] p-3 sm:p-4"
+                className="shrink-0 border-t border-[var(--erander-border-soft)] p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:p-3"
               >
                 <label htmlFor="support-message" className="sr-only">
                   Your message
                 </label>
 
-                <div className="flex items-end gap-2 rounded-3xl border border-[var(--erander-border)] bg-white p-2 pl-4 transition focus-within:border-[var(--erander-action)] focus-within:shadow-[var(--ring-action)]">
+                <div className="flex items-end gap-2 rounded-3xl border border-[var(--erander-border)] bg-surface-white p-1.5 pl-4 transition focus-within:border-[var(--erander-action)] focus-within:shadow-[var(--ring-action)]">
                   <textarea
                     id="support-message"
                     ref={textareaRef}
                     value={message}
                     onChange={(event) => setMessage(event.target.value)}
                     onKeyDown={handleKeyDown}
-                    rows={2}
+                    rows={1}
                     maxLength={MAX_LENGTH}
                     disabled={sending}
                     placeholder="Write your message"
-                    className="max-h-40 min-h-11 flex-1 resize-none bg-transparent py-2.5 text-sm leading-6 text-[var(--erander-text)] outline-none placeholder:text-[var(--erander-text-subtle)] disabled:opacity-60"
+                    className="max-h-40 min-h-10 flex-1 resize-none bg-transparent py-2 text-sm leading-6 text-[var(--erander-text)] outline-none placeholder:text-[var(--erander-text-subtle)] disabled:opacity-60"
                   />
 
                   <button
                     type="submit"
                     disabled={!message.trim() || sending}
                     aria-label={sending ? "Sending message" : "Send message"}
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--erander-action)] text-[var(--erander-brand)] transition hover:bg-[var(--erander-action-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--erander-action)] text-[var(--erander-brand)] transition hover:bg-[var(--erander-action-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {sending ? (
-                      <Loader2 size={17} className="animate-spin" aria-hidden="true" />
+                      <Loader2 size={16} className="animate-spin" aria-hidden="true" />
                     ) : (
-                      <Send size={16} aria-hidden="true" />
+                      <Send size={15} aria-hidden="true" />
                     )}
                   </button>
                 </div>
 
-                <p className="mt-2 px-2 text-[11px] tabular-nums text-[var(--erander-text-subtle)]">
-                  <span className="hidden sm:inline">Ctrl + Enter to send</span>
-                  {message.length >= COUNTER_THRESHOLD && (
-                    <span className="sm:ml-2">
-                      {message.length}/{MAX_LENGTH}
-                    </span>
-                  )}
-                </p>
+                {(
+                  <p className="mt-1.5 flex items-center justify-between px-3 text-[11px] tabular-nums text-[var(--erander-text-subtle)]">
+                    <span className="hidden sm:inline">Ctrl + Enter to send</span>
+                    {message.length >= COUNTER_THRESHOLD ? (
+                      <span className="ml-auto">
+                        {message.length}/{MAX_LENGTH}
+                      </span>
+                    ) : null}
+                  </p>
+                )}
               </form>
             )}
           </section>
 
-          {/* SIDEBAR */}
-          <aside className="space-y-4 lg:sticky lg:top-4">
+          {/* SIDEBAR — large screens only; phones use the fold-away panel above the chat */}
+          <aside className="hidden space-y-4 lg:sticky lg:top-4 lg:block">
             <CollapsibleRequest description={ticket.description} />
-
-            <section className="rounded-2xl border border-[var(--erander-border)] bg-white p-5 shadow-[var(--shadow-erander-card)]">
-              <h2 className="mb-4 text-sm font-extrabold text-[var(--erander-text)]">
-                Ticket details
-              </h2>
-              <dl className="divide-y divide-[var(--erander-border-soft)]">
-                <DetailRow icon={Tag} label="Category">
-                  {getCategoryLabel(ticket.category)}
-                </DetailRow>
-                <DetailRow icon={ShieldCheck} label="Request type">
-                  {ticket.ticket_type === "issue" ? "Errand issue" : "General support"}
-                </DetailRow>
-                <DetailRow icon={CalendarDays} label="Created">
-                  {formatSupportDate(ticket.created_at, true)}
-                </DetailRow>
-                <DetailRow icon={Clock3} label="Last updated">
-                  {formatSupportDate(ticket.updated_at, true)}
-                </DetailRow>
-              </dl>
-            </section>
-
-            <section className="rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-action-soft)]/60 p-5">
-              <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[var(--erander-success-dark)] shadow-sm">
-                  <ShieldCheck size={18} aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-extrabold text-[var(--erander-brand)]">
-                    Safe &amp; private
-                  </h3>
-                  <p className="mt-1 text-xs leading-5 text-[var(--erander-success-dark)]">
-                    Your conversation is only visible to you and the ERANDER support team.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => navigate("/dashboard/support")}
-                    className="mt-3 inline-flex items-center gap-1 text-xs font-extrabold text-[var(--erander-brand)] underline-offset-4 hover:underline"
-                  >
-                    All support tickets
-                    <ChevronRight size={12} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            </section>
+            <TicketDetails ticket={ticket} />
           </aside>
         </motion.div>
       </main>
-    </DashboardLayout>
+    </WorkspacePage>
   );
 }

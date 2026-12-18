@@ -14,6 +14,10 @@ import {
   verifyPayment,
 } from "@/services/payments/paymentsApi";
 
+import { setActiveScope } from "@/services/workspaceScope";
+import { businessWorkspace } from "@/workspaces/business";
+import { personalWorkspace } from "@/workspaces/personal";
+
 const PENDING_PAYMENT_KEY = "erander.pendingPayment";
 
 function readPendingPayment() {
@@ -61,6 +65,11 @@ function clearPendingPayment() {
 
 export default function PaymentCallbackPage() {
   const navigate = useNavigate();
+  // The provider redirects the browser here, outside any workspace. The scope
+  // saved when checkout started decides which session verifies the payment.
+  const savedScope = readPendingPayment()?.scope === "business" ? "business" : "personal";
+  setActiveScope(savedScope);
+  const routes = (savedScope === "business" ? businessWorkspace : personalWorkspace).routes;
   const [searchParams] = useSearchParams();
 
   const returnedReference =
@@ -198,30 +207,25 @@ export default function PaymentCallbackPage() {
 
   const goToErrand = () => {
     if (pendingPayment?.errandId) {
-      navigate(
-        `/dashboard/erands/${encodeURIComponent(
-          pendingPayment.errandId,
-        )}`,
-        { replace: true },
-      );
+      navigate(routes.errand(pendingPayment.errandId), { replace: true });
       return;
     }
 
-    navigate("/dashboard/erands", { replace: true });
+    navigate(routes.errands, { replace: true });
   };
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-10 sm:px-6">
+    <main className="min-h-screen bg-surface-muted px-4 py-10 sm:px-6">
       <div className="mx-auto flex min-h-[70vh] max-w-lg items-center justify-center">
-        <section className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <section className="w-full rounded-2xl border border-line bg-surface-white p-6 shadow-sm sm:p-8">
           <div className="mb-6 flex justify-center">
             <div
               className={`flex h-16 w-16 items-center justify-center rounded-full ${
                 status === "success"
-                  ? "bg-emerald-100 text-emerald-700"
+                  ? "bg-success-soft text-success-dark"
                   : status === "verifying"
-                    ? "bg-blue-100 text-blue-700"
-                    : "bg-amber-100 text-amber-700"
+                    ? "bg-info-soft text-info-text"
+                    : "bg-warning-soft text-warning-text"
               }`}
             >
               {status === "success" ? (
@@ -235,7 +239,7 @@ export default function PaymentCallbackPage() {
           </div>
 
           <div className="text-center">
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            <h1 className="text-2xl font-semibold tracking-tight text-content">
               {status === "success"
                 ? "Payment verified"
                 : status === "verifying"
@@ -243,24 +247,24 @@ export default function PaymentCallbackPage() {
                   : "Payment not confirmed yet"}
             </h1>
 
-            <p className="mt-3 text-sm leading-6 text-slate-600">
+            <p className="mt-3 text-sm leading-6 text-content-muted">
               {message}
             </p>
           </div>
 
           {returnedReference && (
-            <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            <div className="mt-6 rounded-xl border border-line bg-surface-muted p-4">
+              <p className="text-xs font-medium uppercase tracking-wide text-content-muted">
                 Paystack reference
               </p>
 
-              <p className="mt-2 break-all font-mono text-sm text-slate-800">
+              <p className="mt-2 break-all font-mono text-sm text-content">
                 {returnedReference}
               </p>
             </div>
           )}
 
-          <div className="mt-6 flex items-start gap-3 rounded-xl bg-blue-50 p-4 text-sm text-blue-900">
+          <div className="mt-6 flex items-start gap-3 rounded-xl bg-info-soft p-4 text-sm text-info-text">
             <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" />
             <p className="leading-6">
               ERANDER checks payment transactions with the provider.
@@ -275,7 +279,7 @@ export default function PaymentCallbackPage() {
                 type="button"
                 onClick={() => void runVerification()}
                 disabled={isRetrying}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 font-medium text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-action-hover px-4 py-3 font-medium text-content-inverse transition hover:bg-success-dark disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isRetrying ? (
                   <LoaderCircle className="h-5 w-5 animate-spin" />
@@ -293,7 +297,7 @@ export default function PaymentCallbackPage() {
               <button
                 type="button"
                 onClick={goToErrand}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 font-medium text-white transition hover:bg-emerald-700"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-action-hover px-4 py-3 font-medium text-content-inverse transition hover:bg-success-dark"
               >
                 Check errand funding status
                 <ArrowLeft className="h-5 w-5 rotate-180" />
@@ -304,7 +308,7 @@ export default function PaymentCallbackPage() {
               <button
                 type="button"
                 onClick={goToErrand}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 font-medium text-slate-700 transition hover:bg-slate-50"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface-white px-4 py-3 font-medium text-content transition hover:bg-surface-muted"
               >
                 <ArrowLeft className="h-5 w-5" />
                 Open errand funding page

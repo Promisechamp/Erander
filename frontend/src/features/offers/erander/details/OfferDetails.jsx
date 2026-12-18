@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CounterProposalModal } from "@/features/negotiation";
+import { editLatestProposal } from "@/services/offers/offersApi";
 import { useParams } from "react-router-dom";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import {
   AlertCircle,
-  Check,
   CheckCircle2,
   Clock3,
-  Copy,
   Hourglass,
-  LifeBuoy,
-  Loader2,
   MessageCircle,
   RefreshCw,
   Send,
   ShieldCheck,
+  Star,
   Wallet,
   XCircle,
 } from "lucide-react";
@@ -24,7 +23,10 @@ import Modal from "@/components/Modal";
 import SecurityDepositFundingModal from "@/components/SecurityDepositFundingModal";
 
 import { getErrandById } from "@/services/errands/errandsApi";
-import { getMyErandOffers } from "@/services/offers/offersApi";
+import { getMyErandOffers, acceptErandOffer, respondToOfferNegotiation } from "@/services/offers/offersApi";
+import { getLatestNegotiationProposerRole } from "@/features/offers/negotiationUtils";
+import { NegotiationHistoryTab, getNegotiationRoundCount } from "@/features/negotiation";
+import { submitUserReview, getMyErrandReview } from "@/services/profiles/profilesApi";
 import {
   getErrandFundingSummary,
   getFundReleaseRequest,
@@ -39,7 +41,20 @@ import EranderCategoryWorkspace from "../../../errands/erander/EranderCategoryWo
 import ProgressTracker from "../../../errands/shared/ProgressTracker";
 import ErrandChatExecutionGuide from "../../../errands/shared/ErrandChatExecutionGuide";
 import ErrandCompletionActions from "../../../errands/shared/ErrandCompletionActions";
+import ProcurementExecutionPanel from "../../../errands/shared/ProcurementExecutionPanel";
 import StatusBadge from "../../../errands/shared/StatusBadge";
+import {
+  ActionButton,
+  ActionCard,
+  Card,
+  DetailsHeader,
+  DetailsSkeleton,
+  NextStepCard,
+  SecurityDepositCard,
+  SoftNotice,
+  reveal,
+  tabMotion,
+} from "../../../errands/shared/ErrandDetailsKit";
 import {
   ActivitySection,
   EMPTY_RELEASE,
@@ -72,471 +87,9 @@ import CreateSupportTicket from "@/pages/support/CreateSupportTicket";
 
 const ROLE = "erander";
 
-const BTN =
-  "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
-
-const BTN_GREEN = `${BTN} bg-brand-green text-brand shadow-sm hover:brightness-95 active:scale-[0.98]`;
-
-const BTN_NAVY = `${BTN} bg-brand text-content-inverse shadow-sm hover:opacity-90 active:scale-[0.98]`;
-
-const BTN_GHOST = `${BTN} border border-line bg-surface-white text-content-muted hover:border-line-strong hover:bg-surface-muted hover:text-content`;
-
-const CARD =
-  "rounded-2xl border border-line bg-surface-white shadow-erander-card";
-
-const EYEBROW =
-  "text-[11px] font-extrabold uppercase tracking-[0.14em] text-content-subtle";
-
-const NEXT_TONE = {
-  success: "bg-brand-pale text-success-dark",
-  attention: "bg-amber-50 text-amber-700",
-  danger: "bg-rose-50 text-rose-600",
-  neutral: "bg-surface-muted text-content-muted",
-};
-
-const EASE = [0.22, 1, 0.36, 1];
-
-const sectionReveal = (i = 0) => ({
-  initial: { opacity: 0, y: 14 },
-  animate: { opacity: 1, y: 0 },
-  transition: {
-    duration: 0.42,
-    delay: 0.035 + i * 0.045,
-    ease: EASE,
-  },
-});
-
-const tabMotion = {
-  initial: { opacity: 0, y: 8 },
-  animate: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.25, ease: EASE },
-  },
-  exit: {
-    opacity: 0,
-    y: -6,
-    transition: { duration: 0.15, ease: "easeIn" },
-  },
-};
-
 /* -------------------------------------------------------------------------- */
-/*                              SKELETON PIECES                               */
+/*                               FUNDING GUIDE                                */
 /* -------------------------------------------------------------------------- */
-
-function SkeletonBlock({ className = "", rounded = "rounded-lg" }) {
-  const reduce = useReducedMotion();
-
-  return (
-    <div
-      className={`relative overflow-hidden bg-surface-muted ${rounded} ${className}`}
-      aria-hidden="true"
-    >
-      {!reduce && (
-        <motion.div
-          className="absolute inset-0"
-          style={{
-            background:
-              "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.75) 50%, transparent 100%)",
-          }}
-          initial={{ x: "-100%" }}
-          animate={{ x: "100%" }}
-          transition={{
-            duration: 1.7,
-            repeat: Infinity,
-            ease: "easeInOut",
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-function SkeletonCircle({ className = "" }) {
-  return (
-    <SkeletonBlock className={className} rounded="rounded-full" />
-  );
-}
-
-function PageSkeleton() {
-  return (
-    <div className="space-y-5 p-3" role="status" aria-label="Loading offer details">
-      {/* Header */}
-      <section className={`${CARD} p-5 sm:p-6`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <SkeletonBlock className="h-6 w-28" rounded="rounded-full" />
-            <SkeletonBlock className="h-3 w-36" />
-          </div>
-
-          <div className="flex gap-2">
-            <SkeletonBlock className="h-10 w-24" rounded="rounded-xl" />
-            <SkeletonBlock className="h-10 w-24" rounded="rounded-xl" />
-          </div>
-        </div>
-
-        <div className="mt-5 space-y-3">
-          <SkeletonBlock className="h-3 w-24" />
-          <SkeletonBlock className="h-8 w-2/3 max-w-lg" />
-          <SkeletonBlock className="h-4 w-full max-w-xl" />
-        </div>
-
-        <div className="mt-6 grid grid-cols-2 divide-x divide-y divide-line border-t border-line pt-4 sm:grid-cols-4 sm:divide-y-0">
-          {[0, 1, 2, 3].map((item) => (
-            <div key={item} className="space-y-2 px-3 py-3 first:pl-0 sm:py-1">
-              <SkeletonBlock className="h-3 w-20" />
-              <SkeletonBlock className="h-5 w-28" />
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Next step */}
-      <section className={`${CARD} flex gap-4 border-l-4 border-l-brand-green p-5 sm:p-6`}>
-        <SkeletonCircle className="h-11 w-11 shrink-0" />
-        <div className="min-w-0 flex-1 space-y-2">
-          <SkeletonBlock className="h-3 w-20" />
-          <SkeletonBlock className="h-5 w-52" />
-          <SkeletonBlock className="h-3 w-full max-w-md" />
-        </div>
-        <SkeletonBlock className="hidden h-10 w-36 rounded-xl sm:block" />
-      </section>
-
-      {/* Chat */}
-      <section className={`${CARD} flex items-center gap-4 p-5`}>
-        <SkeletonCircle className="h-11 w-11 shrink-0" />
-        <div className="flex-1 space-y-2">
-          <SkeletonBlock className="h-4 w-40" />
-          <SkeletonBlock className="h-3 w-full max-w-sm" />
-        </div>
-        <SkeletonBlock className="hidden h-10 w-36 rounded-xl sm:block" />
-      </section>
-
-      {/* Progress */}
-      <section className={`${CARD} p-5 sm:p-6`}>
-        <SkeletonBlock className="mb-5 h-4 w-36" />
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          {[0, 1, 2, 3].map((item) => (
-            <div key={item} className="flex flex-col items-center gap-2">
-              <SkeletonCircle className="h-10 w-10" />
-              <SkeletonBlock className="h-3 w-20" />
-            </div>
-          ))}
-        </div>
-        <SkeletonBlock className="mt-5 h-1.5 w-full" rounded="rounded-full" />
-      </section>
-
-      {/* Tabs and content */}
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0 space-y-4">
-          <div className="flex gap-2 overflow-hidden">
-            {[0, 1, 2, 3, 4].map((item) => (
-              <SkeletonBlock
-                key={item}
-                className="h-9 w-20 shrink-0"
-                rounded="rounded-xl"
-              />
-            ))}
-          </div>
-
-          <section className={`${CARD} space-y-4 p-5 sm:p-6`}>
-            <SkeletonBlock className="h-5 w-1/3" />
-            <SkeletonBlock className="h-3 w-full" />
-            <SkeletonBlock className="h-3 w-11/12" />
-            <SkeletonBlock className="h-3 w-4/5" />
-            <SkeletonBlock className="h-3 w-10/12" />
-            <SkeletonBlock className="h-3 w-2/3" />
-          </section>
-        </div>
-
-        <aside className="space-y-4">
-          {[0, 1, 2, 3].map((item) => (
-            <section key={item} className={`${CARD} space-y-3 p-5`}>
-              <SkeletonBlock className="h-4 w-1/2" />
-              <SkeletonBlock className="h-3 w-3/4" />
-              <SkeletonBlock className="h-3 w-2/3" />
-            </section>
-          ))}
-        </aside>
-      </div>
-
-      <span className="sr-only">Loading offer details…</span>
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/*                              HEADER COMPONENTS                             */
-/* -------------------------------------------------------------------------- */
-
-function Stat({ label, value, progress, index = 0 }) {
-  return (
-    <div
-      className={`min-w-0 px-3 py-3 first:pl-0 ${
-        index > 0 ? "sm:border-l sm:border-line sm:pl-5" : ""
-      }`}
-    >
-      <dt className="truncate text-xs font-semibold text-content-muted">
-        {label}
-      </dt>
-
-      <dd className="mt-1 flex min-w-0 items-center gap-2 truncate text-base font-extrabold tabular-nums text-content">
-        {value}
-      </dd>
-
-      {typeof progress === "number" && (
-        <div
-          className="mt-2 h-1.5 overflow-hidden rounded-full bg-line"
-          role="progressbar"
-          aria-label={label}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(progress)}
-        >
-          <motion.div
-            className="h-full rounded-full bg-brand-green"
-            initial={{ width: 0 }}
-            animate={{
-              width: `${Math.min(100, Math.max(0, progress))}%`,
-            }}
-            transition={{ duration: 0.8, ease: EASE, delay: 0.1 }}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
-
-function OfferHeader({
-  errand,
-  subtitle,
-  stats,
-  copied,
-  refreshing,
-  onCopy,
-  onRefresh,
-  onHelp,
-}) {
-  return (
-    <header className={`${CARD} p-5 sm:p-6`}>
-      {/* Reference and actions */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {errand.reference_code && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg bg-brand-pale px-2.5 py-1.5 text-xs font-extrabold text-success-dark">
-              Ref {errand.reference_code}
-
-              {errand.id && (
-                <button
-                  type="button"
-                  onClick={onCopy}
-                  aria-label="Copy errand ID"
-                  title="Copy errand ID"
-                  className="inline-flex h-5 w-5 items-center justify-center rounded-md transition hover:bg-white/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                >
-                  <AnimatePresence mode="wait" initial={false}>
-                    {copied ? (
-                      <motion.span
-                        key="check"
-                        initial={{ scale: 0.7, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={{ scale: 0.7, opacity: 0 }}
-                        className="inline-flex"
-                      >
-                        <Check size={12} strokeWidth={3} />
-                      </motion.span>
-                    ) : (
-                      <motion.span
-                        key="copy"
-                        initial={{ scale: 0.7, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={{ scale: 0.7, opacity: 0 }}
-                        className="inline-flex"
-                      >
-                        <Copy size={12} />
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
-                </button>
-              )}
-            </span>
-          )}
-
-          {errand.created_at && (
-            <span className="text-xs font-medium text-content-muted">
-              Created {formatDateTime(errand.created_at)}
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={refreshing}
-            aria-label="Refresh errand details"
-            className={BTN_GHOST}
-          >
-            <RefreshCw
-              size={15}
-              aria-hidden="true"
-              className={refreshing ? "animate-spin" : ""}
-            />
-            <span className="hidden sm:inline">Refresh</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onHelp}
-            className={BTN_GHOST}
-          >
-            <LifeBuoy size={15} aria-hidden="true" />
-            <span className="hidden sm:inline">Get help</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Title */}
-      <div className="mt-5">
-        <p className={EYEBROW}>Offer details</p>
-
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h1 className="min-w-0 break-words text-2xl font-extrabold leading-tight tracking-tight text-brand sm:text-3xl">
-            {errand.title || "Errand details"}
-          </h1>
-
-          <StatusBadge status={errand.status} />
-        </div>
-
-        {subtitle && (
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-content-muted">
-            {subtitle}
-          </p>
-        )}
-      </div>
-
-      {/* Financial summary */}
-      <dl className="mt-6 grid grid-cols-2 divide-x divide-y divide-line border-t border-line pt-3 sm:grid-cols-4 sm:divide-y-0">
-        {stats.map((stat, index) => (
-          <Stat key={stat.label} {...stat} index={index} />
-        ))}
-      </dl>
-    </header>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/*                              ACTION COMPONENTS                             */
-/* -------------------------------------------------------------------------- */
-
-function NextStepCard({ step }) {
-  if (!step) return null;
-
-  const Icon = step.icon;
-
-  return (
-    <section
-      aria-label="Next step"
-      className={`${CARD} flex flex-col gap-4 border-l-4 border-l-brand-green p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6`}
-    >
-      <div className="flex min-w-0 items-start gap-3.5">
-        <span
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${NEXT_TONE[step.tone]}`}
-        >
-          <Icon size={20} aria-hidden="true" />
-        </span>
-
-        <div className="min-w-0">
-          <p className={EYEBROW}>Next step</p>
-
-          <h2 className="mt-1 text-base font-extrabold tracking-tight text-content">
-            {step.title}
-          </h2>
-
-          <p className="mt-1 max-w-xl text-sm leading-6 text-content-muted">
-            {step.text}
-          </p>
-        </div>
-      </div>
-
-      {step.action && (
-        <button
-          type="button"
-          onClick={step.action.onClick}
-          disabled={step.action.busy}
-          className={`${BTN_GREEN} shrink-0`}
-        >
-          {step.action.busy ? (
-            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-          ) : (
-            <Send size={16} aria-hidden="true" />
-          )}
-
-          {step.action.busy
-            ? step.action.busyLabel
-            : step.action.label}
-        </button>
-      )}
-    </section>
-  );
-}
-
-function MessageCard({ name, onOpen }) {
-  return (
-    <section
-      aria-label="Message the customer"
-      className={`${CARD} flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-5`}
-    >
-      <div className="flex min-w-0 items-start gap-3.5">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-pale text-brand">
-          <MessageCircle size={20} aria-hidden="true" />
-        </span>
-
-        <div className="min-w-0">
-          <h2 className="text-base font-extrabold tracking-tight text-content">
-            Talk to {name || "the customer"}
-          </h2>
-
-          <p className="mt-1 max-w-xl text-sm leading-6 text-content-muted">
-            Keep questions, updates and errand communication in one conversation.
-          </p>
-        </div>
-      </div>
-
-      <button
-        type="button"
-        onClick={onOpen}
-        className={`${BTN_NAVY} shrink-0`}
-      >
-        <Send size={15} aria-hidden="true" />
-        Message customer
-      </button>
-    </section>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/*                              NOTICE COMPONENTS                             */
-/* -------------------------------------------------------------------------- */
-
-function SoftNotice({ children }) {
-  return (
-    <div
-      role="alert"
-      className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4"
-    >
-      <AlertCircle
-        size={18}
-        className="mt-0.5 shrink-0 text-amber-700"
-        aria-hidden="true"
-      />
-
-      <p className="min-w-0 flex-1 text-sm leading-6 text-amber-900">
-        {children} Some of the latest information may not be available.
-      </p>
-    </div>
-  );
-}
 
 function HowItWorks() {
   const steps = [
@@ -547,28 +100,28 @@ function HowItWorks() {
   ];
 
   return (
-    <section className={`${CARD} p-5`}>
-      <h2 className="flex items-center gap-2 text-sm font-extrabold text-brand">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-pale text-success-dark">
+    <Card className="p-5">
+      <h2 className="flex items-center gap-2.5 text-sm font-extrabold text-[var(--erander-text)]">
+        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--erander-action-soft)] text-[var(--erander-success-dark)]">
           <ShieldCheck size={17} aria-hidden="true" />
         </span>
         How errand funding works
       </h2>
 
-      <ol className="mt-4 space-y-3">
+      <ol className="mt-4 space-y-3.5">
         {steps.map((text, index) => (
           <li key={text} className="flex items-start gap-3">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-brand-pale text-xs font-extrabold text-success-dark">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--erander-action-soft)] text-xs font-extrabold text-[var(--erander-success-dark)]">
               {index + 1}
             </span>
 
-            <span className="pt-0.5 text-sm leading-6 text-content-muted">
+            <span className="pt-0.5 text-sm leading-6 text-[var(--erander-text-muted)]">
               {text}
             </span>
           </li>
         ))}
       </ol>
-    </section>
+    </Card>
   );
 }
 
@@ -600,6 +153,14 @@ export default function OfferDetails({ onRaiseTicket }) {
 		
 		const [supportOpen, setSupportOpen] = useState(false);
   const [supportErrand, setSupportErrand] = useState(null);
+  const [reviewRating,setReviewRating]=useState(5);
+  const [reviewFeedback,setReviewFeedback]=useState("");
+  const [reviewSaving,setReviewSaving]=useState(false);
+  const [reviewSubmitted,setReviewSubmitted]=useState(false);
+  const [negotiationSaving,setNegotiationSaving]=useState(false);
+  const [revisionOpen,setRevisionOpen]=useState(false);
+  const [revisionItems,setRevisionItems]=useState([]);
+  const [revisionFees,setRevisionFees]=useState({service:"0",delivery:"0",other:"0",message:""});
 
 
   const loadErrand = useCallback(
@@ -708,6 +269,91 @@ export default function OfferDetails({ onRaiseTicket }) {
   useEffect(() => {
     loadErrand();
   }, [loadErrand]);
+
+  useEffect(()=>{
+    let active=true;
+    if(!errand?.id||String(errand.status||"").toLowerCase()!=="completed"){setReviewSubmitted(false);return undefined;}
+    getMyErrandReview(errand.id).then((result)=>{const review=result?.data?.review??null;if(active&&review){setReviewSubmitted(true);setReviewRating(Number(review.rating)||5);setReviewFeedback(review.feedback||"");}}).catch(()=>{});
+    return()=>{active=false;};
+  },[errand?.id,errand?.status]);
+
+  useEffect(() => {
+    if (!myOffer) return;
+    const currentItems = Array.isArray(myOffer.items) ? myOffer.items : (Array.isArray(myOffer.offer_items) ? myOffer.offer_items : []);
+    setRevisionItems(currentItems.map((item) => ({
+      erand_item_id: item.erand_item_id || item.id,
+      item_name: item.item_name || "Errand item",
+      proposed_quantity: String(item.proposed_quantity ?? item.quantity ?? 1),
+      proposed_unit_price: String(item.proposed_unit_price ?? 0),
+      notes: item.notes || "",
+    })));
+    setRevisionFees({
+      service: String(myOffer.proposed_service_fee ?? 0),
+      delivery: String(myOffer.proposed_delivery_fee ?? 0),
+      other: String(myOffer.proposed_other_fees ?? 0),
+      message: "",
+    });
+  }, [myOffer?.id, myOffer?.negotiation_version]);
+
+  const acceptCustomerProposal = async () => {
+    if (!myOffer?.id || negotiationSaving) return;
+    setNegotiationSaving(true);
+    try {
+      await acceptErandOffer(myOffer.id);
+      toast.success("You accepted the customer's latest proposal. The agreement is confirmed.");
+      await loadErrand({ silent: true });
+    } catch (e) { toast.error(e?.message || "Unable to accept the customer's proposal."); }
+    finally { setNegotiationSaving(false); }
+  };
+
+  const [editLatestOpen, setEditLatestOpen] = useState(false);
+
+  // Sends a new counter proposal (when the customer sent the latest one).
+  const submitRevision = async (terms) => {
+    if (!myOffer?.id || negotiationSaving) return;
+    setNegotiationSaving(true);
+    try {
+      await respondToOfferNegotiation(myOffer.id, { action: "revise", terms });
+      toast.success("Your revised proposal has been sent to the customer.");
+      setRevisionOpen(false);
+      await loadErrand({ silent: true });
+    } catch (e) { toast.error(e?.message || "Unable to send your revised proposal."); }
+    finally { setNegotiationSaving(false); }
+  };
+
+  // Edits your own latest counter before the customer has replied.
+  const submitLatestEdit = async (terms) => {
+    if (!myOffer?.id || negotiationSaving) return;
+    setNegotiationSaving(true);
+    try {
+      await editLatestProposal(myOffer.id, terms);
+      toast.success("Your latest proposal was updated.");
+      setEditLatestOpen(false);
+      await loadErrand({ silent: true });
+    } catch (e) { toast.error(e?.message || "Unable to update your proposal."); }
+    finally { setNegotiationSaving(false); }
+  };
+
+  const latestNegotiationProposerRole =
+    getLatestNegotiationProposerRole(myOffer);
+  const customerProposalAwaitingResponse = Boolean(
+    myOffer?.status === "pending" && latestNegotiationProposerRole === "customer"
+  );
+
+  const canEditLatest = Boolean(
+    myOffer?.status === "pending" &&
+    latestNegotiationProposerRole === "erander" &&
+    Array.isArray(myOffer?.negotiation_history) &&
+    myOffer.negotiation_history.length >= 2
+  );
+
+  const submitCustomerReview=async()=>{
+    if(!errand?.id||reviewSaving||reviewSubmitted)return;
+    setReviewSaving(true);
+    try{await submitUserReview({erand_id:errand.id,rating:reviewRating,feedback:reviewFeedback.trim()});setReviewSubmitted(true);toast.success("Thank you for sharing your experience with the customer.");}
+    catch(error){toast.error(error?.message||"Unable to submit your feedback.");}
+    finally{setReviewSaving(false);}
+  };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -841,6 +487,20 @@ export default function OfferDetails({ onRaiseTicket }) {
   );
 
   const customer = useMemo(() => {
+    // Business errands show the business; its public profile is more useful
+    // than the individual who created the errand.
+    const business = errand?.business;
+
+    if (business?.id && business?.name) {
+      return {
+        name: business.name,
+        avatar: business.logo_url || null,
+        username: null,
+        reference: null,
+        profileTo: `/businesses/${business.id}`,
+      };
+    }
+
     const profile =
       errand?.customer ||
       errand?.requested_by_profile ||
@@ -851,11 +511,14 @@ export default function OfferDetails({ onRaiseTicket }) {
 
     if (!name) return null;
 
+    const profileId = profile.id || errand?.requested_by || null;
+
     return {
       name,
       avatar: profile.avatar_url || profile.profile_image || null,
       username: profile.username || null,
       reference: profile.reference_code || null,
+      profileTo: profileId ? `/profiles/${profileId}` : null,
     };
   }, [errand]);
 
@@ -876,7 +539,7 @@ export default function OfferDetails({ onRaiseTicket }) {
   if (loading) {
     return (
       <ErrandPage>
-        <PageSkeleton />
+        <DetailsSkeleton label="Loading offer details" />
       </ErrandPage>
     );
   }
@@ -888,7 +551,7 @@ export default function OfferDetails({ onRaiseTicket }) {
   if (error && !errand) {
     return (
       <ErrandPage>
-        <motion.div {...sectionReveal(0)}>
+        <motion.div {...reveal(0)}>
           <ErrandError
             message={error}
             onRetry={() => loadErrand()}
@@ -1016,7 +679,8 @@ export default function OfferDetails({ onRaiseTicket }) {
       text: "Reserve the full 100% security deposit. You can use your wallet, pay directly through Paystack, or combine both.",
       action: {
         label: "Secure errand",
-        busyLabel: "Loading security deposit",
+        icon: ShieldCheck,
+        busyLabel: "Opening secure checkout",
         busy: false,
         onClick: () => setSecurityDepositOpen(true),
       },
@@ -1042,6 +706,7 @@ export default function OfferDetails({ onRaiseTicket }) {
           : "This errand is funded and your security deposit is secured. Request release of the execution funds before starting the work. The request is reviewed before any transfer starts.",
       action: {
         label: canRetryRelease ? "Retry fund release" : "Request fund release",
+        icon: Send,
         busyLabel: "Submitting request",
         busy: submittingRelease,
         onClick: () => setConfirmOpen(true),
@@ -1148,6 +813,11 @@ export default function OfferDetails({ onRaiseTicket }) {
       count: originalItems.length,
     },
     { value: "proposal", label: "Your offer" },
+    {
+      value: "negotiation",
+      label: "Negotiation",
+      count: myOffer ? getNegotiationRoundCount(myOffer) || undefined : undefined,
+    },
     { value: "payments", label: "Payments" },
     {
       value: "activity",
@@ -1198,10 +868,13 @@ export default function OfferDetails({ onRaiseTicket }) {
 
   return (
     <ErrandPage>
-      <div className="space-y-5 p-3">
+      <div className="space-y-5 p-0">
+						
         {/* Header */}
-        <motion.div {...sectionReveal(0)}>
-          <OfferHeader
+        <motion.div {...reveal(0)}>
+          <DetailsHeader
+            viewer="erander"
+            eyebrow="Your offer"
             errand={errand}
             subtitle={subtitle}
             stats={stats}
@@ -1210,40 +883,106 @@ export default function OfferDetails({ onRaiseTicket }) {
             onCopy={handleCopy}
             onRefresh={() => loadErrand({ silent: true })}
             onHelp={handleRaiseTicket}
+            formatDateTime={formatDateTime}
           />
         </motion.div>
 
         {/* Background refresh warning */}
         {error && (
-          <motion.div {...sectionReveal(1)}>
+          <motion.div {...reveal(1)}>
             <SoftNotice>{error}</SoftNotice>
           </motion.div>
         )}
 
         {/* Next step */}
         {nextStep && (
-          <motion.div {...sectionReveal(2)}>
+          <motion.div {...reveal(2)}>
             <NextStepCard step={nextStep} />
           </motion.div>
         )}
 
+        {Array.isArray(myOffer?.negotiation_history) && myOffer.negotiation_history.length > 0 ? (
+          <motion.section {...reveal(3)} className="rounded-2xl border border-[var(--erander-info-border)] bg-[var(--erander-info-soft)] p-5">
+            <p className="text-[10px] font-extrabold uppercase tracking-wide text-[var(--erander-info-text)]">Negotiation · Version {myOffer.negotiation_version || myOffer.negotiation_history.length}</p>
+            <h2 className="mt-1 text-base font-extrabold text-[var(--erander-text)]">Latest proposed terms</h2>
+            <p className="mt-1 text-xs leading-5 text-[var(--erander-text-muted)]">{latestNegotiationProposerRole === "customer" ? "The customer sent the latest proposal. Accept it or revise it and send it back." : "Your latest proposal is with the customer for review."}</p>
+            <div className="mt-4 space-y-2">{(myOffer.items || []).map((item)=><div key={item.erand_item_id || item.id} className="flex justify-between gap-3 rounded-xl bg-[var(--erander-inverse-70)] p-3 text-xs"><span>{item.item_name || "Errand item"} · Qty {item.proposed_quantity}</span><strong>{formatCurrency(Number(item.proposed_unit_price),myOffer.currency_code||currency)}</strong></div>)}</div>
+            <div className="mt-3 grid grid-cols-2 gap-2 text-xs">{[["Service fee",myOffer.proposed_service_fee],["Delivery fee",myOffer.proposed_delivery_fee],["Other fees",myOffer.proposed_other_fees],["Item total",myOffer.proposed_item_total],["Agreed total",myOffer.proposed_total]].map(([label,value])=><div key={label} className="rounded-xl bg-[var(--erander-inverse-70)] p-3"><p className="text-[10px] text-[var(--erander-text-muted)]">{label}</p><p className="mt-1 font-extrabold">{formatCurrency(Number(value||0),myOffer.currency_code||currency)}</p></div>)}</div>
+          </motion.section>
+        ) : null}
+
+        {customerProposalAwaitingResponse ? (
+          <motion.section {...reveal(3)} className="rounded-2xl border border-[var(--erander-info-border)] bg-[var(--erander-surface)] p-5">
+            <h2 className="text-base font-extrabold text-[var(--erander-text)]">Respond to the customer's latest proposal</h2>
+            <p className="mt-1 text-xs leading-5 text-[var(--erander-text-muted)]">Accept these exact terms to confirm the agreement, or revise the prices and fees and send your proposal back. Only one party needs to accept the latest proposal.</p>
+            <div className="mt-4 flex flex-wrap gap-2"><ActionButton variant="green" loading={negotiationSaving} onClick={acceptCustomerProposal}>Accept customer's proposal</ActionButton><ActionButton variant="secondary" onClick={()=>setRevisionOpen(true)}>Revise proposal</ActionButton></div>
+          </motion.section>
+        ) : null}
+
+        {canEditLatest ? (
+          <motion.section {...reveal(3)} className="rounded-2xl border border-[var(--erander-border-soft)] bg-[var(--erander-surface)] p-5">
+            <h2 className="text-base font-extrabold text-[var(--erander-text)]">Change your latest proposal</h2>
+            <p className="mt-1 text-xs leading-5 text-[var(--erander-text-muted)]">The customer hasn't replied yet, so you can still edit your last counter proposal. Once they respond it is locked.</p>
+            <div className="mt-4"><ActionButton variant="secondary" onClick={()=>setEditLatestOpen(true)}>Edit my latest proposal</ActionButton></div>
+          </motion.section>
+        ) : null}
+
+        <CounterProposalModal
+          open={revisionOpen}
+          onClose={()=>setRevisionOpen(false)}
+          onSubmit={submitRevision}
+          saving={negotiationSaving}
+          currency={myOffer?.currency_code || currency}
+          items={revisionItems}
+          itemsTotal={myOffer?.proposed_item_total}
+          fees={revisionFees}
+          recipientLabel="the customer"
+        />
+        <CounterProposalModal
+          open={editLatestOpen}
+          onClose={()=>setEditLatestOpen(false)}
+          onSubmit={submitLatestEdit}
+          saving={negotiationSaving}
+          currency={myOffer?.currency_code || currency}
+          items={revisionItems}
+          itemsTotal={myOffer?.proposed_item_total}
+          fees={{ ...revisionFees, message: myOffer?.offer_message || "" }}
+          title="Edit your latest proposal"
+          description="Update the terms. The customer will be notified that the proposal changed."
+          submitLabel="Save changes"
+          recipientLabel="the customer"
+        />
+
         {/* Customer conversation */}
         {myOffer?.offered_by && errand?.id && (
-          <motion.div {...sectionReveal(3)}>
-            <MessageCard
-              name={customer?.name}
-              onOpen={() =>
-                openChat({
-                  errandId: errand.id,
-                  eranderId: myOffer.offered_by,
-                })
+          <motion.div {...reveal(3)}>
+            <ActionCard
+              icon={MessageCircle}
+              title={`Talk to ${customer?.name || "the customer"}`}
+              action={
+                <ActionButton
+                  variant="primary"
+                  icon={Send}
+                  spinOnClick
+                  className="w-full sm:w-auto"
+                  onClick={() =>
+                    openChat({
+                      errandId: errand.id,
+                      eranderId: myOffer.offered_by,
+                    })
+                  }
+                >
+                  Message customer
+                </ActionButton>
               }
-            />
+            >
+              Keep questions, updates and errand communication in one conversation.
+            </ActionCard>
           </motion.div>
         )}
 
         {/* Progress */}
-        <motion.div {...sectionReveal(4)}>
+        <motion.div {...reveal(4)}>
           <ProgressTracker
             errand={errand}
             payment={funding}
@@ -1254,8 +993,26 @@ export default function OfferDetails({ onRaiseTicket }) {
           />
         </motion.div>
 
+        {String(errand?.status||"").toLowerCase()==="completed" && errand?.assigned_erander_id===myOffer?.offered_by ? (
+          <motion.section {...reveal(5)} className="rounded-2xl border border-[var(--erander-border-soft)] bg-[var(--erander-surface)] p-5">
+            <div className="flex items-start gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--erander-action-soft)] text-[var(--erander-success-dark)]"><Star size={18}/></span><div><h2 className="text-base font-extrabold text-[var(--erander-text)]">How was your experience with the customer?</h2><p className="mt-1 text-xs leading-5 text-[var(--erander-text-muted)]">Share a fair rating and feedback to help build trust across ERANDER.</p></div></div>
+            {reviewSubmitted?<p className="mt-4 rounded-xl bg-[var(--erander-success-soft)] p-3 text-sm font-bold text-[var(--erander-success-dark)]">Your customer feedback has been submitted.</p>:<div className="mt-4 space-y-3"><div className="flex gap-1">{[1,2,3,4,5].map((value)=><button key={value} type="button" onClick={()=>setReviewRating(value)} aria-label={`${value} stars`} className={`p-1 ${value<=reviewRating?"text-amber-500":"text-[var(--erander-text-subtle)]"}`}><Star size={24} fill={value<=reviewRating?"currentColor":"none"}/></button>)}</div><textarea rows={3} maxLength={2000} value={reviewFeedback} onChange={(e)=>setReviewFeedback(e.target.value)} placeholder="Describe your experience with the customer (optional)" className="w-full rounded-xl border border-[var(--erander-border-soft)] bg-surface-white p-3 text-sm outline-none focus:border-[var(--erander-action)]"/><div className="flex justify-end"><ActionButton variant="green" loading={reviewSaving} onClick={submitCustomerReview}>Submit customer feedback</ActionButton></div></div>}
+          </motion.section>
+        ) : null}
+
         {errand?.assigned_erander_id === myOffer?.offered_by ? (
-          <motion.div {...sectionReveal(5)}>
+          <motion.div {...reveal(5)}>
+            <ProcurementExecutionPanel
+              errand={errand}
+              role="erander"
+              currency={errand?.currency_code || myOffer?.currency_code || "NGN"}
+              onUpdated={() => loadErrand({ silent: true })}
+            />
+          </motion.div>
+        ) : null}
+
+        {errand?.assigned_erander_id === myOffer?.offered_by ? (
+          <motion.div {...reveal(5)}>
             <ErrandCompletionActions
               errand={errand}
               role="erander"
@@ -1268,7 +1025,7 @@ export default function OfferDetails({ onRaiseTicket }) {
         ) : null}
 
         {errand?.assigned_erander_id === myOffer?.offered_by ? (
-          <motion.div {...sectionReveal(5)}>
+          <motion.div {...reveal(5)}>
             <ErrandChatExecutionGuide
               errand={errand}
               role="erander"
@@ -1283,7 +1040,7 @@ export default function OfferDetails({ onRaiseTicket }) {
         ) : null}
 
         {/* Main content and sidebar */}
-        <motion.div {...sectionReveal(5)}>
+        <motion.div {...reveal(5)}>
           <ErrandLayout
             tabs={tabs}
             tab={tab}
@@ -1336,36 +1093,35 @@ export default function OfferDetails({ onRaiseTicket }) {
                   />
                 )}
 
+                {tab === "negotiation" && (
+                  <NegotiationHistoryTab
+                    offers={myOffer ? [myOffer] : []}
+                    currency={currency}
+                    viewerRole="erander"
+                  />
+                )}
+
                 {tab === "payments" && (
                   <>
-                    <section className={`${CARD} p-5 sm:p-6`}>
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex min-w-0 items-start gap-3">
-                          <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${securityDepositSecured ? "bg-brand-pale text-success-dark" : "bg-amber-50 text-amber-700"}`}>
-                            <ShieldCheck size={19} aria-hidden="true" />
-                          </span>
-                          <div className="min-w-0">
-                            <h2 className="text-sm font-extrabold text-content">Security deposit</h2>
-                            <p className="mt-1 text-xs leading-5 text-content-muted">
-                              {securityDepositSecured
-                                ? "Your full security deposit is reserved for this errand."
-                                : "Secure 100% of the accepted offer total before requesting execution-fund release."}
-                            </p>
-                            {securityDeposit?.requiredAmount && (
-                              <p className="mt-2 text-sm font-extrabold tabular-nums text-content">Required: {formatCurrency(Number(securityDeposit.requiredAmount), currency)}</p>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <StatusBadge status={securityDepositSecured ? "secured" : securityDeposit?.securityDepositStatus || "not_secured"} />
-                          {!securityDepositSecured && isAccepted && (
-                            <button type="button" onClick={() => setSecurityDepositOpen(true)} className={BTN_GREEN}>
-                              <ShieldCheck size={15} /> Secure errand
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </section>
+                    <SecurityDepositCard
+                      role="erander"
+                      status={
+                        securityDepositSecured
+                          ? "secured"
+                          : securityDeposit?.securityDepositStatus || "not_secured"
+                      }
+                      requiredLabel={
+                        securityDeposit?.requiredAmount
+                          ? formatCurrency(Number(securityDeposit.requiredAmount), currency)
+                          : null
+                      }
+                      onSecure={
+                        !securityDepositSecured && isAccepted
+                          ? () => setSecurityDepositOpen(true)
+                          : undefined
+                      }
+                    />
+
                     <FundingSection
                       funding={funding}
                       currency={currency}
@@ -1409,58 +1165,43 @@ export default function OfferDetails({ onRaiseTicket }) {
         resizable={false}
         footer={
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button
-              type="button"
+            <ActionButton
+              variant="secondary"
               onClick={() => setConfirmOpen(false)}
               disabled={submittingRelease}
-              className={BTN_GHOST}
             >
               Not yet
-            </button>
+            </ActionButton>
 
-            <button
-              type="button"
+            <ActionButton
+              variant="green"
+              icon={Send}
+              loading={submittingRelease}
+              loadingLabel="Submitting request"
               onClick={submitRelease}
-              disabled={submittingRelease}
-              className={BTN_GREEN}
             >
-              {submittingRelease ? (
-                <>
-                  <Loader2
-                    size={16}
-                    className="animate-spin"
-                    aria-hidden="true"
-                  />
-                  Submitting
-                </>
-              ) : (
-                <>
-                  <Send size={16} aria-hidden="true" />
-                  Submit request
-                </>
-              )}
-            </button>
+              Submit request
+            </ActionButton>
           </div>
         }
       >
         <div className="space-y-4 pb-1">
-          <p className="text-sm leading-6 text-content-muted">
+          <p className="text-sm leading-6 text-[var(--erander-text-muted)]">
             You're asking for the release of funds for{" "}
-            <b className="font-extrabold text-content">
+            <b className="font-extrabold text-[var(--erander-text)]">
               {errand.title || "this errand"}
             </b>.
           </p>
 
-          <div className="rounded-xl border border-line bg-surface-muted/60 p-4 text-sm leading-6 text-content-muted">
+          <div className="rounded-2xl bg-[var(--erander-surface-muted)] p-4 text-sm leading-6 text-[var(--erander-text-muted)]">
             Nothing is paid out straight away. Your request is reviewed
             first, and funds only show as released after the payment
             provider confirms the transfer.
           </div>
         </div>
       </Modal>
-						
-						
-						<SecurityDepositFundingModal
+
+      <SecurityDepositFundingModal
         isOpen={securityDepositOpen}
         onClose={() => setSecurityDepositOpen(false)}
         errandId={errand.id}
@@ -1470,21 +1211,19 @@ export default function OfferDetails({ onRaiseTicket }) {
           await loadErrand({ silent: true });
         }}
       />
-      
+
       <CreateSupportTicket
-								open={supportOpen}
-								onClose={() => {
-										setSupportOpen(false);
-										setSupportErrand(null);
-								}}
-								errand={supportErrand}
-								onCreated={() => {
-										setSupportOpen(false);
-										setSupportErrand(null);
-								}}
-						/>
-						
-						
+        open={supportOpen}
+        onClose={() => {
+          setSupportOpen(false);
+          setSupportErrand(null);
+        }}
+        errand={supportErrand}
+        onCreated={() => {
+          setSupportOpen(false);
+          setSupportErrand(null);
+        }}
+      />
     </ErrandPage>
   );
 }

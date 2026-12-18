@@ -202,7 +202,12 @@ async function apiRequestOnce(path, options, { allowCsrfRetry }) {
     return apiRequestOnce(path, options, { allowCsrfRetry: false });
   }
 
-  if (isUnauthorized(response) && options.notifyUnauthenticated !== false && unauthenticatedHandler) {
+  // Only the personal session's own requests may sign the personal user out.
+  // Admin and business requests have separate sessions; a 401 there must never
+  // clear a personal session that happens to live in the same browser.
+  const otherSession = /^\/?(admin|business|auth\/admin|auth\/business)(\/|$)/.test(String(path));
+
+  if (isUnauthorized(response) && options.notifyUnauthenticated !== false && !otherSession && unauthenticatedHandler) {
     try {
       unauthenticatedHandler();
     } catch {

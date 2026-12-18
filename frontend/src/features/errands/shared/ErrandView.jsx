@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import ViewSwitch from "@/components/data-table/ViewSwitch";
 import { Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -35,7 +36,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import DashboardLayout from "@/components/layout/DashboardLayout";
+import { WorkspacePage } from "@/components/ui";
 import Modal from "@/components/Modal";
 
 import StatusBadge from "./StatusBadge";
@@ -123,11 +124,11 @@ export const COPY = {
         text: "Your erander requested the execution funds. The request is awaiting review and no transfer has been confirmed yet.",
       },
       approved: {
-        className: "border-blue-400 bg-blue-50 text-blue-900",
+        className: "border-info bg-info-soft text-info-text",
         text: "The request has been approved. Approval is not transfer confirmation; the payment provider must still confirm the execution-fund transfer.",
       },
       processing: {
-        className: "border-indigo-400 bg-indigo-50 text-indigo-900",
+        className: "border-info bg-info-soft text-info-text",
         text: "The payment provider is processing the execution-fund transfer. It will be marked as released only after confirmation.",
       },
       released: {
@@ -190,11 +191,11 @@ export const COPY = {
         text: "Your execution-fund release request has been submitted and is awaiting review. No transfer has been confirmed yet.",
       },
       approved: {
-        className: "border-blue-400 bg-blue-50 text-blue-900",
+        className: "border-info bg-info-soft text-info-text",
         text: "Your request has been approved. Approval is not transfer confirmation; the payment provider must still confirm the execution-fund transfer.",
       },
       processing: {
-        className: "border-indigo-400 bg-indigo-50 text-indigo-900",
+        className: "border-info bg-info-soft text-info-text",
         text: "The payment provider is processing the execution-fund transfer. It will be marked as released only after confirmation.",
       },
       released: {
@@ -644,16 +645,8 @@ export function getActivityItems(errand, offer, release, role = "customer") {
 /* -------------------------------------------------------------------------- */
 
 export function ErrandPage({ children }) {
-  return (
-    <DashboardLayout title="Errand">
-      <main className="mx-auto w-full max-w-[1440px] space-y-6 px-0 py-0 sm:px-2 lg:py-8">
-        {children}
-      </main>
-    </DashboardLayout>
-  );
+  return <WorkspacePage size="full" title="Errand">{children}</WorkspacePage>;
 }
-
-
 
 export function Section({
   title,
@@ -761,7 +754,7 @@ export function ErrandLoading() {
     <div className="space-y-6" role="status" aria-live="polite">
       <span className="sr-only">Loading errand details</span>
 
-      <div className="h-56 animate-pulse rounded-3xl bg-brand-navy/90" />
+      <div className="h-56 animate-pulse rounded-3xl bg-[color-mix(in_srgb,var(--erander-brand)_90%,transparent)]" />
       <div className="h-44 animate-pulse rounded-3xl bg-surface-muted" />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
@@ -784,27 +777,27 @@ export function ErrandError({ message, onRetry }) {
       animate={{ opacity: 1, y: 0 }}
       transition={TAB_TRANSITION}
       role="alert"
-      className="rounded-r-3xl border-l-4 border-red-500 bg-red-50 p-5 sm:p-6"
+      className="rounded-r-3xl border-l-4 border-danger bg-danger-soft p-5 sm:p-6"
     >
       <div className="flex items-start gap-3">
         <AlertCircle
-          className="mt-0.5 h-5 w-5 shrink-0 text-red-600"
+          className="mt-0.5 h-5 w-5 shrink-0 text-danger"
           aria-hidden="true"
         />
 
         <div className="min-w-0 flex-1">
-          <h2 className="font-bold text-red-950">
+          <h2 className="font-bold text-danger-text">
             This errand could not be loaded
           </h2>
 
-          <p className="mt-1 text-sm leading-6 text-red-800">
+          <p className="mt-1 text-sm leading-6 text-danger-text">
             {message || "Something went wrong while retrieving the errand."}
           </p>
 
           <button
             type="button"
             onClick={onRetry}
-            className="mt-4 inline-flex items-center gap-2 rounded-full bg-red-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-red-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700 focus-visible:ring-offset-2"
+            className="mt-4 inline-flex items-center gap-2 rounded-full bg-danger-text px-5 py-2.5 text-sm font-semibold text-content-inverse transition hover:bg-danger-text focus:outline-none focus-visible:ring-2 focus-visible:ring-danger-text focus-visible:ring-offset-2"
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             Try again
@@ -843,35 +836,16 @@ export function PartialErrorNotice({ message }) {
   );
 }
 
+/** Item display switch. Uses the shared ViewSwitch so it matches every other page. */
 export function ViewModeToggle({ value, onChange }) {
-  const options = [
-    { value: "cards", label: "List", icon: LayoutGrid },
-    { value: "table", label: "Table", icon: Table2 },
-  ];
-
   return (
-    <div
-      className="inline-flex rounded-full border border-gray bg-surface-muted p-1"
-      role="group"
-      aria-label="Choose item display"
-    >
-      {options.map(({ value: optionValue, label, icon: Icon }) => (
-        <button
-          key={optionValue}
-          type="button"
-          onClick={() => onChange(optionValue)}
-          aria-pressed={value === optionValue}
-          className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy ${
-            value === optionValue
-              ? "bg-surface-white text-content shadow-sm"
-              : "text-content-muted hover:text-content"
-          }`}
-        >
-          <Icon size={14} aria-hidden="true" />
-          {label}
-        </button>
-      ))}
-    </div>
+    <ViewSwitch
+      size="sm"
+      label="Choose item display"
+      views={["list", "table"]}
+      value={value === "table" ? "table" : "list"}
+      onChange={(next) => onChange(next === "table" ? "table" : "cards")}
+    />
   );
 }
 
@@ -932,7 +906,7 @@ export function ActionBanner({
 /* -------------------------------------------------------------------------- */
 
 const HEADER_BUTTON =
-  "inline-flex items-center justify-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint disabled:opacity-60";
+  "inline-flex items-center justify-center gap-2 rounded-full bg-[var(--erander-inverse-10)] px-4 py-2 text-sm font-semibold text-content-inverse transition hover:bg-[var(--erander-inverse-16)] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint disabled:opacity-60";
 
 /**
  * stats: [{ label, value (node), tone: "mint", progress: 0-100 }]
@@ -960,9 +934,9 @@ export function ErrandHeader({
     <header className="overflow-hidden rounded-3xl bg-brand-navy text-content-inverse shadow-erander-card">
       <div className="px-5 pb-7 pt-5 sm:px-8 sm:pb-8 sm:pt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-white/70">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--erander-inverse-70)]">
             {errand.reference_code ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-bold tracking-wide text-white">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--erander-inverse-10)] px-3 py-1 text-xs font-bold tracking-wide text-content-inverse">
                 Ref {errand.reference_code}
 
                 {errand.id ? (
@@ -971,7 +945,7 @@ export function ErrandHeader({
                     onClick={handleCopy}
                     aria-label="Copy errand ID"
                     title="Copy errand ID"
-                    className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full text-white/70 transition hover:bg-white/20 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint"
+                    className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full text-[var(--erander-inverse-70)] transition hover:bg-[var(--erander-inverse-16)] hover:text-content-inverse focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint"
                   >
                     <AnimatePresence mode="wait" initial={false}>
                       <motion.span
@@ -1036,13 +1010,13 @@ export function ErrandHeader({
               {errand.title || "Errand details"}
             </h1>
 
-            <span className="inline-flex rounded-full bg-white p-0.5">
+            <span className="inline-flex rounded-full bg-surface-white p-0.5">
               <StatusBadge status={errand.status} />
             </span>
           </div>
 
           {subtitle ? (
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-white/70">
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--erander-inverse-70)]">
               {subtitle}
             </p>
           ) : null}
@@ -1050,13 +1024,13 @@ export function ErrandHeader({
       </div>
 
       {stats.length > 0 ? (
-        <dl className="grid grid-cols-2 gap-px bg-white/10 lg:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-px bg-[var(--erander-inverse-10)] lg:grid-cols-4">
           {stats.map((stat) => (
             <div
               key={stat.label}
               className="min-w-0 bg-brand-navy px-5 py-4 sm:px-8"
             >
-              <dt className="text-sm text-white/70">{stat.label}</dt>
+              <dt className="text-sm text-[var(--erander-inverse-70)]">{stat.label}</dt>
 
               <dd
                 className={`mt-1 flex min-w-0 flex-wrap items-center gap-2 break-words text-base font-extrabold tabular-nums ${
@@ -1068,7 +1042,7 @@ export function ErrandHeader({
 
               {typeof stat.progress === "number" ? (
                 <div
-                  className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/15"
+                  className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--erander-inverse-16)]"
                   aria-hidden="true"
                 >
                   <motion.div
@@ -1371,11 +1345,11 @@ export function OverviewSection({ errand, currency, role }) {
             {errand.description || "No description was added to this errand."}
           </p>
 
-          {Array.isArray(errand.media) && errand.media.length > 0 ? (
+          {Array.isArray(errand.media) && errand.media.some((image) => !image.attachment_purpose || image.attachment_purpose === "general") ? (
             <div className="mt-5">
               <h3 className="mb-3 text-sm font-extrabold text-content">Errand reference images</h3>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {errand.media.map((image) => (
+                {errand.media.filter((image) => !image.attachment_purpose || image.attachment_purpose === "general").map((image) => (
                   <a key={image.id} href={image.url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl border border-line bg-surface-muted">
                     <img src={image.url} alt={image.original_filename || "Errand reference"} loading="lazy" className="h-36 w-full object-cover" />
                   </a>
@@ -1634,8 +1608,8 @@ export function ItemsSection({
    <Font ss:FontName="Arial" ss:Size="10"/>
   </Style>
   <Style ss:ID="Header">
-   <Font ss:Bold="1" ss:Color="#FFFFFF"/>
-   <Interior ss:Color="#14213D" ss:Pattern="Solid"/>
+   <Font ss:Bold="1" ss:Color="var(--erander-white)"/>
+   <Interior ss:Color="var(--erander-brand)" ss:Pattern="Solid"/>
    <Alignment ss:Vertical="Center"/>
   </Style>
  </Styles>
@@ -1694,20 +1668,20 @@ export function ItemsSection({
     <title>Errand Items - ${escapeHtml(errand?.reference_code || "ERANDER")}</title>
     <style>
       * { box-sizing: border-box; }
-      body { margin: 0; padding: 40px; color: #14213d; background: #fff; font-family: Arial, sans-serif; font-size: 12px; }
-      .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding-bottom: 24px; border-bottom: 2px solid #14213d; }
+      body { margin: 0; padding: 40px; color: var(--erander-brand); background: #fff; font-family: Arial, sans-serif; font-size: 12px; }
+      .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding-bottom: 24px; border-bottom: 2px solid var(--erander-brand); }
       .brand { font-size: 23px; font-weight: 800; letter-spacing: -1px; }
-      .brand span { color: #20cc88; }
-      .eyebrow { margin-top: 8px; color: #64748b; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+      .brand span { color: var(--erander-action); }
+      .eyebrow { margin-top: 8px; color: var(--erander-text-muted); font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
       h1 { margin: 28px 0 8px; font-size: 22px; letter-spacing: -0.5px; }
-      .meta { color: #64748b; line-height: 1.8; }
+      .meta { color: var(--erander-text-muted); line-height: 1.8; }
       table { width: 100%; margin-top: 28px; border-collapse: collapse; }
-      th { padding: 12px 10px; background: #14213d; color: #fff; text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .4px; }
-      td { padding: 12px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; line-height: 1.5; }
-      tr:nth-child(even) td { background: #f8fafc; }
-      .muted { margin-top: 4px; color: #64748b; font-size: 10px; }
+      th { padding: 12px 10px; background: var(--erander-brand); color: #fff; text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .4px; }
+      td { padding: 12px 10px; border-bottom: 1px solid var(--erander-border); vertical-align: top; line-height: 1.5; }
+      tr:nth-child(even) td { background: var(--erander-off-white); }
+      .muted { margin-top: 4px; color: var(--erander-text-muted); font-size: 10px; }
       .amount { font-weight: 700; white-space: nowrap; }
-      .footer { margin-top: 32px; padding-top: 14px; border-top: 1px solid #e2e8f0; color: #94a3b8; font-size: 10px; }
+      .footer { margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--erander-border); color: var(--erander-text-subtle); font-size: 10px; }
       @media print { body { padding: 0; } tr { page-break-inside: avoid; } }
     </style>
   </head>
@@ -1820,7 +1794,7 @@ export function ItemsSection({
                 {exportOpen ? (
                   <div
                     role="menu"
-                    className="absolute right-0 top-full z-30 mt-2 w-60 overflow-hidden rounded-2xl border border-line bg-surface-white p-1.5 shadow-[0_16px_45px_rgba(9,20,38,0.14)]"
+                    className="absolute right-0 top-full z-30 mt-2 w-60 overflow-hidden rounded-2xl border border-line bg-surface-white p-1.5 shadow-erander-card"
                   >
                     <button
                       type="button"
@@ -1852,7 +1826,7 @@ export function ItemsSection({
                     >
                       <FileDown
                         size={18}
-                        className="shrink-0 text-red-600"
+                        className="shrink-0 text-danger"
                         aria-hidden="true"
                       />
 
@@ -2231,7 +2205,8 @@ export function ProposalSection({
   const isAccepted = String(offer.status || "").toLowerCase() === "accepted";
 
   return (
-    <Section title={copy.proposalTitle} description={copy.proposalDescription}>
+    <div className="space-y-5">
+      <Section title="Accepted agreement" description={copy.proposalDescription}>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -2286,7 +2261,7 @@ export function ProposalSection({
         </div>
 
         {offer.offer_message ? (
-          <figure className="border-l-4 border-brand-green bg-brand-pale/60 py-3 pl-5 pr-4">
+          <figure className="border-l-4 border-brand-green bg-[color-mix(in_srgb,var(--erander-action-soft)_60%,transparent)] py-3 pl-5 pr-4">
             <figcaption className="text-sm font-bold text-brand-navy">
               {copy.proposalMessageLabel}
             </figcaption>
@@ -2353,7 +2328,8 @@ export function ProposalSection({
           </dl>
         ) : null}
       </div>
-    </Section>
+      </Section>
+    </div>
   );
 }
 
@@ -2653,12 +2629,12 @@ export function FundReleaseSection({
                 request.errorMessage || request.error_message) ? (
                 <div
                   role="alert"
-                  className="border-l-4 border-red-500 bg-red-50 py-3 pl-4 pr-3"
+                  className="border-l-4 border-danger bg-danger-soft py-3 pl-4 pr-3"
                 >
-                  <p className="text-sm font-bold text-red-800">
+                  <p className="text-sm font-bold text-danger-text">
                     Release issue
                   </p>
-                  <p className="mt-1 text-sm leading-6 text-red-800">
+                  <p className="mt-1 text-sm leading-6 text-danger-text">
                     {request.failureReason || request.failure_reason ||
                       request.errorMessage || request.error_message}
                   </p>

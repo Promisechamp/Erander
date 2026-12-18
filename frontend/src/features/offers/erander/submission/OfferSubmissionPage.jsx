@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -10,6 +10,7 @@ import {
   ImagePlus,
   Info,
   LoaderCircle,
+  Pencil,
   Plus,
   Send,
   ShieldCheck,
@@ -17,9 +18,14 @@ import {
   X,
 } from "lucide-react";
 
-import DashboardLayout from "@/components/layout/DashboardLayout";
+import { PersonalShell } from "@/workspaces/shells";
 import Modal from "@/components/Modal";
-import { createErandOffer } from "@/services/offers/offersApi";
+import { apiRequest } from "@/services/api";
+import {
+  createErandOffer,
+  getErandOffer,
+  updateErandOffer,
+} from "@/services/offers/offersApi";
 import { uploadOfferImage } from "@/services/errands/errandMediaApi";
 
 /* -------------------------------------------------------------------------- */
@@ -46,11 +52,10 @@ const CATEGORY_LABELS = {
   other: "Other errands",
 };
 
-/* All colours come from the --erander-* tokens in index.css. */
 const inputClass = [
   "w-full rounded-xl border border-transparent bg-[var(--erander-surface-muted)] px-4 py-3 text-sm text-[var(--erander-text)] outline-none",
   "transition duration-200 placeholder:text-[var(--erander-text-subtle)] hover:border-[var(--erander-border-strong)]",
-  "focus:border-[var(--erander-action)] focus:bg-white focus:[box-shadow:var(--ring-action)]",
+  "focus:border-[var(--erander-action)] focus:bg-surface-white focus:[box-shadow:var(--ring-action)]",
   "aria-[invalid=true]:border-[var(--erander-danger)] aria-[invalid=true]:bg-[var(--erander-danger-soft)]",
   "disabled:cursor-not-allowed disabled:opacity-60",
 ].join(" ");
@@ -76,6 +81,33 @@ function formatMoney(amount, currency = "NGN") {
   }
 }
 
+function formatAmountForInput(rawValue, locale = "en-NG") {
+  const raw = String(rawValue ?? "").replace(/,/g, "").trim();
+  if (raw === "") return "";
+
+  const cleaned = raw.replace(/[^\d.]/g, "");
+  if (!cleaned) return "";
+
+  const dotIndex = cleaned.indexOf(".");
+  const integerPart =
+    dotIndex === -1 ? cleaned : cleaned.slice(0, dotIndex);
+  const decimalPart =
+    dotIndex === -1 ? null : cleaned.slice(dotIndex + 1).replace(/\./g, "");
+
+  const groupedInteger = integerPart
+    ? new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(
+        Number(integerPart),
+      )
+    : "0";
+
+  if (decimalPart === null) return groupedInteger;
+  return `${groupedInteger}.${decimalPart.slice(0, 2)}`;
+}
+
+function parseAmountInput(input) {
+  return String(input ?? "").replace(/[^\d.]/g, "");
+}
+
 function formatDate(value) {
   if (!value) return "Flexible";
 
@@ -93,12 +125,13 @@ function formatDate(value) {
 
 function parseAmount(value) {
   if (value === "" || value === null || value === undefined) return 0;
-  const amount = Number(value);
+  const amount = Number(String(value).replace(/,/g, ""));
   return Number.isFinite(amount) ? amount : 0;
 }
 
 function validAmount(value) {
-  return AMOUNT_PATTERN.test(String(value)) && Number(value) <= MAX_AMOUNT;
+  const cleaned = String(value ?? "").replace(/,/g, "");
+  return AMOUNT_PATTERN.test(cleaned) && Number(cleaned) <= MAX_AMOUNT;
 }
 
 function initialPrices(items) {
@@ -106,7 +139,7 @@ function initialPrices(items) {
     items.map((item) => [
       item.id,
       { unitPrice: String(item.estimated_unit_price ?? ""), notes: "" },
-    ])
+    ]),
   );
 }
 
@@ -122,6 +155,64 @@ async function uploadImages(offerId, files) {
   }
 
   return failed;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                         EDIT-MODE DATA NORMALIZERS                         */
+/* -------------------------------------------------------------------------- */
+
+function hydrateFromOffer(offer) {
+  const errand = offer?.errand || offer?.erand || offer?.request || {};
+  const offerItems = Array.isArray(offer?.items) ? offer.items : [];
+
+  const offerItemByErrandItem = new Map();
+  for (const row of offerItems) {
+    if (row?.erand_item_id) {
+      offerItemByErrandItem.set(row.erand_item_id, row);
+    }
+  }
+
+  const errandItems =
+    Array.isArray(errand?.items) && errand.items.length
+      ? errand.items
+      : offerItems.map((row) => ({
+          id: row.erand_item_id,
+          item_name: row.item_name,
+          quantity: row.quantity ?? row.proposed_quantity,
+          unit: row.unit,
+          estimated_unit_price: row.estimated_unit_price,
+          description: row.description,
+          customer_notes: row.customer_notes,
+        }));
+
+  return {
+    errand: {
+      ...errand,
+      items: errandItems,
+    },
+    offer: {
+      id: offer?.id,
+      status: offer?.status,
+      currency_code: offer?.currency_code || errand?.currency_code,
+      proposed_service_fee: offer?.proposed_service_fee,
+      proposed_delivery_fee: offer?.proposed_delivery_fee,
+      proposed_other_fees: offer?.proposed_other_fees,
+      proposed_items_total: offer?.proposed_item_total,
+      offer_message: offer?.offer_message,
+      expires_at: offer?.expires_at,
+      item_overrides: Object.fromEntries(
+        Array.from(offerItemByErrandItem.entries()).map(
+          ([errandItemId, row]) => [
+            errandItemId,
+            {
+              unitPrice: String(row?.proposed_unit_price ?? ""),
+              notes: row?.notes || "",
+            },
+          ],
+        ),
+      ),
+    },
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -153,7 +244,10 @@ function MoneyField({
   error,
   compact = false,
   srOnlyLabel = false,
+  disabled = false,
 }) {
+  const displayValue = formatAmountForInput(value);
+
   return (
     <div>
       <label
@@ -177,31 +271,35 @@ function MoneyField({
 
         <input
           id={id}
-          type="number"
-          min="0"
-          max={MAX_AMOUNT}
-          step="0.01"
+          type="text"
           inputMode="decimal"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
+          autoComplete="off"
+          value={displayValue}
+          disabled={disabled}
+          onChange={(event) => onChange(parseAmountInput(event.target.value))}
           placeholder="0.00"
           aria-invalid={Boolean(error)}
-          className={cn(inputClass, "pl-14 font-bold tabular-nums", compact && "py-2.5")}
+          className={cn(
+            inputClass,
+            "pl-14 text-right font-bold tabular-nums",
+            compact && "py-2.5",
+          )}
         />
       </div>
 
       {hint ? (
-        <p className="mt-1.5 text-xs leading-5 text-[var(--erander-text-muted)]">{hint}</p>
+        <p className="mt-1.5 text-xs leading-5 text-[var(--erander-text-muted)]">
+          {hint}
+        </p>
       ) : null}
       <FieldError>{error}</FieldError>
     </div>
   );
 }
 
-/** Numbered step card — borderless, lifted with the brand-tinted card shadow. */
 function Step({ number, title, description, children }) {
   return (
-    <section className="rounded-[1.25rem] bg-white p-5 shadow-[var(--shadow-erander-card)] sm:p-7">
+    <section className="rounded-[1.25rem] bg-surface-white p-5 shadow-[var(--shadow-erander-card)] sm:p-7">
       <div className="flex items-start gap-3.5">
         <span
           aria-hidden="true"
@@ -235,7 +333,7 @@ function SummaryLine({ label, value, strong = false, dim = false }) {
         className={cn(
           strong
             ? "font-extrabold text-[var(--erander-text)]"
-            : "text-[var(--erander-text-muted)]"
+            : "text-[var(--erander-text-muted)]",
         )}
       >
         {label}
@@ -247,7 +345,7 @@ function SummaryLine({ label, value, strong = false, dim = false }) {
             ? "font-extrabold text-[var(--erander-text)]"
             : dim
               ? "font-semibold text-[var(--erander-text-subtle)]"
-              : "font-semibold text-[var(--erander-text)]"
+              : "font-semibold text-[var(--erander-text)]",
         )}
       >
         {value}
@@ -279,7 +377,9 @@ function BudgetMeter({ hasBudget, overBudget, percent, total, budget, currency }
           className="h-full rounded-full transition-[width] duration-300"
           style={{
             width: `${percent}%`,
-            background: overBudget ? "var(--erander-warning)" : "var(--erander-action)",
+            background: overBudget
+              ? "var(--erander-warning)"
+              : "var(--erander-action)",
           }}
         />
       </div>
@@ -289,7 +389,7 @@ function BudgetMeter({ hasBudget, overBudget, percent, total, budget, currency }
           "mt-2 text-xs font-bold",
           overBudget
             ? "text-[var(--erander-warning-text)]"
-            : "text-[var(--erander-success-dark)]"
+            : "text-[var(--erander-success-dark)]",
         )}
       >
         {overBudget
@@ -304,21 +404,42 @@ function BudgetMeter({ hasBudget, overBudget, percent, total, budget, currency }
 /*                                    PAGE                                    */
 /* -------------------------------------------------------------------------- */
 
-export default function OfferSubmissionPage() {
+export default function OfferSubmissionPage({ mode }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { errandId } = useParams();
+  const { id: idParam, errandId: namedErrandId, offerId: offerIdParam } =
+    useParams();
 
-  const errand = location.state?.errand || null;
+  const errandId = idParam || namedErrandId || null;
 
-  const items = useMemo(
-    () => (Array.isArray(errand?.items) ? errand.items : []),
-    [errand]
+  const isEdit =
+    mode === "edit" ||
+    (mode === undefined &&
+      Boolean(offerIdParam) &&
+      location.pathname.endsWith("/edit"));
+
+  const directMode = new URLSearchParams(location.search).get("direct");
+  const isAcceptTermsOnly = !isEdit && directMode === "accept";
+
+  const [errand, setErrand] = useState(() => location.state?.errand || null);
+  const [offerId, setOfferId] = useState(offerIdParam || null);
+
+  const [itemPrices, setItemPrices] = useState(() =>
+    initialPrices(
+      Array.isArray(location.state?.errand?.items)
+        ? location.state.errand.items
+        : [],
+    ),
   );
-  const currency = errand?.currency_code || "NGN";
-
-  const [itemPrices, setItemPrices] = useState(() => initialPrices(items));
   const [openNotes, setOpenNotes] = useState({});
+  const [lumpSum, setLumpSum] = useState(() => {
+    const seedErrand = location.state?.errand;
+    if (!seedErrand) return "";
+    const items = Array.isArray(seedErrand.items) ? seedErrand.items : [];
+    return items.length === 0 && parseAmount(seedErrand.estimated_total) > 0
+      ? String(seedErrand.estimated_total)
+      : "";
+  });
   const [serviceFee, setServiceFee] = useState("");
   const [deliveryFee, setDeliveryFee] = useState("");
   const [otherFees, setOtherFees] = useState("");
@@ -329,48 +450,225 @@ export default function OfferSubmissionPage() {
   const [reviewing, setReviewing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  /* Thumbnails for chosen photos (released when the list changes). */
+  const [loadingOffer, setLoadingOffer] = useState(isEdit);
+  const [loadError, setLoadError] = useState("");
+
+  const editHydratedRef = useRef(false);
+  const createHydratedRef = useRef(Boolean(location.state?.errand));
+
+  const items = useMemo(
+    () => (Array.isArray(errand?.items) ? errand.items : []),
+    [errand],
+  );
+  const currency = errand?.currency_code || "NGN";
+
+  /* --------------------------------------------------------------------- */
+  /* Edit-mode loader                                                       */
+  /* --------------------------------------------------------------------- */
+
+  useEffect(() => {
+    if (!isEdit || !offerIdParam || editHydratedRef.current) return;
+    let cancelled = false;
+
+    (async () => {
+      setLoadingOffer(true);
+      setLoadError("");
+      try {
+        const result = await getErandOffer(offerIdParam);
+        const raw = result?.data?.offer ?? result?.data ?? result;
+
+        if (!raw) {
+          throw new Error("We couldn't load this offer.");
+        }
+
+        const { errand: loadedErrand, offer: loadedOffer } =
+          hydrateFromOffer(raw);
+
+        if (cancelled) return;
+
+        const normalizedStatus = String(loadedOffer.status || "").toLowerCase();
+        const errandStatus = String(loadedErrand.status || "").toLowerCase();
+        const errandDeleted = Boolean(
+          loadedErrand.deleted_at || loadedErrand.is_deleted,
+        );
+
+        if (normalizedStatus !== "pending") {
+          throw new Error("This offer can no longer be edited.");
+        }
+        if (errandDeleted) {
+          throw new Error(
+            "The customer removed this errand, so this offer can no longer be edited.",
+          );
+        }
+        if (
+          [
+            "funded",
+            "in_progress",
+            "completion_submitted",
+            "completed",
+            "cancelled",
+            "expired",
+            "disputed",
+          ].includes(errandStatus)
+        ) {
+          throw new Error(
+            "The errand has progressed, so this offer can no longer be edited.",
+          );
+        }
+
+        editHydratedRef.current = true;
+
+        setErrand(loadedErrand);
+        setOfferId(loadedOffer.id);
+
+        const loadedItems = Array.isArray(loadedErrand.items)
+          ? loadedErrand.items
+          : [];
+
+        if (loadedItems.length > 0) {
+          setItemPrices(
+            Object.fromEntries(
+              loadedItems.map((item) => {
+                const override = loadedOffer.item_overrides?.[item.id];
+                const fallback = item.estimated_unit_price;
+                return [
+                  item.id,
+                  {
+                    unitPrice: override?.unitPrice ?? String(fallback ?? ""),
+                    notes: override?.notes ?? "",
+                  },
+                ];
+              }),
+            ),
+          );
+        } else if (loadedOffer.proposed_items_total) {
+          setLumpSum(String(Number(loadedOffer.proposed_items_total)));
+        }
+
+        setServiceFee(
+          loadedOffer.proposed_service_fee
+            ? String(Number(loadedOffer.proposed_service_fee))
+            : "",
+        );
+        setDeliveryFee(
+          loadedOffer.proposed_delivery_fee
+            ? String(Number(loadedOffer.proposed_delivery_fee))
+            : "",
+        );
+        setOtherFees(
+          loadedOffer.proposed_other_fees
+            ? String(Number(loadedOffer.proposed_other_fees))
+            : "",
+        );
+        setOfferMessage(loadedOffer.offer_message || "");
+      } catch (error) {
+        if (cancelled) return;
+        setLoadError(
+          error?.message || "We couldn't load this offer for editing.",
+        );
+      } finally {
+        if (!cancelled) setLoadingOffer(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isEdit, offerIdParam]);
+
+  /* --------------------------------------------------------------------- */
+  /* Create-mode hydration (direct URL / refresh)                           */
+  /* --------------------------------------------------------------------- */
+
+  useEffect(() => {
+    if (isEdit || createHydratedRef.current || !errandId) return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const result = await apiRequest(
+          `/erands/${encodeURIComponent(errandId)}`,
+        );
+        const loaded = result?.data?.errand ?? result?.data ?? result;
+
+        if (cancelled || !loaded) return;
+
+        createHydratedRef.current = true;
+        setErrand(loaded);
+
+        const loadedItems = Array.isArray(loaded.items) ? loaded.items : [];
+        if (loadedItems.length > 0) {
+          setItemPrices(initialPrices(loadedItems));
+        } else if (parseAmount(loaded.estimated_total) > 0) {
+          setLumpSum(String(loaded.estimated_total));
+        }
+      } catch {
+        // The missing-errand guard will render.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isEdit, errandId]);
+
+  /* --------------------------------------------------------------------- */
+  /* Photo previews                                                         */
+  /* --------------------------------------------------------------------- */
+
   const previews = useMemo(
-    () => offerImages.map((file) => ({ file, url: URL.createObjectURL(file) })),
-    [offerImages]
+    () =>
+      offerImages.map((file) => ({
+        file,
+        url: URL.createObjectURL(file),
+      })),
+    [offerImages],
   );
 
   useEffect(
     () => () => previews.forEach((preview) => URL.revokeObjectURL(preview.url)),
-    [previews]
+    [previews],
   );
 
-  /* ------------------------------- Calculations ------------------------------ */
+  /* --------------------------------------------------------------------- */
+  /* Calculations                                                           */
+  /* --------------------------------------------------------------------- */
 
   const unitPriceOf = (item) =>
     parseAmount(itemPrices[item.id]?.unitPrice ?? item.estimated_unit_price);
 
   const itemTotal = items.reduce(
     (sum, item) => sum + unitPriceOf(item) * parseAmount(item.quantity),
-    0
+    0,
   );
 
   const parsedServiceFee = parseAmount(serviceFee);
   const parsedDeliveryFee = parseAmount(deliveryFee);
   const parsedOtherFees = parseAmount(otherFees);
 
+  const lumpCost = items.length === 0 ? parseAmount(lumpSum) : 0;
+
   const total =
-    itemTotal + parsedServiceFee + parsedDeliveryFee + parsedOtherFees;
+    itemTotal + lumpCost + parsedServiceFee + parsedDeliveryFee + parsedOtherFees;
 
   const budget = parseAmount(errand?.estimated_total);
   const hasBudget = budget > 0;
   const overBudget = hasBudget && total > budget;
   const budgetPercent = hasBudget ? Math.min(100, (total / budget) * 100) : 0;
 
-  /* --------------------------------- Handlers -------------------------------- */
+  /* --------------------------------------------------------------------- */
+  /* Handlers                                                               */
+  /* --------------------------------------------------------------------- */
 
   const handleBack = useCallback(() => {
     if (window.history.length > 1) navigate(-1);
-    else navigate(AVAILABLE_ERRANDS_ROUTE);
-  }, [navigate]);
+    else navigate(isEdit ? MY_OFFERS_ROUTE : AVAILABLE_ERRANDS_ROUTE);
+  }, [navigate, isEdit]);
 
   function clearError(key) {
-    setErrors((current) => (current[key] ? { ...current, [key]: "" } : current));
+    setErrors((current) =>
+      current[key] ? { ...current, [key]: "" } : current,
+    );
   }
 
   function updateItem(itemId, field, value) {
@@ -385,11 +683,14 @@ export default function OfferSubmissionPage() {
     const selected = Array.from(event.target.files || []);
     const allowed = selected.filter(
       (file) =>
-        ALLOWED_IMAGE_TYPES.includes(file.type) && file.size <= MAX_IMAGE_BYTES
+        ALLOWED_IMAGE_TYPES.includes(file.type) &&
+        file.size <= MAX_IMAGE_BYTES,
     );
 
     if (allowed.length !== selected.length) {
-      toast.error("Choose JPEG, PNG, WEBP or GIF images, each no larger than 8 MB.");
+      toast.error(
+        "Choose JPEG, PNG, WEBP or GIF images, each no larger than 8 MB.",
+      );
     }
 
     setOfferImages((current) => [...current, ...allowed].slice(0, MAX_IMAGES));
@@ -399,7 +700,10 @@ export default function OfferSubmissionPage() {
   function validateOffer() {
     const next = {};
 
-    if (!errand?.id || errand.id !== errandId) {
+    if (!errand?.id) {
+      next.form =
+        "The selected errand is invalid. Return to Available Errands and select it again.";
+    } else if (!isEdit && errandId && errand.id !== errandId) {
       next.form =
         "The selected errand is invalid. Return to Available Errands and select it again.";
     }
@@ -414,11 +718,16 @@ export default function OfferSubmissionPage() {
       }
     }
 
+    if (items.length === 0 && lumpSum !== "" && !validAmount(lumpSum)) {
+      next.lump_sum = "Enter an amount with up to two decimal places.";
+    }
+
     for (const item of items) {
       const price = itemPrices[item.id]?.unitPrice ?? "";
 
       if (!validAmount(price)) {
-        next[`item_${item.id}`] = "Enter a price with up to two decimal places.";
+        next[`item_${item.id}`] =
+          "Enter a price with up to two decimal places.";
       } else if (parseAmount(item.quantity) <= 0) {
         next[`item_${item.id}`] = "This item has an invalid quantity.";
       }
@@ -450,6 +759,24 @@ export default function OfferSubmissionPage() {
     setReviewing(true);
   }
 
+  function buildPayload() {
+    return {
+      offer_message: offerMessage.trim() || null,
+      proposed_service_fee: parsedServiceFee.toFixed(2),
+      proposed_delivery_fee: parsedDeliveryFee.toFixed(2),
+      proposed_other_fees: parsedOtherFees.toFixed(2),
+      ...(items.length === 0
+        ? { proposed_items_total: lumpCost.toFixed(2) }
+        : {}),
+      items: items.map((item) => ({
+        erand_item_id: item.id,
+        proposed_quantity: String(item.quantity),
+        proposed_unit_price: unitPriceOf(item).toFixed(2),
+        notes: itemPrices[item.id]?.notes?.trim() || null,
+      })),
+    };
+  }
+
   async function handleSubmit() {
     if (submitting) return;
 
@@ -464,51 +791,101 @@ export default function OfferSubmissionPage() {
     setSubmitting(true);
 
     try {
-      const result = await createErandOffer(errandId, {
-        offer_message: offerMessage.trim() || null,
-        proposed_service_fee: parsedServiceFee.toFixed(2),
-        proposed_delivery_fee: parsedDeliveryFee.toFixed(2),
-        proposed_other_fees: parsedOtherFees.toFixed(2),
-        items: items.map((item) => ({
-          erand_item_id: item.id,
-          proposed_quantity: String(item.quantity),
-          proposed_unit_price: unitPriceOf(item).toFixed(2),
-          notes: itemPrices[item.id]?.notes?.trim() || null,
-        })),
-      });
+      const payload = buildPayload();
+      const result = isEdit
+        ? await updateErandOffer(offerId, payload)
+        : await createErandOffer(errand.id, payload);
 
-      const offerId = (result?.data?.offer ?? result?.data)?.id;
+      const resolvedOfferId =
+        (result?.data?.offer ?? result?.data)?.id || offerId;
+
       const failedImages =
-        offerId && offerImages.length
-          ? await uploadImages(offerId, offerImages)
+        resolvedOfferId && offerImages.length
+          ? await uploadImages(resolvedOfferId, offerImages)
           : 0;
 
       setReviewing(false);
-      toast.success("Your offer has been submitted.");
+      toast.success(
+        isEdit
+          ? "Your offer has been updated."
+          : "Your offer has been submitted.",
+      );
+
       if (failedImages) {
         toast.error(
-          `${failedImages} image${failedImages === 1 ? "" : "s"} could not be uploaded. Your offer was submitted without ${failedImages === 1 ? "it" : "them"}.`
+          `${failedImages} image${failedImages === 1 ? "" : "s"} could not be uploaded. Your offer was ${isEdit ? "saved" : "submitted"} without ${failedImages === 1 ? "it" : "them"}.`,
         );
       }
 
       navigate(MY_OFFERS_ROUTE, { replace: true });
     } catch (error) {
-      toast.error(error?.message || "We couldn't submit your offer. Please try again.");
+      toast.error(
+        error?.message ||
+          (isEdit
+            ? "We couldn't update your offer. Please try again."
+            : "We couldn't submit your offer. Please try again."),
+      );
     } finally {
       setSubmitting(false);
     }
   }
 
-  /* ------------------------------- Missing errand ---------------------------- */
+  /* --------------------------------------------------------------------- */
+  /* Render guards                                                         */
+  /* --------------------------------------------------------------------- */
 
-  if (!errandId || !errand) {
+  const pageTitle = isEdit ? "Edit offer" : "Submit an offer";
+
+  if (isEdit && loadingOffer) {
     return (
-      <DashboardLayout
-        title="Submit an offer"
-        description="Prepare your proposal for a customer's errand."
-      >
-        <div className="p-4 sm:p-5">
-          <section className="mx-auto max-w-2xl rounded-[1.25rem] bg-white p-8 text-center shadow-[var(--shadow-erander-card)] sm:p-12">
+      <PersonalShell title="Edit offer">
+        <div className="mx-auto flex w-full max-w-3xl items-center justify-center px-0 pb-24">
+          <div className="flex items-center gap-3 text-sm font-semibold text-[var(--erander-text-muted)]">
+            <LoaderCircle
+              size={18}
+              className="animate-spin text-[var(--erander-action)]"
+              aria-hidden="true"
+            />
+            Loading your offer…
+          </div>
+        </div>
+      </PersonalShell>
+    );
+  }
+
+  if (isEdit && loadError) {
+    return (
+      <PersonalShell title="Edit offer">
+        <div className="mx-auto w-full max-w-2xl px-0 pb-10">
+          <section className="rounded-[1.25rem] bg-surface-white p-8 text-center shadow-[var(--shadow-erander-card)]">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--erander-danger-soft)] text-[var(--erander-danger)]">
+              <CircleAlert size={26} aria-hidden="true" />
+            </span>
+            <h2 className="mt-5 text-xl font-extrabold text-[var(--erander-text)]">
+              This offer can't be edited
+            </h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[var(--erander-text-muted)]">
+              {loadError}
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate(MY_OFFERS_ROUTE)}
+              className="btn-primary mt-6"
+            >
+              <ArrowLeft size={16} aria-hidden="true" />
+              Back to my offers
+            </button>
+          </section>
+        </div>
+      </PersonalShell>
+    );
+  }
+
+  if (!errand) {
+    return (
+      <PersonalShell title={pageTitle}>
+        <div className="p-0 sm:p-5">
+          <section className="mx-auto max-w-2xl rounded-[1.25rem] bg-surface-white p-8 text-center shadow-[var(--shadow-erander-card)] sm:p-12">
             <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--erander-warning-soft)] text-[var(--erander-warning)]">
               <CircleAlert size={26} aria-hidden="true" />
             </span>
@@ -517,26 +894,32 @@ export default function OfferSubmissionPage() {
               We couldn't find this errand
             </h2>
             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[var(--erander-text-muted)]">
-              {errandId
-                ? "Open the errand again from Available Errands to prepare your offer."
-                : "An errand ID is required to prepare an offer."}
+              {isEdit
+                ? "Open the offer again from My Offers to edit it."
+                : errandId
+                  ? "Open the errand again from Available Errands to prepare your offer."
+                  : "An errand ID is required to prepare an offer."}
             </p>
 
             <button
               type="button"
-              onClick={() => navigate(AVAILABLE_ERRANDS_ROUTE)}
+              onClick={() =>
+                navigate(isEdit ? MY_OFFERS_ROUTE : AVAILABLE_ERRANDS_ROUTE)
+              }
               className="btn-primary mt-6"
             >
               <ArrowLeft size={16} aria-hidden="true" />
-              Browse available errands
+              {isEdit ? "Back to my offers" : "Browse available errands"}
             </button>
           </section>
         </div>
-      </DashboardLayout>
+      </PersonalShell>
     );
   }
 
-  /* ---------------------------------- Render --------------------------------- */
+  /* --------------------------------------------------------------------- */
+  /* Ready to render                                                       */
+  /* --------------------------------------------------------------------- */
 
   const feeRows = [
     { label: "Service fee", value: parsedServiceFee },
@@ -544,29 +927,24 @@ export default function OfferSubmissionPage() {
     { label: "Other fees", value: parsedOtherFees },
   ];
 
+  const reviewButtonLabel = isEdit ? "Review changes" : "Review offer";
+  const submitLabel = isEdit ? "Save changes" : "Submit offer";
+  const submittingLabel = isEdit ? "Saving..." : "Submitting...";
+
   const reviewButton = (className) => (
-    <button type="submit" disabled={submitting} className={cn("btn-green", className)}>
-      Review offer
+    <button
+      type="submit"
+      disabled={submitting}
+      className={cn("btn-green", className)}
+    >
+      {reviewButtonLabel}
       <ArrowRight size={17} aria-hidden="true" />
     </button>
   );
 
   return (
-    <DashboardLayout
-      title="Submit an offer"
-      description="Set your prices and fees for this errand."
-    >
-      <div className="mx-auto w-full max-w-6xl space-y-5 px-4 pb-6">
-        <button
-          type="button"
-          onClick={handleBack}
-          className="inline-flex min-h-10 items-center gap-2 rounded-lg text-sm font-bold text-[var(--erander-text-muted)] transition hover:text-[var(--erander-brand)]"
-        >
-          <ArrowLeft size={17} aria-hidden="true" />
-          Back to errand details
-        </button>
-
-        {/* The errand being quoted */}
+    <PersonalShell title={pageTitle}>
+      <div className="mx-auto w-full max-w-6xl space-y-5 px-0 pb-6">
         <header className="page-hero relative isolate !px-5 !py-6 sm:!px-8 sm:!py-8">
           <div
             aria-hidden="true"
@@ -575,10 +953,13 @@ export default function OfferSubmissionPage() {
 
           <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
             <div className="min-w-0">
-              <p className="inline-flex max-w-full items-center rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white/85">
+              <p className="inline-flex max-w-full items-center rounded-full bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] px-3 py-1.5 text-xs font-bold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_85%,transparent)]">
                 <span className="truncate">
                   {CATEGORY_LABELS[errand.category] || CATEGORY_LABELS.other}
-                  {errand.reference_code ? ` · Ref ${errand.reference_code}` : ""}
+                  {errand.reference_code
+                    ? ` · Ref ${errand.reference_code}`
+                    : ""}
+                  {isEdit ? " · Editing" : ""}
                 </span>
               </p>
 
@@ -586,24 +967,25 @@ export default function OfferSubmissionPage() {
                 {errand.title}
               </h1>
 
-              <p className="mt-2 line-clamp-3 max-w-2xl whitespace-pre-wrap break-words text-sm leading-6 text-white/75">
-                {errand.description || "The customer did not add a description."}
+              <p className="mt-2 line-clamp-3 max-w-2xl whitespace-pre-wrap break-words text-sm leading-6 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_75%,transparent)]">
+                {errand.description ||
+                  "The customer did not add a description."}
               </p>
             </div>
 
             <dl className="grid grid-cols-2 gap-3 lg:w-[420px]">
-              <div className="rounded-2xl bg-white/10 p-4">
-                <dt className="flex items-center gap-1.5 text-xs font-semibold text-white/70">
+              <div className="rounded-2xl bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] p-4">
+                <dt className="flex items-center gap-1.5 text-xs font-semibold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)]">
                   <Wallet size={14} aria-hidden="true" />
                   Customer's budget
                 </dt>
-                <dd className="mt-1 break-words text-lg font-black tabular-nums text-[var(--erander-signal)] sm:text-xl">
+                <dd className="mt-1 break-words text-lg font-black tabular-nums text-[var(--erander-action)] sm:text-xl">
                   {hasBudget ? formatMoney(budget, currency) : "Not set"}
                 </dd>
               </div>
 
-              <div className="rounded-2xl bg-white/10 p-4">
-                <dt className="flex items-center gap-1.5 text-xs font-semibold text-white/70">
+              <div className="rounded-2xl bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] p-4">
+                <dt className="flex items-center gap-1.5 text-xs font-semibold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)]">
                   <CalendarClock size={14} aria-hidden="true" />
                   Requested time
                 </dt>
@@ -620,40 +1002,114 @@ export default function OfferSubmissionPage() {
           noValidate
           className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start"
         >
-          {/* ---------------------------- Left: the form --------------------------- */}
-          <fieldset disabled={submitting} className="m-0 min-w-0 space-y-5 border-0 p-0">
+          <fieldset
+            disabled={submitting}
+            className="m-0 min-w-0 space-y-5 border-0 p-0"
+          >
+            {!isEdit && directMode ? (
+              <div className="rounded-2xl border border-[var(--erander-info-border)] bg-[var(--erander-info-soft)] p-4 text-sm leading-6 text-[var(--erander-info-text)]">
+                <strong>
+                  {isAcceptTermsOnly
+                    ? "Accepting the customer's item estimates"
+                    : "Re-proposing the item prices"}
+                </strong>
+                <p className="mt-1">
+                  {isAcceptTermsOnly
+                    ? "The customer's item prices are locked for this response. Enter only your service, delivery and other fees below."
+                    : "You can propose your own item prices and fees. The customer will review the complete proposal before the errand is confirmed."}
+                </p>
+              </div>
+            ) : null}
+
+            {isEdit ? (
+              <div className="rounded-2xl border border-[var(--erander-info-border)] bg-[var(--erander-info-soft)] p-4 text-sm leading-6 text-[var(--erander-info-text)]">
+                <strong className="flex items-center gap-1.5">
+                  <Pencil size={14} aria-hidden="true" />
+                  Editing your pending offer
+                </strong>
+                <p className="mt-1">
+                  You can update your prices and message while the customer is
+                  still reviewing. Once they accept or reject, your offer can
+                  no longer be edited.
+                </p>
+              </div>
+            ) : null}
+
             <legend className="sr-only">Offer details</legend>
 
-            {/* 1. Items */}
             <Step
               number={1}
-              title="Item prices"
+              title={items.length ? "Item prices" : "Errand cost"}
               description={
                 items.length
                   ? "Enter the unit price you propose for each requested item."
-                  : undefined
+                  : "Set what you expect the errand itself to cost, such as goods you'll buy."
               }
             >
               {items.length === 0 ? (
-                <div className="flex items-start gap-3 rounded-2xl bg-[var(--erander-surface-muted)] p-5">
-                  <Info
-                    size={18}
-                    className="mt-0.5 shrink-0 text-[var(--erander-text-subtle)]"
-                    aria-hidden="true"
-                  />
-                  <p className="text-sm leading-6 text-[var(--erander-text-muted)]">
-                    This errand has no itemised list, so there is nothing to
-                    price line by line. Add your fees below.
-                  </p>
+                <div className="space-y-4">
+                  <div className="flex items-start gap-3 rounded-2xl bg-[var(--erander-surface-muted)] p-4">
+                    <Info
+                      size={18}
+                      className="mt-0.5 shrink-0 text-[var(--erander-text-subtle)]"
+                      aria-hidden="true"
+                    />
+                    <p className="text-sm leading-6 text-[var(--erander-text-muted)]">
+                      This errand has no itemised list. Enter the total you
+                      expect to spend on it, and add your own fees in the next
+                      step.
+                    </p>
+                  </div>
+
+                  <div className="sm:max-w-sm">
+                    <MoneyField
+                      id="errand-cost"
+                      label="Total errand cost"
+                      currency={currency}
+                      value={lumpSum}
+                      onChange={(value) => {
+                        setLumpSum(value);
+                        clearError("lump_sum");
+                      }}
+                      error={errors.lump_sum}
+                      disabled={isAcceptTermsOnly}
+                      hint={
+                        hasBudget
+                          ? `The customer budgeted ${formatMoney(budget, currency)}. You can propose more or less.`
+                          : "The customer didn't set a budget, so enter what you expect to spend."
+                      }
+                    />
+
+                    {hasBudget &&
+                    Math.abs(lumpCost - budget) >= 0.005 ? (
+                      <p
+                        className={cn(
+                          "mt-1.5 text-xs font-bold tabular-nums",
+                          lumpCost > budget
+                            ? "text-[var(--erander-warning-text)]"
+                            : "text-[var(--erander-success-dark)]",
+                        )}
+                      >
+                        {formatMoney(
+                          Math.abs(lumpCost - budget),
+                          currency,
+                        )}{" "}
+                        {lumpCost > budget ? "above" : "below"} the customer's
+                        budget
+                      </p>
+                    ) : null}
+                  </div>
                 </div>
               ) : (
                 <ul className="space-y-3">
                   {items.map((item, index) => {
                     const quantity = parseAmount(item.quantity);
                     const notesOpen =
-                      openNotes[item.id] || Boolean(itemPrices[item.id]?.notes);
+                      openNotes[item.id] ||
+                      Boolean(itemPrices[item.id]?.notes);
                     const diff =
-                      (unitPriceOf(item) - parseAmount(item.estimated_unit_price)) *
+                      (unitPriceOf(item) -
+                        parseAmount(item.estimated_unit_price)) *
                       quantity;
                     const hasDiff = Math.abs(diff) >= 0.005;
 
@@ -670,9 +1126,13 @@ export default function OfferSubmissionPage() {
 
                             <p className="mt-1 text-xs font-semibold tabular-nums text-[var(--erander-text-muted)]">
                               {item.quantity}
-                              {item.unit ? ` ${item.unit}` : ""} requested, customer
-                              estimate{" "}
-                              {formatMoney(item.estimated_unit_price, currency)} each
+                              {item.unit ? ` ${item.unit}` : ""} requested,
+                              customer estimate{" "}
+                              {formatMoney(
+                                item.estimated_unit_price,
+                                currency,
+                              )}{" "}
+                              each
                             </p>
 
                             {item.description ? (
@@ -682,7 +1142,7 @@ export default function OfferSubmissionPage() {
                             ) : null}
 
                             {item.customer_notes ? (
-                              <p className="mt-2 whitespace-pre-wrap break-words rounded-xl bg-white p-3 text-xs leading-5 text-[var(--erander-text-muted)]">
+                              <p className="mt-2 whitespace-pre-wrap break-words rounded-xl bg-surface-white p-3 text-xs leading-5 text-[var(--erander-text-muted)]">
                                 <span className="font-bold text-[var(--erander-text)]">
                                   Customer note:{" "}
                                 </span>
@@ -702,14 +1162,20 @@ export default function OfferSubmissionPage() {
                                 itemPrices[item.id]?.unitPrice ??
                                 String(item.estimated_unit_price ?? "")
                               }
-                              onChange={(value) => updateItem(item.id, "unitPrice", value)}
+                              onChange={(value) =>
+                                updateItem(item.id, "unitPrice", value)
+                              }
                               error={errors[`item_${item.id}`]}
+                              disabled={isAcceptTermsOnly}
                             />
 
                             <p className="mt-2 text-right text-xs text-[var(--erander-text-muted)]">
                               Line total{" "}
                               <span className="font-extrabold tabular-nums text-[var(--erander-text)]">
-                                {formatMoney(unitPriceOf(item) * quantity, currency)}
+                                {formatMoney(
+                                  unitPriceOf(item) * quantity,
+                                  currency,
+                                )}
                               </span>
                             </p>
 
@@ -719,7 +1185,7 @@ export default function OfferSubmissionPage() {
                                   "mt-0.5 text-right text-[11px] font-bold tabular-nums",
                                   diff > 0
                                     ? "text-[var(--erander-warning-text)]"
-                                    : "text-[var(--erander-success-dark)]"
+                                    : "text-[var(--erander-success-dark)]",
                                 )}
                               >
                                 {formatMoney(Math.abs(diff), currency)}{" "}
@@ -729,7 +1195,7 @@ export default function OfferSubmissionPage() {
                           </div>
                         </div>
 
-                        {notesOpen ? (
+                        {!isAcceptTermsOnly && notesOpen ? (
                           <div className="mt-3">
                             <label
                               htmlFor={`item-notes-${item.id}`}
@@ -743,17 +1209,24 @@ export default function OfferSubmissionPage() {
                               maxLength={500}
                               value={itemPrices[item.id]?.notes || ""}
                               onChange={(event) =>
-                                updateItem(item.id, "notes", event.target.value)
+                                updateItem(
+                                  item.id,
+                                  "notes",
+                                  event.target.value,
+                                )
                               }
                               placeholder="Substitutions, brand, or why the price differs"
-                              className={cn(inputClass, "!bg-white")}
+                              className={cn(inputClass, "!bg-surface-white")}
                             />
                           </div>
                         ) : (
                           <button
                             type="button"
                             onClick={() =>
-                              setOpenNotes((current) => ({ ...current, [item.id]: true }))
+                              setOpenNotes((current) => ({
+                                ...current,
+                                [item.id]: true,
+                              }))
                             }
                             className="mt-3 inline-flex items-center gap-1 rounded-md text-xs font-bold text-[var(--erander-text-muted)] underline-offset-2 transition hover:text-[var(--erander-brand)] hover:underline"
                           >
@@ -779,7 +1252,6 @@ export default function OfferSubmissionPage() {
               ) : null}
             </Step>
 
-            {/* 2. Fees */}
             <Step
               number={2}
               title="Your fees"
@@ -825,7 +1297,6 @@ export default function OfferSubmissionPage() {
               </div>
             </Step>
 
-            {/* 3. Message + photos */}
             <Step
               number={3}
               title="Message and photos"
@@ -861,7 +1332,9 @@ export default function OfferSubmissionPage() {
 
               <div className="mt-6">
                 <div className="flex items-baseline justify-between gap-3">
-                  <p className="text-sm font-bold text-[var(--erander-text)]">Photos</p>
+                  <p className="text-sm font-bold text-[var(--erander-text)]">
+                    Photos
+                  </p>
                   <p className="text-xs font-semibold tabular-nums text-[var(--erander-text-subtle)]">
                     {offerImages.length}/{MAX_IMAGES}
                   </p>
@@ -897,10 +1370,12 @@ export default function OfferSubmissionPage() {
                       <button
                         type="button"
                         onClick={() =>
-                          setOfferImages((current) => current.filter((_, i) => i !== index))
+                          setOfferImages((current) =>
+                            current.filter((_, i) => i !== index),
+                          )
                         }
                         aria-label={`Remove ${preview.file.name}`}
-                        className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--erander-dark)]/75 text-white transition hover:bg-[var(--erander-dark)]"
+                        className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--erander-dark)_75%,transparent)] text-content-inverse transition hover:bg-[var(--erander-dark)]"
                       >
                         <X size={14} aria-hidden="true" />
                       </button>
@@ -932,19 +1407,19 @@ export default function OfferSubmissionPage() {
             ) : null}
           </fieldset>
 
-          {/* ------------------- Right: live summary (desktop rail) ----------------- */}
           <aside
             aria-label="Offer summary"
-            className="rounded-[1.25rem] bg-white p-5 shadow-[var(--shadow-erander-card)] sm:p-6 lg:sticky lg:top-24"
+            className="rounded-[1.25rem] bg-surface-white p-5 shadow-[var(--shadow-erander-card)] sm:p-6 lg:sticky lg:top-24"
           >
             <h2 className="text-base font-extrabold tracking-tight text-[var(--erander-text)]">
               Your offer
             </h2>
 
             <dl className="mt-3">
-              {items.length ? (
-                <SummaryLine label="Items" value={formatMoney(itemTotal, currency)} />
-              ) : null}
+              <SummaryLine
+                label={items.length ? "Items" : "Errand cost"}
+                value={formatMoney(items.length ? itemTotal : lumpCost, currency)}
+              />
 
               {feeRows.map((row) => (
                 <SummaryLine
@@ -956,8 +1431,10 @@ export default function OfferSubmissionPage() {
               ))}
             </dl>
 
-            <div className="mt-2 rounded-2xl bg-[var(--erander-brand)] p-4 text-white">
-              <p className="text-xs font-semibold text-white/70">Total offer</p>
+            <div className="mt-2 rounded-2xl bg-[var(--erander-brand)] p-4 text-content-inverse">
+              <p className="text-xs font-semibold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)]">
+                Total offer
+              </p>
               <p className="mt-0.5 break-words text-3xl font-black tabular-nums tracking-tight">
                 {formatMoney(total, currency)}
               </p>
@@ -977,12 +1454,13 @@ export default function OfferSubmissionPage() {
             {reviewButton("mt-5 hidden w-full lg:inline-flex")}
 
             <p className="mt-3 hidden text-center text-xs leading-5 text-[var(--erander-text-muted)] lg:block">
-              You'll check everything once more before it's sent.
+              {isEdit
+                ? "You'll be able to review your changes once more before saving."
+                : "You'll check everything once more before it's sent."}
             </p>
           </aside>
 
-          {/* ---------------------- Mobile: sticky total + action ------------------- */}
-          <div className="sticky bottom-3 z-10 rounded-2xl bg-white p-3 shadow-[var(--shadow-erander-pop)] lg:hidden">
+          <div className="sticky bottom-3 z-10 rounded-2xl bg-surface-white p-3 shadow-[var(--shadow-erander-pop)] lg:hidden">
             <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1 pl-2">
                 <p
@@ -990,7 +1468,7 @@ export default function OfferSubmissionPage() {
                     "truncate text-xs font-semibold",
                     overBudget
                       ? "text-[var(--erander-warning-text)]"
-                      : "text-[var(--erander-text-muted)]"
+                      : "text-[var(--erander-text-muted)]",
                   )}
                 >
                   {!hasBudget
@@ -1036,16 +1514,19 @@ export default function OfferSubmissionPage() {
         </form>
       </div>
 
-      {/* Review modal */}
       <Modal
         isOpen={reviewing}
         onClose={() => !submitting && setReviewing(false)}
         dismissible={!submitting}
         loading={submitting}
-        icon={Send}
-        title="Review your offer"
-        subtitle="Before submitting"
-        description="Check every amount. The customer sees exactly what's below."
+        icon={isEdit ? Pencil : Send}
+        title={isEdit ? "Review your changes" : "Review your offer"}
+        subtitle={isEdit ? "Before saving" : "Before submitting"}
+        description={
+          isEdit
+            ? "Check every amount. The customer will see exactly what's below."
+            : "Check every amount. The customer sees exactly what's below."
+        }
         size="md"
         position="center"
         sizeStorageKey="user.offerReview"
@@ -1068,12 +1549,16 @@ export default function OfferSubmissionPage() {
             >
               {submitting ? (
                 <>
-                  <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
-                  Submitting...
+                  <LoaderCircle
+                    size={16}
+                    className="animate-spin"
+                    aria-hidden="true"
+                  />
+                  {submittingLabel}
                 </>
               ) : (
                 <>
-                  Submit offer
+                  {submitLabel}
                   <ArrowRight size={16} aria-hidden="true" />
                 </>
               )}
@@ -1094,9 +1579,10 @@ export default function OfferSubmissionPage() {
           </div>
 
           <dl className="divide-y divide-[var(--erander-border-soft)]">
-            {items.length ? (
-              <SummaryLine label="Items" value={formatMoney(itemTotal, currency)} />
-            ) : null}
+            <SummaryLine
+              label={items.length ? "Items" : "Errand cost"}
+              value={formatMoney(items.length ? itemTotal : lumpCost, currency)}
+            />
             {feeRows.map((row) => (
               <SummaryLine
                 key={row.label}
@@ -1105,7 +1591,11 @@ export default function OfferSubmissionPage() {
                 dim={row.value === 0}
               />
             ))}
-            <SummaryLine strong label="Total offer" value={formatMoney(total, currency)} />
+            <SummaryLine
+              strong
+              label="Total offer"
+              value={formatMoney(total, currency)}
+            />
           </dl>
 
           {overBudget ? (
@@ -1130,12 +1620,13 @@ export default function OfferSubmissionPage() {
               aria-hidden="true"
             />
             <p className="text-xs leading-6 text-[var(--erander-success-dark)]">
-              Submitting doesn't mean the customer has accepted. Don't start
-              work or spend their money until the offer is accepted and funded.
+              {isEdit
+                ? "Saving replaces your earlier offer. The customer will see the new amount and message; nothing else changes."
+                : "Submitting doesn't mean the customer has accepted. Don't start work or spend their money until the offer is accepted and funded."}
             </p>
           </div>
         </div>
       </Modal>
-    </DashboardLayout>
+    </PersonalShell>
   );
 }

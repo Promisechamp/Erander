@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import ProfileLink from "@/components/ProfileLink";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   AlertTriangle, ArrowLeft, Ban, Check, ImagePlus, Images, Loader2,
   Maximize2, MessageCircle, MoreHorizontal, RefreshCw, Reply, RotateCcw,
-  Send, ShieldAlert, X,
+  Send, ShieldAlert, X, ClipboardList, UserCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -13,7 +15,9 @@ import ChatMediaPanel from "./ChatMediaPanel";
 import ImageLightbox from "./ImageLightbox";
 import LinkifiedText from "./LinkifiedText";
 import PrivateChatImage from "./PrivateChatImage";
-import { useAuth } from "@/contexts/AuthContext";
+import { useWorkspace } from "@/workspaces/WorkspaceContext";
+import { createDirectEranderAssignment } from "@/services/offers/offersApi";
+import { useNavigate } from "react-router-dom";
 import {
   acceptChatDisclosure,
   closeChat,
@@ -63,7 +67,7 @@ function SkeletonBlock({ className = "", rounded = "rounded-lg", style }) {
       {!reduce && (
         <motion.div
           className="absolute inset-0"
-          style={{ background: "linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 75%) 50%, transparent 100%)" }}
+          style={{ background: "linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--erander-text-inverse) 75%, transparent) 50%, transparent 100%)" }}
           initial={{ x: "-100%" }}
           animate={{ x: "100%" }}
           transition={{ duration: 1.7, repeat: Infinity, ease: "easeInOut" }}
@@ -78,7 +82,7 @@ function ChatSkeleton({ className }) {
     <div className={cn("flex min-h-0 flex-col", className)} role="status" aria-label="Loading conversation">
       <span className="sr-only">Loading conversation…</span>
 
-      <div className="chat-header flex shrink-0 items-center justify-between gap-3 px-4 py-3 sm:px-5" aria-hidden="true">
+      <div className="chat-header flex shrink-0 items-center justify-between gap-3 px-3 py-3 sm:px-5" aria-hidden="true">
         <div className="flex min-w-0 items-center gap-3">
           <SkeletonBlock className="h-10 w-10 shrink-0" rounded="rounded-full" />
           <div className="min-w-0 space-y-1.5">
@@ -95,19 +99,19 @@ function ChatSkeleton({ className }) {
       <div className="chat-canvas min-h-0 flex-1 space-y-4 px-3 py-5 sm:px-6" aria-hidden="true">
         <div className="flex justify-center"><SkeletonBlock className="h-5 w-28" rounded="rounded-full" /></div>
         <div className="flex justify-start">
-          <div className="w-[62%] space-y-2 rounded-[1.25rem] border bg-white p-4" style={{ borderColor: "var(--erander-border)" }}>
+          <div className="w-[62%] space-y-2 rounded-[1.25rem] border bg-surface-white p-4" style={{ borderColor: "var(--erander-border)" }}>
             <SkeletonBlock className="h-3 w-3/4" />
             <SkeletonBlock className="h-3 w-1/2" />
           </div>
         </div>
         <div className="flex justify-end">
           <div className="chat-skeleton-bubble-mine w-[52%] space-y-2 rounded-[1.25rem] p-4">
-            <SkeletonBlock className="h-3 w-2/3" style={{ background: "rgb(255 255 255 / 25%)" }} />
-            <SkeletonBlock className="h-3 w-1/3" style={{ background: "rgb(255 255 255 / 25%)" }} />
+            <SkeletonBlock className="h-3 w-2/3" style={{ background: "color-mix(in srgb, var(--erander-text-inverse) 25%, transparent)" }} />
+            <SkeletonBlock className="h-3 w-1/3" style={{ background: "color-mix(in srgb, var(--erander-text-inverse) 25%, transparent)" }} />
           </div>
         </div>
         <div className="flex justify-start">
-          <div className="w-[58%] space-y-2 rounded-[1.25rem] border bg-white p-4" style={{ borderColor: "var(--erander-border)" }}>
+          <div className="w-[58%] space-y-2 rounded-[1.25rem] border bg-surface-white p-4" style={{ borderColor: "var(--erander-border)" }}>
             <SkeletonBlock className="h-3 w-4/5" />
             <SkeletonBlock className="h-3 w-2/5" />
           </div>
@@ -130,7 +134,11 @@ function ChatSkeleton({ className }) {
 /* -------------------------------------------------------------------------- */
 
 export default function ChatThread({ chatId, mode = "page", onClose, onViewFull, onChanged }) {
-  const { user } = useAuth();
+  const ws = useWorkspace();
+  const businessMode = ws.isBusiness;
+  const activeUser = ws.useAccountUser();
+  const navigate = useNavigate();
+  const [assigningFromChat, setAssigningFromChat] = useState(false);
   const [chat, setChat] = useState(null);
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -165,7 +173,7 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
     if (!chatId) return;
     if (!silent) setLoading(true);
     try {
-      const result = await getChatDetails(chatId, { limit: 100 });
+      const result = await getChatDetails(chatId, { limit: 100, business: businessMode });
       const nextChat = result?.data?.chat;
       const nextMessages = result?.data?.messages || [];
       if (!nextChat) throw new Error("This conversation could not be loaded.");
@@ -188,7 +196,7 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [chatId]);
+  }, [chatId, businessMode]);
 
   useEffect(() => {
     initialLoadRef.current = true;
@@ -248,10 +256,30 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
   }, [menuOpen]);
 
   const canSend = Boolean(chat?.disclosure_accepted_at) && chat?.status === "open";
+  // Business members act as the errand requester, so the customer side of a
+  // business conversation is "mine" for every member, not only the creator.
+  const viewerId = businessMode ? chat?.customer_id : activeUser?.id;
+  const isCustomerInChat = businessMode
+    ? Boolean(chat?.customer_id)
+    : Boolean(chat?.customer_id && activeUser?.id && String(chat.customer_id) === String(activeUser.id));
+  const goToErrand = () => navigate(ws.routes.errand(chat.erand_id));
+  const assignFromChat = async () => {
+    if (!isCustomerInChat || !chat?.erand_id || !chat?.other_profile_id || assigningFromChat) return;
+    setAssigningFromChat(true);
+    try {
+      await createDirectEranderAssignment(chat.erand_id, { erander_id: chat.other_profile_id, message: "Assignment request sent from our errand chat." });
+      toast.success("Assignment request sent. The erander will review it before the errand is assigned.");
+      await load({ silent: true });
+    } catch (error) {
+      toast.error(error?.message || "Unable to send the assignment request.");
+    } finally {
+      setAssigningFromChat(false);
+    }
+  };
   const groupedMessages = useMemo(() => groupByDay(messages), [messages]);
   const mediaItems = useMemo(
-    () => buildMediaItems(messages, { userId: user?.id, otherName: chat?.other_display_name }),
-    [messages, user?.id, chat?.other_display_name]
+    () => buildMediaItems(messages, { userId: viewerId, otherName: chat?.other_display_name, business: businessMode }),
+    [messages, viewerId, chat?.other_display_name, businessMode]
   );
   const lightboxIndex = lightboxId ? mediaItems.findIndex((item) => item.id === lightboxId) : -1;
 
@@ -264,7 +292,7 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
     if (loadingEarlier || !messages.length || !hasEarlier) return;
     setLoadingEarlier(true);
     try {
-      const result = await getChatDetails(chatId, { before: messages[0].created_at, limit: 100 });
+      const result = await getChatDetails(chatId, { before: messages[0].created_at, limit: 100, business: businessMode });
       const older = result?.data?.messages || [];
       const scrollNode = messagesContainerRef.current;
       const previousScrollHeight = scrollNode?.scrollHeight ?? null;
@@ -290,7 +318,7 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
   const handleAccept = async () => {
     setAccepting(true);
     try {
-      await acceptChatDisclosure(chatId);
+      await acceptChatDisclosure(chatId, { business: businessMode });
       await load({ silent: true });
     } catch (acceptError) {
       toast.error(acceptError?.message || "Unable to accept the notice.");
@@ -310,12 +338,12 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
         replyToMessageId: replyTo?.message_type === "text" ? replyTo.id : null,
         image: image ? { filename: image.name, dataUrl: await readFileAsDataUrl(image) } : null,
       };
-      const result = await sendChatMessage(chatId, payload);
+      const result = await sendChatMessage(chatId, payload, { business: businessMode });
       const sent = result?.data?.message;
       if (sent) {
         setMessages((current) => [...current, {
           ...sent,
-          sender_name: user?.user_metadata?.first_name || user?.email || "You",
+          sender_name: activeUser?.user_metadata?.first_name || activeUser?.email || "You",
           attachment_id: null,
           attachment: sent.attachment,
         }]);
@@ -355,7 +383,7 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
   const handleClose = async () => {
     setClosing(true);
     try {
-      await closeChat(chatId);
+      await closeChat(chatId, { business: businessMode });
       await load({ silent: true });
       toast.success("Conversation closed.");
       onChanged?.();
@@ -371,7 +399,7 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
     setMenuOpen(false);
     setReopening(true);
     try {
-      await reopenChat(chatId);
+      await reopenChat(chatId, { business: businessMode });
       await load({ silent: true });
       toast.success("Conversation reopened.");
       onChanged?.();
@@ -428,8 +456,8 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
   /* ---------------------------------------------------------------------- */
 
   return (
-    <div className={cn("relative flex min-h-0 flex-col overflow-hidden bg-white", heightClass)}>
-      {/* Header */}
+    <div className={cn("relative flex min-h-0 flex-col overflow-hidden bg-surface-white", heightClass)}>
+      {/* Header */} 
       <header className="chat-header flex shrink-0 items-center justify-between gap-3 px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
           {mode === "page" && onClose ? (
@@ -447,7 +475,7 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
           </div>
 
           <div className="min-w-0">
-            <p className="chat-text truncate text-sm font-extrabold">{chat.other_display_name}</p>
+            <p className="chat-text truncate text-sm font-extrabold"><ProfileLink profileId={chat.other_profile_id}>{chat.other_display_name}</ProfileLink></p>
             <p className="chat-text-muted truncate text-xs">
               {chat.errand_title} · {chat.reference_code}
             </p>
@@ -535,6 +563,14 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
         </div>
       </header>
 
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--erander-border-soft)] bg-[var(--erander-surface-muted)] px-4 py-2.5 text-xs">
+        <span className="min-w-0 truncate text-[var(--erander-text-muted)]">This conversation is linked to <strong className="text-[var(--erander-text)]">{chat.errand_title}</strong> · {chat.reference_code} · {chat.assigned_erander_id ? "Erander assigned" : "Not assigned yet"}</span>
+        <div className="flex shrink-0 items-center gap-2">
+          <button type="button" onClick={goToErrand} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-bold text-[var(--erander-action)] hover:bg-surface-white"><ClipboardList size={13}/> View errand</button>
+          {!businessMode && isCustomerInChat && !chat.assigned_erander_id ? <button type="button" disabled={assigningFromChat} onClick={assignFromChat} className="inline-flex items-center gap-1 rounded-full bg-[var(--erander-action)] px-2.5 py-1.5 font-bold text-content-inverse disabled:opacity-50"><UserCheck size={13}/>{assigningFromChat ? "Sending…" : "Assign erander"}</button> : null}
+        </div>
+      </div>
+
       {!chat.disclosure_accepted_at ? (
         <div className="chat-canvas flex flex-1 flex-col items-center justify-center px-6 py-10 text-center">
           <span className="chat-icon-tile h-14 w-14 rounded-2xl">
@@ -597,7 +633,7 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
                 </div>
 
                 {group.messages.map((message, i, list) => {
-                  const mine = message.sender_id === user?.id;
+                  const mine = Boolean(viewerId) && String(message.sender_id) === String(viewerId);
                   const prev = list[i - 1];
                   const next = list[i + 1];
                   const startsRun = !prev || prev.sender_id !== message.sender_id;
@@ -638,7 +674,7 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
                             aria-label="View image"
                           >
                             <PrivateChatImage
-                              src={attachmentUrl(message.attachment_id)}
+                              src={attachmentUrl(message.attachment_id, businessMode)}
                               alt={message.original_filename || "Chat attachment"}
                               className="max-h-64 max-w-full object-contain"
                             />
@@ -787,7 +823,7 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
         open={mediaOpen}
         chatId={chatId}
         chat={chat}
-        userId={user?.id}
+        userId={viewerId}
         onClose={() => setMediaOpen(false)}
       />
 
@@ -815,44 +851,21 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
         }}
       />
 
-      {/* Close-conversation confirmation — powered by shared <Modal /> */}
-      <Modal
-        isOpen={confirmCloseOpen}
-        onClose={() => { if (!closing) setConfirmCloseOpen(false); }}
-        position="bottom"
-        size="sm"
-        icon={Ban}
-        tone="danger"
-        title="Close this conversation?"
-        subtitle="Neither party can send messages"
-        description={
-          chat
-            ? `You're about to close your conversation with ${chat.other_display_name || "this person"} about "${chat.errand_title}". Neither of you will be able to send messages until either party reopens it. You can reopen it at any time.`
-            : ""
-        }
+      <ConfirmDialog
+        open={confirmCloseOpen}
+        onClose={() => setConfirmCloseOpen(false)}
+        onConfirm={handleClose}
         loading={closing}
-        dismissible={!closing}
-        footer={
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setConfirmCloseOpen(false)}
-              disabled={closing}
-              className="btn-secondary"
-            >
-              Keep open
-            </button>
-            <button
-              type="button"
-              onClick={handleClose}
-              disabled={closing}
-              className="btn-primary !bg-rose-600 hover:!bg-rose-700 disabled:opacity-60"
-            >
-              {closing ? "Closing…" : "Close conversation"}
-            </button>
-          </div>
-        }
-      />
+        tone="danger"
+        icon={Ban}
+        title="Close this conversation?"
+        confirmLabel="Close conversation"
+        cancelLabel="Keep open"
+      >
+        {chat
+          ? `You're about to close your conversation with ${chat.other_display_name || "this person"} about "${chat.errand_title}". Neither of you will be able to send messages until either party reopens it. You can reopen it at any time.`
+          : ""}
+      </ConfirmDialog>
     </div>
   );
 }

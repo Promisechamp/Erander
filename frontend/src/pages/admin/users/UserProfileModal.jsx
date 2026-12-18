@@ -18,9 +18,9 @@ import {
   DetailField,
   StatCard,
   StatusPill,
-} from "../shared/data-table/RecordsUI";
-import { BTN_GHOST } from "../shared/data-table/recordsStyles";
-import { currencyValue, fullName, humanize } from "../shared/data-table/recordsUtils";
+} from "@/components/data-table/RecordsUi";
+import { BTN_GHOST } from "@/components/data-table/recordsStyles";
+import { currencyValue, fullName, humanize } from "@/components/data-table/recordsUtils";
 
 /* -------------------------------------------------------------------------- */
 /*                                  SECTION                                   */

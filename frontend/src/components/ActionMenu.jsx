@@ -45,7 +45,6 @@ const VALID_ALIGNMENTS = [
 
 const VALID_TONES = ["light", "dark"];
 
-// Item state helpers — supports `loading` (canonical) and `busy` (alias).
 const isItemLoading = (item) => Boolean(item?.loading || item?.busy);
 const isItemDisabled = (item) => Boolean(item?.disabled || isItemLoading(item));
 
@@ -132,11 +131,20 @@ const getCornerAlignment = (align) => CORNER_ALIGNMENTS[align] ?? null;
 // Positioning
 // ---------------------------------------------------------
 
+/**
+ * Returns a viewport-clamped position for the menu.
+ *
+ * `preferredMaxHeight` (number, optional) caps the menu's height before
+ * viewport clamping. If provided, the menu is limited to that value even
+ * when the viewport has more room. The overflow-y-auto container inside
+ * the menu then handles scrolling.
+ */
 function calculateMenuPosition({
   triggerRect,
   menuRect,
   preferredPlacement,
   align,
+  preferredMaxHeight,
 }) {
   const viewportSize = getViewportSize();
   const viewportOffset = getViewportOffset();
@@ -149,7 +157,17 @@ function calculateMenuPosition({
   };
 
   const availableWidth = Math.max(120, viewport.width - VIEWPORT_PADDING * 2);
-  const availableHeight = Math.max(120, viewport.height - VIEWPORT_PADDING * 2);
+  const viewportAvailableHeight = Math.max(
+    120,
+    viewport.height - VIEWPORT_PADDING * 2
+  );
+
+  // Cap the menu height to whichever is smaller: the caller's `maxHeight`
+  // prop or the viewport. This is what enables controlled height.
+  const availableHeight =
+    typeof preferredMaxHeight === "number" && preferredMaxHeight > 0
+      ? Math.min(viewportAvailableHeight, preferredMaxHeight)
+      : viewportAvailableHeight;
 
   const menuWidth = Math.min(menuRect.width || 208, availableWidth);
   const menuHeight = Math.min(menuRect.height || 240, availableHeight);
@@ -279,24 +297,19 @@ function calculateMenuPosition({
  *
  * Controlled mode (optional):
  *   <ActionMenu open={bool} onOpenChange={setBool} … />
- * When `open` is provided, the parent owns the state and `onOpenChange`
- * is called whenever the menu wants to open/close (trigger click, item
- * select, Escape, outside click). The parent must update `open` in
- * response. When `open` is omitted, the menu is uncontrolled and manages
- * its own state internally.
  *
- * Item shape:
- *   { label, icon, onClick, to, danger, disabled,
- *     loading | busy,        // spinner; keeps item focusable (no native disable)
- *     closeOnSelect,         // per-item override of the menu-level closeOnSelect
- *     checked, description, hidden, divider, className, id, key }
+ * Height control (optional):
+ *   <ActionMenu maxHeight={320} minHeight={200} … />
+ * When `maxHeight` is set, the menu is capped at that value and the item
+ * list scrolls if it overflows. When `minHeight` is set, the menu keeps
+ * at least that height even with few items (with a scrollable middle).
  */
 export default function ActionMenu({
   items = [],
   placement = "auto",
   align = "bottom-right",
   triggerIcon: TriggerIcon = MoreVertical,
-  triggerSize = 18,
+  triggerSize = 16,
   triggerLabel,
   trigger = null,
   tone = "light",
@@ -306,9 +319,11 @@ export default function ActionMenu({
   direction,
   disabled = false,
   hidden = false,
-  menuWidth = 208,
+  menuWidth = 224,
+  maxHeight,
+  minHeight,
   closeOnSelect = true,
-  open: openProp,          // ← controlled (optional)
+  open: openProp,
   onOpenChange,
 }) {
   const generatedId = useId();
@@ -322,7 +337,6 @@ export default function ActionMenu({
   const firstOpenRef = useRef(false);
   const animationFrameRef = useRef(null);
 
-  // ── Controlled / uncontrolled open state ─────────────────
   const isControlled = openProp !== undefined;
   const [internalOpen, setInternalOpen] = useState(false);
   const open = isControlled ? openProp : internalOpen;
@@ -338,11 +352,6 @@ export default function ActionMenu({
     ? requestedPlacement
     : "auto";
 
-  /**
-   * Filter hidden / falsy items, then clean up orphan dividers so we never
-   * render a leading, trailing, or consecutive separator when hidden items
-   * disappear from the list.
-   */
   const normalizedItems = useMemo(() => {
     const visible = items.filter((item) => item && !item.hidden);
     const cleaned = [];
@@ -360,17 +369,17 @@ export default function ActionMenu({
     }
     return cleaned;
   }, [items]);
-
-  const navigableItems = useMemo(
-    () =>
-      normalizedItems.filter(
-        (item) => !item.divider && !isItemDisabled(item)
-      ),
-    [normalizedItems]
+		
+		
+		const hasBusyItems = normalizedItems.some(
+     (item) => !item.divider && isItemLoading(item)
   );
 
-  // A loading item still counts as "actionable" so the menu doesn't
-  // auto-close while work is in flight.
+  const busyRef = useRef(false);
+    busyRef.current = hasBusyItems;
+		
+		
+
   const hasActionableItems = useMemo(
     () =>
       normalizedItems.some(
@@ -379,20 +388,24 @@ export default function ActionMenu({
     [normalizedItems]
   );
 
-  // ── Open state bridge ──────────────────────────────────────
-  // In uncontrolled mode we set internal state directly.
-  // In controlled mode we only notify; the parent updates `open`.
+		
+		
   const setMenuOpen = useCallback(
-    (nextOpen) => {
-      if (!isControlled) setInternalOpen(nextOpen);
-      onOpenChange?.(nextOpen);
-      if (!nextOpen) {
-        setPositionReady(false);
-        setPosition(null);
-      }
-    },
-    [isControlled, onOpenChange]
-  );
+  (nextOpen, { force = false } = {}) => {
+    if (!nextOpen && busyRef.current && !force) return;
+
+    if (!isControlled) setInternalOpen(nextOpen);
+    onOpenChange?.(nextOpen);
+
+    if (!nextOpen) {
+      setPositionReady(false);
+      setPosition(null);
+    }
+  },
+  [isControlled, onOpenChange]
+);
+
+
 
   useEffect(() => {
     if (open && (hidden || disabled || !hasActionableItems)) {
@@ -417,6 +430,7 @@ export default function ActionMenu({
       menuRect,
       preferredPlacement: safePlacement,
       align: normalizedAlign,
+      preferredMaxHeight: maxHeight,
     });
 
     setPosition((current) => {
@@ -435,7 +449,7 @@ export default function ActionMenu({
     });
 
     setPositionReady(true);
-  }, [safePlacement, normalizedAlign]);
+  }, [safePlacement, normalizedAlign, maxHeight]);
 
   const schedulePositionUpdate = useCallback(() => {
     if (animationFrameRef.current !== null) {
@@ -615,23 +629,24 @@ export default function ActionMenu({
   // Action handling
   // -------------------------------------------------------
 
-  const handleItemSelect = useCallback(
-    (item, event) => {
-      if (isItemDisabled(item) || item.divider) {
-        event?.preventDefault();
-        return;
-      }
+  const handleItemSelect = async (item, event) => {
+  if (isItemDisabled(item)) return;
 
-      // Per-item closeOnSelect wins over the component-level default.
-      const shouldClose = item.closeOnSelect ?? closeOnSelect;
-      if (shouldClose) {
-        setMenuOpen(false);
-      }
+  const shouldClose = item.closeOnSelect ?? closeOnSelect;
 
-      item.onClick?.(event);
-    },
-    [closeOnSelect, setMenuOpen]
-  );
+  try {
+    await item.onClick?.(event);
+
+    if (shouldClose) {
+      setMenuOpen(false, { force: true });
+    }
+  } catch (error) {
+    console.error("Action menu item failed:", error);
+  }
+};
+
+
+
 
   // -------------------------------------------------------
   // Animation variants
@@ -674,7 +689,7 @@ export default function ActionMenu({
           key={item.id ?? `divider-${index}`}
           data-menu-divider=""
           role="separator"
-          className={cn("mx-2 my-1.5 border-t border-line-soft", item.className)}
+          className={cn("mx-2 my-1 border-t border-line-soft", item.className)}
         />
       );
     }
@@ -686,25 +701,25 @@ export default function ActionMenu({
     const isLink = Boolean(item.to && !isDisabled);
 
     const itemClassName = cn(
-      "group relative flex w-full items-start gap-3",
-      "rounded-xl px-3 py-2.5 text-left",
-      "text-sm font-semibold leading-5",
+      "group relative flex w-full items-center gap-2.5",
+      "rounded-xl px-2 py-1.5 text-left",
+      "text-[13px] font-semibold leading-5",
       "outline-none select-none",
       "transition-[background-color,color,transform] duration-150 ease-out",
       "focus-visible:ring-2 focus-visible:ring-inset",
       isDanger
-        ? ["text-rose-700", "hover:bg-rose-50", "focus-visible:bg-rose-50 focus-visible:ring-rose-300"]
-        : ["text-content", "hover:bg-surface", "focus-visible:bg-brand-pale focus-visible:ring-brand-navy"],
+        ? ["text-danger-text", "hover:bg-danger-soft", "focus-visible:bg-danger-soft focus-visible:ring-danger-border"]
+        : ["text-[color-mix(in_srgb,var(--erander-text)_55%,var(--erander-text-muted))]", "hover:text-content", "hover:bg-surface-muted", "focus-visible:bg-action-soft focus-visible:ring-[var(--erander-action)]"],
       !isDisabled && "active:scale-[0.99]",
       isDisabled && "cursor-not-allowed opacity-50 hover:bg-transparent",
       item.className
     );
 
     const iconClassName = cn(
-      "mt-0.5 shrink-0 transition-colors duration-150",
+      "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors duration-150",
       isDanger
-        ? "text-rose-600"
-        : "text-content-subtle group-hover:text-brand-navy group-focus-visible:text-brand-navy"
+        ? "bg-danger-soft text-danger"
+        : "bg-surface-muted text-content-muted group-hover:bg-action-soft group-hover:text-brand group-focus-visible:bg-action-soft group-focus-visible:text-brand"
     );
 
     const content = (
@@ -712,9 +727,9 @@ export default function ActionMenu({
         {(isLoading || Icon) && (
           <span className={iconClassName} aria-hidden="true">
             {isLoading ? (
-              <LoaderCircle size={18} className="animate-spin" />
+              <LoaderCircle size={14} className="animate-spin" />
             ) : (
-              <Icon size={18} strokeWidth={1.9} />
+              <Icon size={14} strokeWidth={2} />
             )}
           </span>
         )}
@@ -727,8 +742,8 @@ export default function ActionMenu({
           {item.description && (
             <span
               className={cn(
-                "mt-0.5 line-clamp-2 text-xs font-normal leading-5",
-                isDanger ? "text-rose-600/80" : "text-content-muted"
+                "mt-0.5 line-clamp-2 text-[11px] font-normal leading-4",
+                isDanger ? "text-[color:color-mix(in_srgb,var(--erander-danger)_80%,transparent)]" : "text-content-muted"
               )}
             >
               {item.description}
@@ -738,17 +753,17 @@ export default function ActionMenu({
 
         {item.checked && (
           <span
-            className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-green text-brand-navy"
+            className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-action text-brand"
             aria-hidden="true"
           >
-            <Check size={12} strokeWidth={3} />
+            <Check size={10} strokeWidth={3} />
           </span>
         )}
 
         {item.external && (
           <ChevronRight
-            size={15}
-            className="mt-1 shrink-0 text-content-subtle"
+            size={13}
+            className="shrink-0 text-content-subtle transition-transform group-hover:translate-x-0.5"
             aria-hidden="true"
           />
         )}
@@ -756,8 +771,6 @@ export default function ActionMenu({
     );
 
     const commonProps = {
-      // Stable, index-based key so a label change doesn't remount the node
-      // (which would restart the spinner and drop focus mid-action).
       key: item.id ?? item.key ?? `item-${index}`,
       className: itemClassName,
       role: "menuitem",
@@ -796,7 +809,6 @@ export default function ActionMenu({
       <button
         {...commonProps}
         type="button"
-        // Loading items stay focusable; only true disables use native disabled.
         disabled={Boolean(item.disabled) && !isLoading}
       >
         {content}
@@ -811,15 +823,15 @@ export default function ActionMenu({
   const toneClasses =
     normalizedTone === "dark"
       ? open
-        ? "border-white bg-white text-brand-navy"
-        : "border-transparent bg-white/10 text-white hover:bg-white/20 focus-visible:ring-brand-mint focus-visible:ring-offset-brand-navy"
+        ? "border-surface-white bg-surface-white text-brand-navy"
+        : "border-transparent bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] text-content-inverse hover:bg-[color-mix(in_srgb,var(--erander-white)_20%,transparent)] focus-visible:ring-brand-mint focus-visible:ring-offset-brand-navy"
       : open
-        ? "border-brand-navy bg-brand-navy text-content-inverse"
-        : "border-line bg-surface-white text-content-muted hover:border-line-strong hover:bg-surface hover:text-brand-navy focus-visible:ring-brand-navy focus-visible:ring-offset-surface-white";
+        ? "border-brand bg-brand text-content-inverse"
+        : "border-line bg-surface-white text-content-muted hover:border-[var(--erander-action)] hover:bg-action-soft hover:text-brand focus-visible:ring-[var(--erander-action)] focus-visible:ring-offset-surface-white";
 
   const triggerClasses = cn(
     "relative inline-flex shrink-0 items-center justify-center",
-    triggerLabel ? "gap-2 rounded-2xl px-4" : "rounded-xl",
+    triggerLabel ? "gap-2 rounded-full px-3.5" : "rounded-full",
     "border transition-[background-color,border-color,color,transform] duration-200 ease-out",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
     "disabled:pointer-events-none disabled:opacity-40",
@@ -833,7 +845,7 @@ export default function ActionMenu({
       ref={triggerRef}
       type="button"
       className={triggerClasses}
-      style={{ minWidth: 40, minHeight: 40 }}
+      style={{ minWidth: 36, minHeight: 36 }}
       disabled={disabled}
       aria-label={ariaLabel}
       aria-haspopup="menu"
@@ -852,7 +864,7 @@ export default function ActionMenu({
         aria-hidden="true"
       />
 
-      {triggerLabel && <span className="text-sm font-semibold">{triggerLabel}</span>}
+      {triggerLabel && <span className="text-[13px] font-semibold">{triggerLabel}</span>}
 
       <span className="sr-only">
         {open ? "Close actions menu" : ariaLabel}
@@ -881,6 +893,18 @@ export default function ActionMenu({
   // Menu
   // -------------------------------------------------------
 
+  // Compute the resolved height values in one place so the wrapper and the
+  // scrolling inner region always agree.
+  const resolvedMaxHeight =
+    typeof maxHeight === "number" && maxHeight > 0
+      ? Math.min(maxHeight, position?.maxHeight ?? maxHeight)
+      : position?.maxHeight ?? "calc(100vh - 24px)";
+
+  const resolvedMinHeight =
+    typeof minHeight === "number" && minHeight > 0
+      ? Math.min(minHeight, resolvedMaxHeight)
+      : undefined;
+
   const menu = (
     <AnimatePresence
       onExitComplete={() => {
@@ -905,28 +929,39 @@ export default function ActionMenu({
             left: position?.left ?? -10000,
             width: position?.menuWidth ?? menuWidth,
             maxWidth: position?.maxWidth ?? "calc(100vw - 24px)",
-            maxHeight: position?.maxHeight ?? "calc(100vh - 24px)",
+            maxHeight: resolvedMaxHeight,
+            minHeight: resolvedMinHeight,
             visibility: positionReady ? "visible" : "hidden",
             zIndex: 9999,
             transformOrigin: "center center",
           }}
           className={cn(
-            "overflow-y-auto overscroll-contain",
-            "rounded-2xl border border-line bg-surface-white p-2",
-            "shadow-[0_22px_60px_-18px_rgba(9,20,38,0.35)]",
-            "[scrollbar-width:thin]",
+            // Outer shell is a flex column so the scroll region can
+            // fill any remaining space when minHeight is used.
+            "flex flex-col",
+            "rounded-2xl border border-line bg-surface-white p-1.5",
+            "shadow-[var(--shadow-erander-pop)]",
             menuClassName
           )}
         >
-          {normalizedItems.length > 0 ? (
-            normalizedItems.map(renderMenuItem)
-          ) : (
-            <div className="px-3 py-6 text-center">
-              <p className="text-sm font-medium text-content-muted">
-                No actions available
-              </p>
-            </div>
-          )}
+          <div
+            className={cn(
+              // Scrollable region. The flex parent lets this grow to
+              // fill the min-height, and shrink when max-height is hit.
+              "min-h-0 flex-1 overflow-y-auto overscroll-contain",
+              "[scrollbar-width:thin]"
+            )}
+          >
+            {normalizedItems.length > 0 ? (
+              normalizedItems.map(renderMenuItem)
+            ) : (
+              <div className="px-3 py-6 text-center">
+                <p className="text-[13px] font-medium text-content-muted">
+                  No actions available
+                </p>
+              </div>
+            )}
+          </div>
         </motion.div>
       )}
     </AnimatePresence>

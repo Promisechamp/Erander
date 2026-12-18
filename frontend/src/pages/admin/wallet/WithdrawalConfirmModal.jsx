@@ -2,14 +2,14 @@ import { LoaderCircle } from "lucide-react";
 
 import Modal from "@/components/Modal";
 
-import { Banner } from "../shared/data-table/RecordsUI";
+import { Banner } from "@/components/data-table/RecordsUi";
 import {
   BTN_GHOST,
   BTN_NAVY,
   TEXTAREA,
   TONE_BUTTON,
-} from "../shared/data-table/recordsStyles";
-import { WITHDRAWAL_ACTIONS, formatValue } from "../shared/data-table/recordsUtils";
+} from "@/components/data-table/recordsStyles";
+import { WITHDRAWAL_ACTIONS, formatValue } from "@/components/data-table/recordsUtils";
 
 export default function WithdrawalConfirmModal({
   confirm,

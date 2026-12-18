@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import ProfileLink from "@/components/ProfileLink";
 import { useNavigate } from "react-router-dom";
+import { getErrandById } from "@/services/errands/errandsApi";
 import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import {
   CheckCircle2,
   ChevronRight,
   Clock3,
+  Flag,
+  FileText,
+  MessageSquare,
+  Scale,
   Info,
   Loader2,
   Package,
@@ -21,6 +27,11 @@ import {
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import Modal from "@/components/Modal";
 import Select from "@/components/Select";
+import ActionMenu from "@/components/ActionMenu";
+import CreateSupportTicket from "@/pages/support/CreateSupportTicket";
+import { useAuth } from "@/contexts/AuthContext";
+import { useChat } from "@/contexts/ChatContext";
+import { NegotiationHistoryModal, hasNegotiation, getNegotiationRoundCount } from "@/features/negotiation";
 import {
   getMyDirectAssignments,
   respondToDirectEranderAssignment,
@@ -103,7 +114,7 @@ function Pulse({ className = "", rounded = "rounded-lg", dark = false }) {
       aria-hidden="true"
       className={cn(
         "animate-pulse",
-        dark ? "bg-white/15" : "bg-[var(--erander-surface-muted)]",
+        dark ? "bg-[color-mix(in_srgb,var(--erander-white)_15%,transparent)]" : "bg-[var(--erander-surface-muted)]",
         rounded,
         className
       )}
@@ -176,7 +187,7 @@ function PageSkeleton() {
         </div>
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="rounded-2xl border border-white/10 bg-white/[0.06] p-3">
+            <div key={i} className="rounded-2xl border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] bg-surface-white/[0.06] p-3">
               <Pulse className="h-2.5 w-14" dark />
               <Pulse className="mt-2 h-5 w-10" dark />
             </div>
@@ -237,13 +248,13 @@ function Stat({ label, value, index = 0 }) {
   const icons = [Package, Clock3, CheckCircle2, XCircle];
   const Icon = icons[index] || Package;
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-3.5 sm:p-4">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[var(--erander-signal)]">
+    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] bg-surface-white/[0.06] p-3.5 sm:p-4">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] text-[var(--erander-action)]">
         <Icon size={17} aria-hidden="true" />
       </span>
       <div className="min-w-0">
-        <dt className="truncate text-[11px] font-semibold text-white/65">{label}</dt>
-        <dd className="mt-0.5 truncate text-xl font-extrabold tabular-nums text-white sm:text-2xl">
+        <dt className="truncate text-[11px] font-semibold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_65%,transparent)]">{label}</dt>
+        <dd className="mt-0.5 truncate text-xl font-extrabold tabular-nums text-content-inverse sm:text-2xl">
           {value}
         </dd>
       </div>
@@ -255,31 +266,31 @@ function Stat({ label, value, index = 0 }) {
 /*                              ATTENTION RAIL                                */
 /* -------------------------------------------------------------------------- */
 
-function AttentionRail({ items, busy, onAccept, onDecline }) {
+function AttentionRail({ items, busy, onAccept, onDecline, onRepropose }) {
   if (!items.length) return null;
 
   return (
     <section
       aria-label="Assignment requests that need your response"
-      className="overflow-hidden rounded-2xl border border-[var(--erander-warning-border)] bg-white shadow-[var(--shadow-erander-card)]"
+      className="overflow-hidden rounded-2xl border border-[var(--erander-warning-border)] bg-surface-white shadow-[var(--shadow-erander-card)]"
     >
       <div className="flex items-center justify-between gap-3 border-b border-[var(--erander-warning-border)] bg-[var(--erander-warning-soft)] px-5 py-4">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[var(--erander-warning)] shadow-sm">
+          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-white text-[var(--erander-warning)] shadow-sm">
             <Clock3 size={18} aria-hidden="true" />
-            <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[var(--erander-warning)]" />
+            <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-surface-white bg-[var(--erander-warning)]" />
           </span>
           <div className="min-w-0">
             <h2 className="text-sm font-extrabold tracking-tight text-[var(--erander-warning-text)]">
               Awaiting your response
             </h2>
-            <p className="mt-0.5 text-xs text-[var(--erander-warning-text)]/80">
+            <p className="mt-0.5 text-xs text-[color-mix(in_srgb,var(--erander-warning-text)_80%,transparent)]">
               {items.length}{" "}
               {items.length === 1 ? "request is" : "requests are"} awaiting an accept or decline
             </p>
           </div>
         </div>
-        <span className="flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-white px-2 text-xs font-extrabold tabular-nums text-[var(--erander-warning-text)] ring-1 ring-[var(--erander-warning-border)]">
+        <span className="flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-surface-white px-2 text-xs font-extrabold tabular-nums text-[var(--erander-warning-text)] ring-1 ring-[var(--erander-warning-border)]">
           {items.length}
         </span>
       </div>
@@ -320,6 +331,7 @@ function AttentionRail({ items, busy, onAccept, onDecline }) {
                   <XCircle size={14} aria-hidden="true" />
                   Decline
                 </button>
+                <button type="button" disabled={busy === item.id} onClick={() => onRepropose(item)} className="btn-secondary min-h-9 px-3 py-2 text-xs">Re-propose</button>
               </div>
             </div>
           </li>
@@ -327,7 +339,7 @@ function AttentionRail({ items, busy, onAccept, onDecline }) {
       </ul>
 
       {items.length > 3 && (
-        <div className="border-t border-[var(--erander-warning-border)] bg-[var(--erander-warning-soft)]/50 px-5 py-3 text-center">
+        <div className="border-t border-[var(--erander-warning-border)] bg-[color-mix(in_srgb,var(--erander-warning-soft)_50%,transparent)] px-5 py-3 text-center">
           <span className="text-[11px] font-semibold text-[var(--erander-warning-text)]">
             +{items.length - 3} more in your list below
           </span>
@@ -369,7 +381,7 @@ function StatusTabs({ value, onChange, tabs }) {
               className={cn(
                 "ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold tabular-nums",
                 active
-                  ? "bg-[var(--erander-brand)] text-white"
+                  ? "bg-[var(--erander-brand)] text-content-inverse"
                   : "bg-[var(--erander-surface-muted)] text-[var(--erander-text-muted)]"
               )}
             >
@@ -422,10 +434,35 @@ function EmptyState({ hasFilters, onReset }) {
 /*                              ASSIGNMENT CARD                               */
 /* -------------------------------------------------------------------------- */
 
-function AssignmentCard({ item, busy, onAccept, onDecline, onOpen }) {
+const COMPLETABLE = ["funded", "in_progress"];
+const fmtMoney = (v, c = "NGN") => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return "—";
+  try { return new Intl.NumberFormat("en-NG", { style: "currency", currency: c || "NGN", maximumFractionDigits: 2 }).format(n); } catch { return `${c} ${n.toLocaleString()}`; }
+};
+
+function AssignmentCard({ item, busy, onAccept, onDecline, onRepropose, onOpen, onContinue, onViewOffer, onNegotiation, onChat, onReport, openingChat }) {
   const config = getStatusMeta(item.status);
   const isPending = normalizeStatus(item.status) === "pending";
   const isBusy = busy === item.id;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const hasOffer = Boolean(item.offer_id);
+  const offerStatus = String(item.offer_status || "").toLowerCase();
+  const rounds = getNegotiationRoundCount(item);
+  const awaitingProposal = normalizeStatus(item.status) === "accepted" && !hasOffer;
+  const lifecycle = String(item.errand_status || "").toLowerCase();
+  const menuItems = useMemo(() => {
+    const list = [{ label: "Open errand", icon: FileText, onClick: () => onOpen(item) }];
+    if (hasOffer) list.push({ label: "View my offer", icon: FileText, onClick: () => onViewOffer(item) });
+    if (hasOffer && hasNegotiation(item)) list.push({ label: "Negotiation history", icon: Scale, onClick: () => onNegotiation(item) });
+    if (awaitingProposal) list.push({ label: "Continue my proposal", icon: CheckCircle2, onClick: () => onContinue(item) });
+    list.push({ label: "Report an issue", icon: Flag, onClick: () => onReport(item) });
+    if (offerStatus === "accepted") {
+      list.push({ label: openingChat ? "Opening chat…" : "Chat with customer", icon: MessageSquare, onClick: () => onChat(item), loading: openingChat, disabled: openingChat, closeOnSelect: false });
+      if (COMPLETABLE.includes(lifecycle)) list.push({ label: "Mark as completed", icon: CheckCircle2, onClick: () => onViewOffer(item) });
+    }
+    return list;
+  }, [item, hasOffer, offerStatus, awaitingProposal, lifecycle, openingChat, onOpen, onViewOffer, onNegotiation, onContinue, onReport, onChat]);
 
   return (
     <li className="min-w-0">
@@ -433,7 +470,7 @@ function AssignmentCard({ item, busy, onAccept, onDecline, onOpen }) {
         <header className="p-5 pb-4 sm:p-6 sm:pb-4">
           <div className="flex items-start justify-between gap-4">
             <div className="flex min-w-0 flex-1 items-start gap-3.5">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-signal)] shadow-sm">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-action)] shadow-sm">
                 <Package size={19} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
@@ -459,21 +496,25 @@ function AssignmentCard({ item, busy, onAccept, onDecline, onOpen }) {
                   <Info size={13} className="shrink-0" aria-hidden="true" />
                   Selected by{" "}
                   <strong className="font-extrabold text-[var(--erander-text)]">
-                    {item.customer_name || "Customer"}
+                    <ProfileLink profileId={item.customer_id}>{item.customer_name || "Customer"}</ProfileLink>
                   </strong>
                 </p>
               </div>
+            </div>
+            <div className="shrink-0">
+              <ActionMenu open={menuOpen} onOpenChange={setMenuOpen} items={menuItems} align="top-right" placement="top" menuWidth={250} />
             </div>
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Chip config={config} />
+            {hasOffer ? <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--erander-surface-muted)] px-3 py-1.5 text-[11px] font-bold capitalize text-[var(--erander-text-muted)]">Your offer: {offerStatus || "sent"}{rounds > 0 ? ` · ${rounds} negotiation ${rounds === 1 ? "round" : "rounds"}` : ""}</span> : null}
           </div>
         </header>
 
         <div className="border-t border-[var(--erander-border-soft)] px-5 py-5 sm:px-6">
           {item.message ? (
-            <figure className="rounded-xl border border-[var(--erander-border)] bg-[var(--erander-surface-muted)]/60 p-4">
+            <figure className="rounded-xl border border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-surface-muted)_60%,transparent)] p-4">
               <figcaption className="text-xs font-extrabold uppercase tracking-wide text-[var(--erander-text-muted)]">
                 Message from customer
               </figcaption>
@@ -484,8 +525,12 @@ function AssignmentCard({ item, busy, onAccept, onDecline, onOpen }) {
           ) : (
             <p className="text-sm leading-6 text-[var(--erander-text-muted)]">
               {isPending
-                ? "Review this direct selection and respond to be assigned to the errand."
-                : "This assignment has already been responded to. Open the errand to continue."}
+                ? "This customer trusts you with this errand — you're not obliged to take it. Review it, then accept their item prices and add your fees, appeal the prices and terms with your own, or decline. Anything you change is recorded in the negotiation history, and the errand is assigned only once the customer agrees to your latest proposal."
+                : awaitingProposal
+                  ? "You responded to this invitation but haven't sent your proposal yet. Continue to set your prices and terms."
+                  : hasOffer
+                    ? `Your proposal total: ${fmtMoney(item.proposed_total, item.currency_code)}. Use the menu to view the offer or its negotiation history.`
+                    : "You have responded to this direct selection."}
             </p>
           )}
 
@@ -510,6 +555,16 @@ function AssignmentCard({ item, busy, onAccept, onDecline, onOpen }) {
                 {formatDate(item.created_at)}
               </dd>
             </div>
+            <div className="col-span-2 min-w-0 bg-[var(--erander-surface)] px-3 py-2.5">
+              <dt className="truncate text-[10px] font-semibold uppercase tracking-wide text-[var(--erander-text-subtle)]">
+                Competition
+              </dt>
+              <dd className="mt-1 truncate text-xs font-extrabold text-[var(--erander-text)]">
+                {Number(item.bidders_count) > 0
+                  ? `${item.bidders_count} erander${Number(item.bidders_count) === 1 ? "" : "s"} bidding for this errand`
+                  : "No other bids yet"}
+              </dd>
+            </div>
           </div>
         </div>
 
@@ -527,8 +582,11 @@ function AssignmentCard({ item, busy, onAccept, onDecline, onOpen }) {
             />
           </button>
 
+          {awaitingProposal && (
+            <button type="button" onClick={() => onContinue(item)} className="btn-green"><CheckCircle2 size={14} aria-hidden="true" />Continue proposal</button>
+          )}
           {isPending && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={isBusy}
@@ -549,7 +607,10 @@ function AssignmentCard({ item, busy, onAccept, onDecline, onOpen }) {
                 ) : (
                   <CheckCircle2 size={14} aria-hidden="true" />
                 )}
-                Accept
+                Accept prices
+              </button>
+              <button type="button" disabled={isBusy} onClick={() => onRepropose(item)} className="btn-secondary">
+                Appeal price / terms
               </button>
             </div>
           )}
@@ -586,7 +647,7 @@ function DeclineModal({ item, busy, onClose, onConfirm }) {
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[var(--erander-danger)] px-4 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:brightness-95 disabled:opacity-50"
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[var(--erander-danger)] px-4 py-2.5 text-sm font-extrabold text-content-inverse shadow-sm transition hover:brightness-95 disabled:opacity-50"
           >
             {busy ? (
               <>
@@ -633,6 +694,11 @@ export default function DirectAssignmentsPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [sortOrder, setSortOrder] = useState("newest");
+  const { user } = useAuth();
+  const { openChat } = useChat();
+  const [openingChatId, setOpeningChatId] = useState("");
+  const [negotiationTarget, setNegotiationTarget] = useState(null);
+  const [supportContext, setSupportContext] = useState(null);
   const [declineTarget, setDeclineTarget] = useState(null);
   const [declining, setDeclining] = useState(false);
 
@@ -670,13 +736,20 @@ export default function DirectAssignmentsPage() {
       await respondToDirectEranderAssignment(item.id, decision);
       toast.success(
         decision === "accept"
-          ? "Assignment accepted. You are now assigned."
-          : "Assignment declined."
+          ? "You accepted the customer's item prices. Add your fees and submit the proposal."
+          : decision === "repropose"
+            ? "You chose to re-propose. Enter your item prices and fees."
+            : "Assignment declined."
       );
       setDeclineTarget(null);
       await load({ silent: true });
       if (decision === "accept") {
-        navigate(`/dashboard/erands/${item.erand_id}`);
+        try {
+          const response = await getErrandById(item.erand_id);
+          const payload = response?.data?.errand ?? response?.data?.erand ?? response?.data ?? response;
+          if (payload?.id) navigate(`/dashboard/available-errands/${encodeURIComponent(item.erand_id)}/offer?direct=accept`, { state: { errand: payload } });
+          else navigate(`/dashboard/erands/${item.erand_id}`);
+        } catch { navigate(`/dashboard/erands/${item.erand_id}`); }
       }
     } catch (e) {
       toast.error(e?.message || "Unable to save your response.");
@@ -692,6 +765,43 @@ export default function DirectAssignmentsPage() {
     if (!declineTarget) return;
     setDeclining(true);
     await respond(declineTarget, "decline");
+  };
+
+  const handleRepropose = async (item) => {
+    if (!item?.erand_id || !item?.id || busy) return;
+    setBusy(item.id);
+    try {
+      await respondToDirectEranderAssignment(item.id, "repropose");
+      const response = await getErrandById(item.erand_id);
+      const payload = response?.data?.errand ?? response?.data?.erand ?? response?.data ?? response;
+      if (!payload?.id) throw new Error("The errand details could not be loaded.");
+      toast.success("Enter your proposed item prices and fees.");
+      await load({ silent: true });
+      navigate(`/dashboard/available-errands/${encodeURIComponent(item.erand_id)}/offer?direct=repropose`, { state: { errand: payload } });
+    } catch (error) {
+      toast.error(error?.message || "Unable to open the proposal form.");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const handleViewOffer = (item) => {
+    if (!item?.offer_id) return;
+    navigate(`/dashboard/my-offers/${encodeURIComponent(item.offer_id)}`);
+  };
+  const handleContinue = async (item) => {
+    try {
+      const response = await getErrandById(item.erand_id);
+      const payload = response?.data?.errand ?? response?.data?.erand ?? response?.data ?? response;
+      const mode = item.response_action === "repropose" ? "repropose" : "accept";
+      navigate(`/dashboard/available-errands/${encodeURIComponent(item.erand_id)}/offer?direct=${mode}`, payload?.id ? { state: { errand: payload } } : undefined);
+    } catch { navigate(`/dashboard/erands/${item.erand_id}`); }
+  };
+  const handleReport = (item) => setSupportContext({ errandId: item.erand_id, errand: { id: item.erand_id, title: item.title, reference_code: item.reference_code, status: item.errand_status || "unknown" } });
+  const handleChat = async (item) => {
+    if (!user?.id || typeof openChat !== "function") { toast.error("Chat is not available right now."); return; }
+    setOpeningChatId(item.id);
+    try { await openChat({ errandId: item.erand_id, eranderId: user.id }); } finally { setOpeningChatId(""); }
   };
 
   const handleOpen = (item) => {
@@ -796,17 +906,17 @@ export default function DirectAssignmentsPage() {
         {/* HERO — uses page-hero class from your CSS */}
         <motion.header
           {...sectionReveal(0)}
-          className="page-hero relative isolate border border-white/10 shadow-[var(--shadow-erander-card)]"
+          className="page-hero relative isolate border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] shadow-[var(--shadow-erander-card)]"
         >
-          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border border-white/[0.08]" />
-          <div aria-hidden="true" className="pointer-events-none absolute -right-4 -top-12 h-52 w-52 rounded-full border border-white/[0.08]" />
-          <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-64 w-64 rounded-full bg-[var(--erander-signal)]/[0.06] blur-3xl" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border border-surface-white/[0.08]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-4 -top-12 h-52 w-52 rounded-full border border-surface-white/[0.08]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-64 w-64 rounded-full bg-[var(--erander-action)]/[0.06] blur-3xl" />
 
           <div className="relative">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-[var(--erander-signal)] shadow-[0_0_12px_rgba(198,242,78,0.55)]" />
-                <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-white/65">
+                <span className="h-2 w-2 rounded-full bg-[var(--erander-action)] shadow-erander-card" />
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[color:color-mix(in_srgb,var(--erander-text-inverse)_65%,transparent)]">
                   Erander workspace
                 </p>
               </div>
@@ -816,7 +926,7 @@ export default function DirectAssignmentsPage() {
                   onClick={() => load({ silent: true })}
                   disabled={refreshing}
                   aria-busy={refreshing}
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/[0.13] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-[color:color-mix(in_srgb,var(--erander-white)_15%,transparent)] bg-surface-white/[0.07] px-4 py-2.5 text-sm font-bold text-content-inverse transition hover:bg-surface-white/[0.13] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {refreshing ? (
                     <Loader2 size={16} className="animate-spin" aria-hidden="true" />
@@ -829,15 +939,14 @@ export default function DirectAssignmentsPage() {
             </div>
 
             <div className="mt-7 max-w-2xl">
-              <p className="mb-2 text-xs font-extrabold uppercase tracking-[0.16em] text-[var(--erander-signal)]">
+              <p className="mb-2 text-xs font-extrabold uppercase tracking-[0.16em] text-[var(--erander-action)]">
                 Your activity at a glance
               </p>
-              <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">
+              <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-content-inverse sm:text-4xl">
                 Direct assignments
               </h1>
-              <p className="mt-3 max-w-xl text-sm leading-6 text-white/70 sm:text-[15px]">
-                Accept or decline a customer's direct selection. Acceptance assigns
-                you; you can then submit proposed terms for the customer's review.
+              <p className="mt-3 max-w-xl text-sm leading-6 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)] sm:text-[15px]">
+                Review a customer's direct selection. Accept to keep their item prices and add your fees, or Re-propose with your own prices. The errand is assigned when the latest proposal is accepted.
               </p>
             </div>
 
@@ -857,6 +966,7 @@ export default function DirectAssignmentsPage() {
               busy={busy}
               onAccept={handleAccept}
               onDecline={handleDecline}
+              onRepropose={handleRepropose}
             />
           </motion.div>
         )}
@@ -973,7 +1083,7 @@ export default function DirectAssignmentsPage() {
                 role="alert"
               >
                 <div className="flex items-start gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[var(--erander-danger)]">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-white text-[var(--erander-danger)]">
                     <ShieldAlert size={18} aria-hidden="true" />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -1004,7 +1114,14 @@ export default function DirectAssignmentsPage() {
                       busy={busy}
                       onAccept={handleAccept}
                       onDecline={handleDecline}
+                      onRepropose={handleRepropose}
                       onOpen={handleOpen}
+                      onContinue={handleContinue}
+                      onViewOffer={handleViewOffer}
+                      onNegotiation={setNegotiationTarget}
+                      onChat={handleChat}
+                      onReport={handleReport}
+                      openingChat={openingChatId === item.id}
                     />
                   ))}
                 </ul>
@@ -1013,6 +1130,14 @@ export default function DirectAssignmentsPage() {
           </AnimatePresence>
         </motion.section>
       </main>
+
+      <NegotiationHistoryModal
+        offer={negotiationTarget ? { ...negotiationTarget, id: negotiationTarget.offer_id, status: negotiationTarget.offer_status } : null}
+        currency={negotiationTarget?.currency_code || "NGN"}
+        viewerRole="erander"
+        onClose={() => setNegotiationTarget(null)}
+      />
+      <CreateSupportTicket open={Boolean(supportContext)} onClose={() => setSupportContext(null)} errand={supportContext?.errand} errandId={supportContext?.errandId} />
 
       <DeclineModal
         item={declineTarget}

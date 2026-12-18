@@ -21,7 +21,15 @@ const TABS = [
  * In-chat "Media & links" view. Slides over the thread (inside the same
  * page or modal) — no navigation, the conversation state stays intact.
  */
-export default function ChatMediaPanel({ open, chatId, chat, userId, onClose }) {
+export default function ChatMediaPanel({
+  open, chatId, chat, userId, onClose,
+  // Optional overrides so other conversation sources (e.g. the business team
+  // discussion) can reuse this exact panel:
+  fetchMessages,   // async ({ onProgress }) => Message[]  (defaults to the errand chat loader)
+  urlFor,          // (attachmentId) => url                 (defaults to the errand chat attachment URL)
+  subtitle,        // header subtitle override
+  inline = false,  // true when the panel sits in a card/modal that already has its own close button
+}) {
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -31,21 +39,25 @@ export default function ChatMediaPanel({ open, chatId, chat, userId, onClose }) 
   const [lightboxId, setLightboxId] = useState(null);
 
   const { pathname } = useLocation();
-  const isPageMode = pathname?.includes("/chat/");
+  const isPageMode = inline || (pathname?.includes("/chat/") || pathname?.includes("/messages/"));
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     setProgress(0);
     try {
-      const result = await fetchAllChatMessages(chatId, { onProgress: setProgress });
-      setMessages(result.messages);
+      if (typeof fetchMessages === "function") {
+        setMessages(await fetchMessages({ onProgress: setProgress }));
+      } else {
+        const result = await fetchAllChatMessages(chatId, { onProgress: setProgress });
+        setMessages(result.messages);
+      }
     } catch (loadError) {
       setError(loadError?.message || "Unable to load shared media.");
     } finally {
       setLoading(false);
     }
-  }, [chatId]);
+  }, [chatId, fetchMessages]);
 
   // Fetch the full history each time the panel opens (fresh, includes older pages).
   useEffect(() => {
@@ -67,8 +79,8 @@ export default function ChatMediaPanel({ open, chatId, chat, userId, onClose }) 
 
   const otherName = chat?.other_display_name;
   const allMedia = useMemo(
-    () => buildMediaItems(messages, { userId, otherName }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
-    [messages, userId, otherName]
+    () => buildMediaItems(messages, { userId, otherName, urlFor }).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)),
+    [messages, userId, otherName, urlFor]
   );
   const allLinks = useMemo(() => buildLinkItems(messages, { userId, otherName }), [messages, userId, otherName]);
 
@@ -104,7 +116,7 @@ export default function ChatMediaPanel({ open, chatId, chat, userId, onClose }) 
         {open ? (
           <motion.div
             key="media-panel"
-            className="absolute inset-0 z-30 flex min-h-0 flex-col bg-white"
+            className="absolute inset-0 z-30 flex min-h-0 flex-col bg-surface-white"
             role="dialog"
             aria-label="Media and links"
             initial={{ opacity: 0, x: 24 }}
@@ -128,7 +140,7 @@ export default function ChatMediaPanel({ open, chatId, chat, userId, onClose }) 
                 </button>
                 <div className="min-w-0">
                   <p className="chat-text truncate text-sm font-extrabold">Media &amp; links</p>
-                  <p className="chat-text-muted truncate text-xs">{otherName} · {chat?.errand_title}</p>
+                  <p className="chat-text-muted truncate text-xs">{subtitle ?? `${otherName} · ${chat?.errand_title}`}</p>
                 </div>
               </div>
             </header>

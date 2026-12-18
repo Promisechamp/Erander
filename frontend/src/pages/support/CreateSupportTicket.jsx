@@ -24,11 +24,14 @@ import {
   Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useWorkspace } from "@/workspaces/WorkspaceContext";
 
-import DashboardLayout from "@/components/layout/DashboardLayout";
+
+import WorkspacePage from "@/components/ui/WorkspacePage";
 import Modal from "@/components/Modal";
 import Select from "@/components/Select";
 import { createSupportTicket } from "@/services/support/supportApi";
+import { createBusinessSupportTicket } from "@/services/business/businessErrandsApi";
 
 /* -------------------------------------------------------------------------- */
 /*                                  CONSTANTS                                 */
@@ -183,14 +186,14 @@ function RequestTypeTile({ active, onClick, icon: Icon, title, description }) {
         "group flex items-start gap-3 rounded-2xl border p-4 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)]",
         active
           ? "border-[var(--erander-brand)] bg-[var(--erander-action-soft)] ring-2 ring-[var(--erander-action-ring)]"
-          : "border-[var(--erander-border)] bg-white hover:border-[var(--erander-border-strong)] hover:bg-[var(--erander-surface-muted)]/40"
+          : "border-[var(--erander-border)] bg-surface-white hover:border-[var(--erander-border-strong)] hover:bg-[color-mix(in_srgb,var(--erander-surface-muted)_40%,transparent)]"
       )}
     >
       <span
         className={cn(
           "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition",
           active
-            ? "bg-[var(--erander-brand)] text-[var(--erander-signal)]"
+            ? "bg-[var(--erander-brand)] text-[var(--erander-action)]"
             : "bg-[var(--erander-surface-muted)] text-[var(--erander-text-muted)] group-hover:text-[var(--erander-text)]"
         )}
       >
@@ -219,9 +222,9 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
   /* ── Wallet transaction ─────────────────────────────────── */
   if (reportingAbout) {
     return (
-      <div className="overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-action-soft)]/60">
+      <div className="overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-action-soft)_60%,transparent)]">
         <div className="flex items-start gap-3.5 p-4 sm:p-5">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-signal)] shadow-sm">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-action)] shadow-sm">
             <Wallet size={20} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
@@ -241,7 +244,7 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
             </p>
           ) : null}
         </div>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[var(--erander-border)] bg-white/70 p-4 sm:p-5">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-white)_70%,transparent)] p-4 sm:p-5">
           {[
             ["Status", reportingAbout.status],
             ["Reference", reportingAbout.reference],
@@ -262,7 +265,7 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
               </div>
             ))}
         </dl>
-        <p className="border-t border-[var(--erander-border)] bg-white/50 px-4 py-3 text-[11px] leading-5 text-[var(--erander-text-muted)] sm:px-5">
+        <p className="border-t border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-white)_50%,transparent)] px-4 py-3 text-[11px] leading-5 text-[var(--erander-text-muted)] sm:px-5">
           These transaction details will be included with your request so the support team can investigate the correct record.
         </p>
       </div>
@@ -276,9 +279,9 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
     const messageMeta = chatReport.messageId ? "Specific message reported" : "Whole conversation";
 
     return (
-      <div className="overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-action-soft)]/60">
+      <div className="overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-action-soft)_60%,transparent)]">
         <div className="flex items-start gap-3.5 p-4 sm:p-5">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-signal)] shadow-sm">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-action)] shadow-sm">
             <MessageSquare size={20} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
@@ -294,7 +297,7 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
           </div>
         </div>
 
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[var(--erander-border)] bg-white/70 p-4 sm:p-5">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-white)_70%,transparent)] p-4 sm:p-5">
           {chatReport.errand?.title ? (
             <div className="col-span-2 min-w-0">
               <dt className="text-[10px] font-bold uppercase tracking-wide text-[var(--erander-text-muted)]">
@@ -324,7 +327,7 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
             ))}
         </dl>
 
-        <p className="border-t border-[var(--erander-border)] bg-white/50 px-4 py-3 text-[11px] leading-5 text-[var(--erander-text-muted)] sm:px-5">
+        <p className="border-t border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-white)_50%,transparent)] px-4 py-3 text-[11px] leading-5 text-[var(--erander-text-muted)] sm:px-5">
           This conversation is retained by ERANDER and may be reviewed by our trust &amp; safety team.
         </p>
       </div>
@@ -335,9 +338,9 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
   if (!errand) return null;
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-action-soft)]/60">
+    <div className="overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-action-soft)_60%,transparent)]">
       <div className="flex items-start gap-3.5 p-4 sm:p-5">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-signal)] shadow-sm">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-action)] shadow-sm">
           <FileText size={20} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
@@ -352,7 +355,7 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
           </p>
         </div>
       </div>
-      <div className="flex items-center justify-between gap-2 border-t border-[var(--erander-border)] bg-white/70 px-4 py-3 sm:px-5">
+      <div className="flex items-center justify-between gap-2 border-t border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-white)_70%,transparent)] px-4 py-3 sm:px-5">
         <span className="text-xs font-semibold text-[var(--erander-text-muted)]">
           Errand status
         </span>
@@ -364,37 +367,7 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/*                              PAGE HEADER                                   */
-/* -------------------------------------------------------------------------- */
 
-function PageHeader({ icon: Icon, title, description, onBack }) {
-  return (
-    <div className="mb-7">
-      <button
-        type="button"
-        onClick={onBack}
-        className="mb-5 inline-flex items-center gap-2 text-sm font-bold text-[var(--erander-text-muted)] transition hover:text-[var(--erander-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] focus-visible:ring-offset-2"
-      >
-        <ArrowLeft size={16} aria-hidden="true" />
-        Back
-      </button>
-      <div className="flex items-start gap-4">
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[var(--erander-brand)] text-[var(--erander-signal)] shadow-[var(--shadow-erander-card)]">
-          <Icon size={24} aria-hidden="true" />
-        </span>
-        <div className="min-w-0">
-          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--erander-brand)] sm:text-3xl">
-            {title}
-          </h1>
-          <p className="mt-1 max-w-xl text-sm leading-6 text-[var(--erander-text-muted)]">
-            {description}
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 /* -------------------------------------------------------------------------- */
 /*                                    PAGE                                    */
@@ -410,6 +383,7 @@ export default function CreateSupportTicket({
   chatReport,
 }) {
   const navigate = useNavigate();
+  const ws = useWorkspace();
   const [searchParams] = useSearchParams();
 
   const isControlledModal = typeof open === "boolean";
@@ -587,8 +561,7 @@ export default function CreateSupportTicket({
       onCreated?.(ticket);
       if (!isControlledModal) {
         const ticketId = ticket?.id || ticket?.ticket?.id || ticket?.ticket_id;
-        if (ticketId) navigate(`/dashboard/support/${ticketId}`);
-        else navigate("/dashboard/support");
+        navigate(ticketId ? ws.routes.supportTicket(ticketId) : ws.routes.support);
       } else {
         onClose?.();
       }
@@ -776,7 +749,7 @@ export default function CreateSupportTicket({
               ? "Describe what was said or done that made you report this conversation…"
               : "Explain what happened and what you need help with…"
           }
-          className="w-full rounded-2xl border border-[var(--erander-border)] bg-white px-4 py-3 text-sm leading-6 text-[var(--erander-text)] outline-none transition placeholder:text-[var(--erander-text-subtle)] focus:border-[var(--erander-action)] focus:shadow-[var(--ring-action)] min-h-[160px] resize-y"
+          className="w-full rounded-2xl border border-[var(--erander-border)] bg-surface-white px-4 py-3 text-sm leading-6 text-[var(--erander-text)] outline-none transition placeholder:text-[var(--erander-text-subtle)] focus:border-[var(--erander-action)] focus:shadow-[var(--ring-action)] min-h-[160px] resize-y"
           aria-invalid={Boolean(errors.description)}
         />
         <FieldError>{errors.description}</FieldError>
@@ -793,7 +766,7 @@ export default function CreateSupportTicket({
       ) : null}
 
       {isWalletReport ? (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-action-soft)]/60 p-3.5 text-xs leading-5 text-[var(--erander-text-muted)]">
+        <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-action-soft)_60%,transparent)] p-3.5 text-xs leading-5 text-[var(--erander-text-muted)]">
           <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[var(--erander-success-dark)]" aria-hidden="true" />
           <span>
             Transaction details are included above. Add your explanation after the transaction info so the support team understands exactly what happened.
@@ -802,7 +775,7 @@ export default function CreateSupportTicket({
       ) : null}
 
       {isChatReport ? (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-action-soft)]/60 p-3.5 text-xs leading-5 text-[var(--erander-text-muted)]">
+        <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-action-soft)_60%,transparent)] p-3.5 text-xs leading-5 text-[var(--erander-text-muted)]">
           <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[var(--erander-success-dark)]" aria-hidden="true" />
           <span>
             Submitting this report will not close the conversation. Our trust &amp; safety team will review it and may contact you for more details.
@@ -840,41 +813,33 @@ export default function CreateSupportTicket({
   /* ------------------------------ Standalone ------------------------------ */
 
   return (
-    <DashboardLayout>
-      <main className="erander-container space-y-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
+						<WorkspacePage size="content">
+        <div className="space-y-5">
+								
         <motion.header
           {...sectionReveal(0)}
-          className="page-hero relative isolate border border-white/10 shadow-[var(--shadow-erander-card)]"
+          className="page-hero relative isolate border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] shadow-[var(--shadow-erander-card)]"
         >
-          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border border-white/[0.08]" />
-          <div aria-hidden="true" className="pointer-events-none absolute -right-4 -top-12 h-52 w-52 rounded-full border border-white/[0.08]" />
-          <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-64 w-64 rounded-full bg-[var(--erander-signal)]/[0.06] blur-3xl" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border border-surface-white/[0.08]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-4 -top-12 h-52 w-52 rounded-full border border-surface-white/[0.08]" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-64 w-64 rounded-full bg-[var(--erander-action)]/[0.06] blur-3xl" />
 
           <div className="relative">
-            <button
-              type="button"
-              onClick={() => navigate(-1)}
-              className="mb-4 inline-flex items-center gap-2 text-sm font-bold text-white/70 transition hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-signal)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--erander-brand)]"
-            >
-              <ArrowLeft size={16} aria-hidden="true" />
-              Back
-            </button>
-
             <div className="flex items-start gap-4">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-[var(--erander-signal)] shadow-sm">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] text-[var(--erander-action)] shadow-sm">
                 {(() => {
                   const Icon = pageIcon;
                   return <Icon size={24} aria-hidden="true" />;
                 })()}
               </span>
               <div className="min-w-0">
-                <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-white/65">
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[color:color-mix(in_srgb,var(--erander-text-inverse)_65%,transparent)]">
                   ERANDER support
                 </p>
-                <h1 className="mt-1 text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">
+                <h1 className="mt-1 text-3xl font-extrabold leading-tight tracking-tight text-content-inverse sm:text-4xl">
                   {pageTitle}
                 </h1>
-                <p className="mt-2 max-w-xl text-sm leading-6 text-white/70 sm:text-[15px]">
+                <p className="mt-2 max-w-xl text-sm leading-6 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)] sm:text-[15px]">
                   {pageDescription}
                 </p>
               </div>
@@ -893,7 +858,7 @@ export default function CreateSupportTicket({
             </div>
           </form>
         </motion.section>
-      </main>
-    </DashboardLayout>
+            </div>
+    </WorkspacePage>
   );
 }

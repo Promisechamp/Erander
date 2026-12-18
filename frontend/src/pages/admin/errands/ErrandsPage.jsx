@@ -1,4 +1,4 @@
-import AdminRecordsPage from "../shared/data-table/AdminRecordsPage";
+import AdminRecordsPage from "../shared/records/AdminRecordsPage";
 
 export default function ErrandsPage() {
 	return (

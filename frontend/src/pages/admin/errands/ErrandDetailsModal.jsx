@@ -28,8 +28,8 @@ import {
   PersonButton,
   StatusPill,
   StructuredValue,
-} from "../shared/data-table/RecordsUI";
-import { BTN_GHOST, BTN_NAVY } from "../shared/data-table/recordsStyles";
+} from "@/components/data-table/RecordsUi";
+import { BTN_GHOST, BTN_NAVY } from "@/components/data-table/recordsStyles";
 import {
   GROUP_TONE,
   copyText,
@@ -37,7 +37,7 @@ import {
   humanize,
   shortId,
   statusGroup,
-} from "../shared/data-table/recordsUtils";
+} from "@/components/data-table/recordsUtils";
 
 /* -------------------------------------------------------------------------- */
 /*                                  CONSTANTS                                 */

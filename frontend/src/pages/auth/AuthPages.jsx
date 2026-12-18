@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
 import {
@@ -10,6 +10,7 @@ import {
 	Building2,
 	Check,
 	CircleAlert,
+	CircleCheck,
 	ClipboardList,
 	Eye,
 	EyeOff,
@@ -23,26 +24,29 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
+import BackButton from "@/components/BackButton";
+import { CheckRow } from "@/components/ui";
+import { useBusinessAuth } from "@/contexts/BusinessAuthContext";
 import { apiRequest } from "@/services/api";
 
 /*
- * ERANDER authentication pages  (/login, /register)
+ * ERANDER authentication pages  (/login, /business/login, /register)
  *
- * Built only from the tokens and component classes in index.css:
- *   --erander-brand / -deep / -soft, --erander-action, --erander-signal,
- *   --erander-surface*, --erander-text*, --erander-border*, --erander-danger*,
- *   .erander-card, .input-pill, .btn-signal, .btn-secondary
- * Font comes from the global --font-erander (Nunito) on <body>.
+ * /login carries a Personal | Business switch, so both kinds of account sign in
+ * from one screen. BusinessLoginPage is the same screen opened on "Business",
+ * so /business/login can point at it.
+ *
+ * Built only from the tokens and component classes in index.css.
  */
 
 /* -------------------------------------------------------------------------- */
 /*                                   SHARED                                   */
 /* -------------------------------------------------------------------------- */
 
-const text = "text-[color:var(--erander-text)]";
-const muted = "text-[color:var(--erander-text-muted)]";
-const subtle = "text-[color:var(--erander-text-subtle)]";
-const linkClass =
+export const text = "text-[color:var(--erander-text)]";
+export const muted = "text-[color:var(--erander-text-muted)]";
+export const subtle = "text-[color:var(--erander-text-subtle)]";
+export const linkClass =
 	"font-extrabold text-[color:var(--erander-success-dark)] underline-offset-4 hover:underline";
 
 const ROLES = [
@@ -110,19 +114,26 @@ function BrandLogo({ className = "text-[color:var(--erander-brand)]" }) {
 	);
 }
 
-function ErrorBanner({ children }) {
+export function Banner({ tone = "danger", children }) {
+	const isSuccess = tone === "success";
+	const Icon = isSuccess ? CircleCheck : CircleAlert;
+
 	return (
 		<div
-			role="alert"
-			className="mb-5 flex items-start gap-3 rounded-2xl border border-[var(--erander-danger-border)] bg-[var(--erander-danger-soft)] p-3.5 text-sm leading-6 text-[color:var(--erander-danger-text)]"
+			role={isSuccess ? "status" : "alert"}
+			className={`mb-5 flex items-start gap-3 rounded-2xl border p-3.5 text-sm leading-6 ${
+				isSuccess
+					? "border-transparent bg-[var(--erander-success-soft)] text-[color:var(--erander-success-dark)]"
+					: "border-[var(--erander-danger-border)] bg-[var(--erander-danger-soft)] text-[color:var(--erander-danger-text)]"
+			}`}
 		>
-			<CircleAlert size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+			<Icon size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
 			<span>{children}</span>
 		</div>
 	);
 }
 
-function AuthInput({
+export function AuthInput({
 	label,
 	name,
 	type = "text",
@@ -133,6 +144,9 @@ function AuthInput({
 	onChange,
 	hint,
 	suffix,
+	children,
+	required = true,
+	...inputProps
 }) {
 	return (
 		<div>
@@ -155,13 +169,16 @@ function AuthInput({
 					autoComplete={autoComplete}
 					value={value}
 					onChange={onChange}
-					required
+					required={required}
 					aria-describedby={hint ? `${name}-hint` : undefined}
 					className="input-pill"
+					{...inputProps}
 				/>
 
 				{suffix}
 			</div>
+
+			{children}
 
 			{hint ? (
 				<p id={`${name}-hint`} className={`mt-1.5 pl-1 text-xs leading-5 ${muted}`}>
@@ -172,7 +189,43 @@ function AuthInput({
 	);
 }
 
-function PasswordInput({
+/* Four-segment strength meter: length, mixed case, digits, symbols. */
+function PasswordStrength({ value }) {
+	if (!value) return null;
+
+	const score =
+		(value.length >= 8 ? 1 : 0) +
+		(/[a-z]/.test(value) && /[A-Z]/.test(value) ? 1 : 0) +
+		(/\d/.test(value) ? 1 : 0) +
+		(/[^A-Za-z0-9]/.test(value) ? 1 : 0);
+
+	const levels = [
+		{ label: "Too short", color: "var(--erander-danger-text)" },
+		{ label: "Weak", color: "var(--erander-danger-text)" },
+		{ label: "Fair", color: "var(--erander-warning-text)" },
+		{ label: "Good", color: "var(--erander-action)" },
+		{ label: "Strong", color: "var(--erander-action)" },
+	];
+	const level = levels[value.length < 8 ? 0 : score];
+	const filled = value.length < 8 ? 1 : score;
+
+	return (
+		<div className="mt-2.5 flex items-center gap-3" aria-live="polite">
+			<div className="flex flex-1 gap-1" aria-hidden="true">
+				{[1, 2, 3, 4].map((n) => (
+					<span
+						key={n}
+						className="h-1 flex-1 rounded-full transition-colors duration-200"
+						style={{ backgroundColor: n <= filled ? level.color : "var(--erander-border)" }}
+					/>
+				))}
+			</div>
+			<span className={`w-14 text-right text-xs font-bold ${muted}`}>{level.label}</span>
+		</div>
+	);
+}
+
+export function PasswordInput({
 	label = "Password",
 	name = "password",
 	placeholder = "Enter your password",
@@ -180,6 +233,7 @@ function PasswordInput({
 	onChange,
 	autoComplete = "current-password",
 	hint,
+	meter = false,
 }) {
 	const [visible, setVisible] = useState(false);
 
@@ -202,25 +256,23 @@ function PasswordInput({
 					aria-pressed={visible}
 					className={`absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full transition hover:bg-[var(--erander-border-soft)] ${muted}`}
 				>
-					{visible ? (
-						<EyeOff size={18} aria-hidden="true" />
-					) : (
-						<Eye size={18} aria-hidden="true" />
-					)}
+					{visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
 				</button>
 			}
-		/>
+		>
+			{meter ? <PasswordStrength value={value} /> : null}
+		</AuthInput>
 	);
 }
 
-/* The one signal-lime call to action on each screen. */
-function PrimaryButton({ children, loading = false, type = "submit" }) {
+
+export function PrimaryButton({ children, loading = false, type = "submit" }) {
 	return (
 		<button
 			type={type}
 			disabled={loading}
 			aria-busy={loading}
-			className="btn-signal group min-h-[52px] w-full"
+			className="btn-green group min-h-[52px] w-full"
 		>
 			{loading ? (
 				<>
@@ -252,11 +304,18 @@ function PrimaryButton({ children, loading = false, type = "submit" }) {
 const ROUTE_PATH =
 	"M 70 285 C 150 285, 170 200, 240 200 C 320 200, 320 120, 410 85";
 
+const SCENE_CARD = {
+	login: { title: "3 offers received", body: "Groceries from Mile 12" },
+	business: { title: "Spend approved", body: "Within this month's budget" },
+	register: { title: "Offer accepted", body: "Funded and on its way" },
+	businessRegister: { title: "Workspace ready", body: "Invite your team next" },
+};
+
 function ScenePin({ className = "", style, children }) {
 	return (
 		<span
 			style={style}
-			className={`absolute whitespace-nowrap rounded-full border border-white/15 bg-white/[0.08] px-3 py-1.5 text-xs font-bold text-white backdrop-blur-sm ${className}`}
+			className={`absolute whitespace-nowrap rounded-full border border-[color:color-mix(in_srgb,var(--erander-white)_15%,transparent)] bg-surface-white/[0.08] px-3 py-1.5 text-xs font-bold text-content-inverse backdrop-blur-sm ${className}`}
 		>
 			{children}
 		</span>
@@ -265,12 +324,12 @@ function ScenePin({ className = "", style, children }) {
 
 /*
  * A pickup, a stop and a drop-off joined by a route that draws itself in once,
- * with a courier dot travelling it. Over it floats a miniature errand card.
+ * with a courier dot travelling it. Over it floats a miniature status card.
  * Purely decorative; the sample content is illustrative.
  */
 function RouteScene({ variant }) {
 	const reduceMotion = useReducedMotion();
-	const isRegister = variant === "register";
+	const card = SCENE_CARD[variant] || SCENE_CARD.login;
 
 	return (
 		<div
@@ -284,7 +343,7 @@ function RouteScene({ variant }) {
 				<path
 					d={ROUTE_PATH}
 					fill="none"
-					stroke="rgba(255,255,255,0.22)"
+					stroke="color-mix(in srgb, var(--erander-text-inverse) 22%, transparent)"
 					strokeWidth="2"
 					strokeDasharray="2 9"
 					strokeLinecap="round"
@@ -303,8 +362,8 @@ function RouteScene({ variant }) {
 				/>
 
 				{/* Pickup */}
-				<circle cx="70" cy="285" r="11" fill="none" stroke="rgba(255,255,255,0.35)" />
-				<circle cx="70" cy="285" r="5" fill="#fff" />
+				<circle cx="70" cy="285" r="11" fill="none" stroke="color-mix(in srgb, var(--erander-text-inverse) 35%, transparent)" />
+				<circle cx="70" cy="285" r="5" fill="var(--erander-white)" />
 
 				{/* Stop */}
 				<circle cx="240" cy="200" r="11" fill="none" stroke="var(--erander-action)" strokeOpacity="0.5" />
@@ -312,15 +371,15 @@ function RouteScene({ variant }) {
 
 				{/* Drop-off */}
 				{!reduceMotion ? (
-					<circle cx="410" cy="85" r="6" fill="none" stroke="var(--erander-signal)">
+					<circle cx="410" cy="85" r="6" fill="none" stroke="var(--erander-action)">
 						<animate attributeName="r" values="7;20" dur="2.4s" repeatCount="indefinite" />
 						<animate attributeName="opacity" values="0.8;0" dur="2.4s" repeatCount="indefinite" />
 					</circle>
 				) : null}
-				<circle cx="410" cy="85" r="7" fill="var(--erander-signal)" />
+				<circle cx="410" cy="85" r="7" fill="var(--erander-action)" />
 
 				{!reduceMotion ? (
-					<circle r="5" fill="var(--erander-signal)" stroke="var(--erander-brand)" strokeWidth="2">
+					<circle r="5" fill="var(--erander-action)" stroke="var(--erander-brand)" strokeWidth="2">
 						<animateMotion dur="9s" repeatCount="indefinite" begin="0s">
 							<mpath href="#erander-route" />
 						</animateMotion>
@@ -328,17 +387,11 @@ function RouteScene({ variant }) {
 				) : null}
 			</svg>
 
-			<ScenePin
-				className="-translate-x-3 translate-y-4"
-				style={{ left: "14.6%", top: "79.2%" }}
-			>
+			<ScenePin className="-translate-x-3 translate-y-4" style={{ left: "14.6%", top: "79.2%" }}>
 				Pick up · Mile 12 Market
 			</ScenePin>
 
-			<ScenePin
-				className="-translate-x-1/2 translate-y-4"
-				style={{ left: "50%", top: "55.6%" }}
-			>
+			<ScenePin className="-translate-x-1/2 translate-y-4" style={{ left: "50%", top: "55.6%" }}>
 				Stop · Ikeja City Mall
 			</ScenePin>
 
@@ -349,19 +402,12 @@ function RouteScene({ variant }) {
 				Drop off · Lekki Phase 1
 			</ScenePin>
 
-			<div className="absolute left-0 top-[4%] w-52 rounded-2xl bg-white p-3.5 shadow-[var(--shadow-erander-pop)]">
+			<div className="absolute left-0 top-[4%] w-52 rounded-2xl bg-surface-white p-3.5 shadow-[var(--shadow-erander-pop)]">
 				<div className="flex items-center gap-2">
-					<span
-						className="h-2 w-2 rounded-full"
-						style={{ backgroundColor: "var(--erander-action)" }}
-					/>
-					<p className={`text-sm font-extrabold ${text}`}>
-						{isRegister ? "Offer accepted" : "3 offers received"}
-					</p>
+					<span className="h-2 w-2 rounded-full" style={{ backgroundColor: "var(--erander-action)" }} />
+					<p className={`text-sm font-extrabold ${text}`}>{card.title}</p>
 				</div>
-				<p className={`mt-1 text-xs ${muted}`}>
-					{isRegister ? "Funded and on its way" : "Groceries from Mile 12"}
-				</p>
+				<p className={`mt-1 text-xs ${muted}`}>{card.body}</p>
 			</div>
 		</div>
 	);
@@ -373,24 +419,36 @@ function RouteScene({ variant }) {
 
 const PANEL_COPY = {
 	login: {
+		eyebrow: "Personal",
 		headline: "Your errands are right where you left them.",
 		body: "Check new offers, follow progress and pick up the next one.",
 	},
+	business: {
+		eyebrow: "Business",
+		headline: "Run your team's errands from one workspace.",
+		body: "Budgets, approvals and staff access, with every spend accounted for.",
+	},
+	businessRegister: {
+		eyebrow: "Business",
+		headline: "Give your whole team one place to get errands done.",
+		body: "Set budgets, approve spend and invite staff. Verification is required before business errands go live.",
+	},
 	register: {
+		eyebrow: "Join ERANDER",
 		headline: "Get things done, or get paid to do them.",
 		body: "Post what you need or take on errands. One account can do both.",
 	},
 };
 
-function AuthLayout({ variant = "login", wide = false, children }) {
+export function AuthLayout({ variant = "login", wide = false, children }) {
 	const reduceMotion = useReducedMotion();
-	const copy = PANEL_COPY[variant];
+	const copy = PANEL_COPY[variant] || PANEL_COPY.login;
 
 	return (
 		<main className={`min-h-screen bg-[var(--erander-surface)] ${text}`}>
 			<div className="grid min-h-screen lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
 				{/* Brand panel */}
-				<aside className="relative hidden overflow-hidden bg-[var(--erander-brand)] text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-between lg:p-12 xl:p-14">
+				<aside className="relative hidden overflow-hidden bg-[var(--erander-brand)] text-content-inverse lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-between lg:p-12 xl:p-14">
 					{/* Faint street grid, fading out from the lower right */}
 					<div
 						aria-hidden="true"
@@ -407,19 +465,23 @@ function AuthLayout({ variant = "login", wide = false, children }) {
 					/>
 
 					<div className="relative z-10">
-						<BrandLogo className="text-white" />
+						<BrandLogo className="text-content-inverse" />
 					</div>
 
 					<motion.div
+						key={variant}
 						initial={reduceMotion ? false : { opacity: 0, y: 14 }}
 						animate={{ opacity: 1, y: 0 }}
-						transition={{ duration: 0.45 }}
+						transition={{ duration: 0.4 }}
 						className="relative z-10 max-w-lg"
 					>
-						<p className="text-4xl font-extrabold leading-[1.08] tracking-tight xl:text-[3.25rem]">
+						<p className="inline-flex rounded-full bg-[var(--erander-action)] px-3 py-1 text-[11px] font-black uppercase tracking-wider text-[color:var(--erander-brand)]">
+							{copy.eyebrow}
+						</p>
+						<p className="mt-5 text-4xl font-extrabold leading-[1.08] tracking-tight xl:text-[3.25rem]">
 							{copy.headline}
 						</p>
-						<p className="mt-5 max-w-md text-base leading-7 text-white/70">
+						<p className="mt-5 max-w-md text-base leading-7 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)]">
 							{copy.body}
 						</p>
 					</motion.div>
@@ -428,7 +490,7 @@ function AuthLayout({ variant = "login", wide = false, children }) {
 						<RouteScene variant={variant} />
 					</div>
 
-					<p className="relative z-10 text-xs text-white/55">
+					<p className="relative z-10 text-xs text-[color:color-mix(in_srgb,var(--erander-text-inverse)_55%,transparent)]">
 						© {new Date().getFullYear()} ERANDER. Get things done.
 					</p>
 				</aside>
@@ -440,13 +502,7 @@ function AuthLayout({ variant = "login", wide = false, children }) {
 							<BrandLogo />
 						</div>
 
-						<Link
-							to="/"
-							className={`inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm font-bold transition hover:bg-white ${muted}`}
-						>
-							<ArrowLeft size={16} aria-hidden="true" />
-							Back to home
-						</Link>
+						<BackButton to="/" />
 					</div>
 
 					<div className="flex flex-1 items-center justify-center px-5 pb-10 pt-2 sm:px-8 lg:px-12">
@@ -483,16 +539,128 @@ function AuthLayout({ variant = "login", wide = false, children }) {
 /*                                 LOGIN PAGE                                 */
 /* -------------------------------------------------------------------------- */
 
-export function LoginPage() {
+const ACCOUNTS = [
+	{ value: "personal", label: "Personal", icon: UserRound },
+	{ value: "business", label: "Business", icon: Building2 },
+];
+
+function AccountSwitch({ value, onChange }) {
+	const reduceMotion = useReducedMotion();
+
+	return (
+		<div
+			role="radiogroup"
+			aria-label="Account type"
+			className="mb-7 grid grid-cols-2 rounded-full bg-[var(--erander-surface-muted)] p-1"
+		>
+			{ACCOUNTS.map((account) => {
+				const active = value === account.value;
+				const Icon = account.icon;
+
+				return (
+					<button
+						key={account.value}
+						type="button"
+						role="radio"
+						aria-checked={active}
+						onClick={() => onChange(account.value)}
+						className={`relative flex min-h-[44px] items-center justify-center gap-2 rounded-full text-sm font-extrabold transition-colors focus:outline-none focus-visible:[box-shadow:var(--ring-action)] ${
+							active ? text : muted
+						}`}
+					>
+						{active ? (
+							<motion.span
+								layoutId="account-switch-pill"
+								transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 38 }}
+								className="absolute inset-0 rounded-full bg-surface-white shadow-[var(--shadow-erander-card)]"
+							/>
+						) : null}
+						<span className="relative z-10 inline-flex items-center gap-2">
+							<Icon size={16} aria-hidden="true" />
+							{account.label}
+						</span>
+					</button>
+				);
+			})}
+		</div>
+	);
+}
+
+/* Shown only when one business login belongs to several businesses. */
+function BusinessPicker({ businesses, value, onChange }) {
+	return (
+		<fieldset>
+			<legend className={`mb-2 text-sm font-bold ${text}`}>Choose a business</legend>
+			<div role="radiogroup" className="space-y-2">
+				{businesses.map((item) => {
+					const selected = value === item.business_id;
+					return (
+						<button
+							key={item.business_id}
+							type="button"
+							role="radio"
+							aria-checked={selected}
+							onClick={() => onChange(item.business_id)}
+							className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition focus:outline-none focus-visible:[box-shadow:var(--ring-action)] ${
+								selected
+									? "border-[var(--erander-action)] bg-[var(--erander-action-soft)]"
+									: "border-[var(--erander-border)] bg-surface-white hover:border-[var(--erander-border-strong)]"
+							}`}
+						>
+							<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-surface-muted)] text-[color:var(--erander-brand)]">
+								<Building2 size={18} aria-hidden="true" />
+							</span>
+							<span className="min-w-0 flex-1">
+								<span className={`block truncate text-sm font-extrabold ${text}`}>{item.name}</span>
+								<span className={`block text-xs capitalize ${muted}`}>
+									{String(item.membership_role || "member").replace(/_/g, " ")}
+								</span>
+							</span>
+							{selected ? (
+								<span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--erander-brand)] text-[color:var(--erander-action)]">
+									<Check size={14} strokeWidth={3} aria-hidden="true" />
+								</span>
+							) : null}
+						</button>
+					);
+				})}
+			</div>
+		</fieldset>
+	);
+}
+
+export function LoginPage({ initialAccount }) {
 	const { signIn } = useAuth();
+	const { signIn: signInBusiness, businesses } = useBusinessAuth();
 	const navigate = useNavigate();
-	const [form, updateField] = useFields({
+	const location = useLocation();
+	const [searchParams, setSearchParams] = useSearchParams();
+
+	const [account, setAccount] = useState(
+		initialAccount || (searchParams.get("account") === "business" ? "business" : "personal")
+	);
+	const isBusiness = account === "business";
+
+	const [form, updateField, setForm] = useFields({
 		email: "",
 		password: "",
 		remember: true,
 	});
+	const [businessId, setBusinessId] = useState("");
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState("");
+	const registrationMessage = location.state?.registrationMessage || "";
+
+	function switchAccount(next) {
+		if (next === account) return;
+		setAccount(next);
+		setError("");
+		setBusinessId("");
+		const params = new URLSearchParams(searchParams);
+		if (next === "business") params.set("account", "business");
+		else params.delete("account");
+		setSearchParams(params, { replace: true, state: location.state });
+	}
 
 	async function handleSubmit(event) {
 		event.preventDefault();
@@ -501,16 +669,36 @@ export function LoginPage() {
 		setLoading(true);
 
 		try {
-			await signIn({
-				email: form.email.trim(),
-				password: form.password,
-				remember: form.remember,
-			});
+			if (isBusiness) {
+				await signInBusiness({
+					email: form.email.trim(),
+					password: form.password,
+					remember: form.remember,
+					...(businessId ? { business_id: businessId } : {}),
+				});
 
-			toast.success("Welcome back to ERANDER!");
-			navigate("/dashboard", { replace: true });
+				toast.success("Business sign-in successful.");
+				const from = location.state?.from;
+				navigate(
+					from ? `${from.pathname || "/business"}${from.search || ""}${from.hash || ""}` : "/business",
+					{ replace: true }
+				);
+			} else {
+				await signIn({
+					email: form.email.trim(),
+					password: form.password,
+					remember: form.remember,
+				});
+
+				toast.success("Welcome back to ERANDER!");
+				const from = location.state?.from;
+				const destination = from ? `${from.pathname || "/dashboard"}${from.search || ""}${from.hash || ""}` : "/dashboard";
+				navigate(destination, { replace: true });
+			}
 		} catch (err) {
-			const message = err.message || "Unable to sign in. Please try again.";
+			const message =
+				err.message ||
+				(isBusiness ? "Unable to sign in to the business portal." : "Unable to sign in. Please try again.");
 			setError(message);
 			toast.error(message);
 		} finally {
@@ -518,23 +706,30 @@ export function LoginPage() {
 		}
 	}
 
+	const needsBusinessChoice = isBusiness && businesses.length > 1;
+
 	return (
-		<AuthLayout variant="login">
+		<AuthLayout variant={isBusiness ? "business" : "login"}>
+			<AccountSwitch value={account} onChange={switchAccount} />
+
 			<h1 className={`text-3xl font-extrabold tracking-tight ${text}`}>
-				Sign in
+				{isBusiness ? "Business sign in" : "Sign in"}
 			</h1>
 			<p className={`mb-7 mt-2 text-sm leading-6 ${muted}`}>
-				Welcome back. Enter your details to continue.
+				{isBusiness
+					? "Access your organisation's ERANDER workspace."
+					: "Welcome back. Enter your details to continue."}
 			</p>
 
-			{error ? <ErrorBanner>{error}</ErrorBanner> : null}
+			{registrationMessage && isBusiness ? <Banner tone="success">{registrationMessage}</Banner> : null}
+			{error ? <Banner>{error}</Banner> : null}
 
 			<form onSubmit={handleSubmit} className="space-y-5">
 				<AuthInput
-					label="Email address"
+					label={isBusiness ? "Business account email" : "Email address"}
 					name="email"
 					type="email"
-					placeholder="you@example.com"
+					placeholder={isBusiness ? "name@business.com" : "you@example.com"}
 					icon={Mail}
 					autoComplete="email"
 					value={form.email}
@@ -542,22 +737,23 @@ export function LoginPage() {
 				/>
 
 				<div>
-					<PasswordInput
-						value={form.password}
-						onChange={updateField}
-					/>
+					<PasswordInput value={form.password} onChange={updateField} />
 
 					<div className="mt-3 flex items-center justify-between gap-3">
-						<label className="flex cursor-pointer items-center gap-2.5 text-sm">
-							<input
-								type="checkbox"
-								name="remember"
-								checked={form.remember}
-								onChange={updateField}
-								className="h-4 w-4 rounded accent-[var(--erander-action)]"
-							/>
-							<span className={muted}>Remember me</span>
-						</label>
+				
+						
+						<CheckRow
+	checked={form.remember}
+	onChange={(checked) =>
+		setForm((current) => ({
+			...current,
+			remember: checked,
+		}))
+	}
+	className="text-sm"
+>
+	<span className={muted}>Remember me</span>
+</CheckRow>
 
 						<Link to="/forgot-password" className={`text-sm ${linkClass}`}>
 							Forgot password?
@@ -565,70 +761,79 @@ export function LoginPage() {
 					</div>
 				</div>
 
+				{needsBusinessChoice ? (
+					<BusinessPicker businesses={businesses} value={businessId} onChange={setBusinessId} />
+				) : null}
+
 				<div className="pt-1">
-					<PrimaryButton loading={loading}>Sign in</PrimaryButton>
+					<PrimaryButton loading={loading}>
+						{isBusiness ? "Sign in to business" : "Sign in"}
+					</PrimaryButton>
 				</div>
 			</form>
 
 			<div className="my-7 flex items-center gap-4">
 				<div className="h-px flex-1 bg-[var(--erander-border)]" />
-				<span className={`text-xs font-semibold ${muted}`}>New to ERANDER?</span>
+				<span className={`text-xs font-semibold ${muted}`}>
+					{isBusiness ? "No business account?" : "New to ERANDER?"}
+				</span>
 				<div className="h-px flex-1 bg-[var(--erander-border)]" />
 			</div>
 
-			<Link to="/register" className="btn-secondary min-h-[52px] w-full">
-				Create an account
+			<Link
+				to={isBusiness ? "/business/register" : "/register"}
+				className="btn-secondary min-h-[52px] w-full"
+			>
+				{isBusiness ? "Register your business" : "Create an account"}
 			</Link>
 
-			<p
-				className={`mt-6 flex items-start gap-2.5 rounded-2xl bg-[var(--erander-action-soft)] p-3.5 text-xs leading-5 ${muted}`}
-			>
-				<ShieldCheck
-					size={17}
-					className="mt-0.5 shrink-0 text-[color:var(--erander-brand)]"
-					aria-hidden="true"
-				/>
-				ERANDER will never ask you to share your password with another user.
-			</p>
 		</AuthLayout>
 	);
+}
+
+/** /business/login — the same screen, opened on the Business tab. */
+export function BusinessLoginPage() {
+	return <LoginPage initialAccount="business" />;
 }
 
 /* -------------------------------------------------------------------------- */
 /*                               REGISTER PAGE                                */
 /* -------------------------------------------------------------------------- */
 
-function StepBar({ step }) {
+const STEP_LABELS = ["Account type", "Your details"];
+
+export function StepBar({ step, labels = STEP_LABELS }) {
 	return (
 		<div className="mb-6">
 			<div className="flex gap-1.5" aria-hidden="true">
-				{[1, 2].map((number) => (
+				{labels.map((label, index) => (
 					<span
-						key={number}
+						key={label}
 						className="h-1.5 flex-1 rounded-full transition-colors duration-300"
 						style={{
 							backgroundColor:
-								number <= step
-									? "var(--erander-action)"
-									: "var(--erander-border)",
+								index + 1 <= step ? "var(--erander-action)" : "var(--erander-border)",
 						}}
 					/>
 				))}
 			</div>
-			<p className={`mt-2 text-xs font-bold ${muted}`}>Step {step} of 2</p>
+			<p className={`mt-2 text-xs font-bold ${muted}`}>
+				Step {step} of {labels.length} · {labels[step - 1]}
+			</p>
 		</div>
 	);
 }
 
-function RoleCard({ role, selected, onChange }) {
+/* One account type as a full-width row: icon, copy and a radio mark. */
+function RoleRow({ role, selected, onChange }) {
 	const Icon = role.icon;
 
 	return (
 		<label
-			className={`relative flex cursor-pointer flex-col rounded-2xl border p-4 transition focus-within:[box-shadow:var(--ring-action)] ${
+			className={`relative flex cursor-pointer items-center gap-4 rounded-2xl border p-4 transition focus-within:[box-shadow:var(--ring-action)] ${
 				selected
 					? "border-[var(--erander-action)] bg-[var(--erander-action-soft)]"
-					: "border-[var(--erander-border)] bg-white hover:border-[var(--erander-border-strong)]"
+					: "border-[var(--erander-border)] bg-surface-white hover:border-[var(--erander-border-strong)]"
 			}`}
 		>
 			<input
@@ -640,31 +845,36 @@ function RoleCard({ role, selected, onChange }) {
 				className="sr-only"
 			/>
 
-			<span className="flex items-center justify-between">
-				<span
-					className={`flex h-10 w-10 items-center justify-center rounded-xl text-[color:var(--erander-brand)] ${
-						selected ? "bg-white" : "bg-[var(--erander-surface-muted)]"
-					}`}
-				>
-					<Icon size={20} aria-hidden="true" />
-				</span>
-
-				{selected ? (
-					<span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--erander-brand)] text-[color:var(--erander-signal)]">
-						<Check size={14} strokeWidth={3} aria-hidden="true" />
-					</span>
-				) : null}
+			<span
+				className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[color:var(--erander-brand)] ${
+					selected ? "bg-surface-white" : "bg-[var(--erander-surface-muted)]"
+				}`}
+			>
+				<Icon size={20} aria-hidden="true" />
 			</span>
 
-			<span className={`mt-4 text-sm font-extrabold ${text}`}>{role.title}</span>
-			<span className={`mt-1 text-xs leading-5 ${muted}`}>{role.description}</span>
+			<span className="min-w-0 flex-1">
+				<span className={`block text-sm font-extrabold ${text}`}>{role.title}</span>
+				<span className={`mt-0.5 block text-xs leading-5 ${muted}`}>{role.description}</span>
+			</span>
+
+			<span
+				aria-hidden="true"
+				className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition ${
+					selected
+						? "border-[var(--erander-brand)] bg-[var(--erander-brand)] text-[color:var(--erander-action)]"
+						: "border-[var(--erander-border-strong)] text-transparent"
+				}`}
+			>
+				<Check size={13} strokeWidth={3} />
+			</span>
 		</label>
 	);
 }
 
 export function RegisterPage() {
 	const reduceMotion = useReducedMotion();
-	const [form, updateField] = useFields({
+	const [form, updateField, setForm] = useFields({
 		firstName: "",
 		lastName: "",
 		email: "",
@@ -762,9 +972,7 @@ export function RegisterPage() {
 					Check your email
 				</h1>
 
-				<p className={`mt-3 text-sm leading-6 ${muted}`}>
-					{registered.message}
-				</p>
+				<p className={`mt-3 text-sm leading-6 ${muted}`}>{registered.message}</p>
 
 				{registered.email ? (
 					<p
@@ -775,7 +983,7 @@ export function RegisterPage() {
 				) : null}
 
 				<div className="mt-7 space-y-3">
-					<Link to="/login" className="btn-signal min-h-[52px] w-full">
+					<Link to="/login" className="btn-green min-h-[52px] w-full">
 						Go to sign in
 						<ArrowRight size={17} aria-hidden="true" />
 					</Link>
@@ -805,12 +1013,7 @@ export function RegisterPage() {
 
 			<AnimatePresence mode="wait" initial={false}>
 				{step === 1 ? (
-					<motion.form
-						key="role"
-						{...slide}
-						onSubmit={handleContinue}
-						className="mt-2"
-					>
+					<motion.form key="role" {...slide} onSubmit={handleContinue} className="mt-2">
 						<p className={`mb-6 text-sm leading-6 ${muted}`}>
 							Choose what fits today. You can change it later in your profile.
 						</p>
@@ -818,51 +1021,49 @@ export function RegisterPage() {
 						<fieldset>
 							<legend className="sr-only">Account type</legend>
 
-							<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+							<div className="space-y-3">
 								{ROLES.map((role) => (
-									<RoleCard
+									<RoleRow
 										key={role.value}
 										role={role}
 										selected={form.role === role.value}
 										onChange={updateField}
 									/>
 								))}
-
-								<Link
-									to="/business/register"
-									className="flex flex-col rounded-2xl border border-[var(--erander-border)] bg-white p-4 transition hover:border-[var(--erander-border-strong)]"
-								>
-									<span className="flex items-center justify-between">
-										<span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--erander-surface-muted)] text-[color:var(--erander-brand)]">
-											<Building2 size={20} aria-hidden="true" />
-										</span>
-										<ArrowUpRight size={18} className={muted} aria-hidden="true" />
-									</span>
-									<span className={`mt-4 text-sm font-extrabold ${text}`}>
-										Register a business
-									</span>
-									<span className={`mt-1 text-xs leading-5 ${muted}`}>
-										A separate business identity with its own owner account.
-									</span>
-								</Link>
 							</div>
 						</fieldset>
+
+						<div className="my-6 flex items-center gap-4">
+							<div className="h-px flex-1 bg-[var(--erander-border)]" />
+							<span className={`text-xs font-semibold ${muted}`}>Or</span>
+							<div className="h-px flex-1 bg-[var(--erander-border)]" />
+						</div>
+
+						<Link
+							to="/business/register"
+							className="group flex items-center gap-4 rounded-2xl border border-dashed border-[var(--erander-border-strong)] bg-surface-white p-4 transition hover:border-[var(--erander-action)] hover:bg-[var(--erander-action-soft)]"
+						>
+							<span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-surface-muted)] text-[color:var(--erander-brand)] transition group-hover:bg-surface-white">
+								<Building2 size={20} aria-hidden="true" />
+							</span>
+							<span className="min-w-0 flex-1">
+								<span className={`block text-sm font-extrabold ${text}`}>Register a business</span>
+								<span className={`mt-0.5 block text-xs leading-5 ${muted}`}>
+									A separate business identity with its own owner account.
+								</span>
+							</span>
+							<ArrowUpRight size={18} className={muted} aria-hidden="true" />
+						</Link>
 
 						<div className="mt-6">
 							<PrimaryButton>Continue</PrimaryButton>
 						</div>
 					</motion.form>
 				) : (
-					<motion.form
-						key="details"
-						{...slide}
-						onSubmit={handleSubmit}
-						className="mt-2"
-					>
-						<div className="mb-6 flex items-center justify-between gap-3">
+					<motion.form key="details" {...slide} onSubmit={handleSubmit} className="mt-2">
+						<div className="mb-6 flex items-center justify-between gap-3 rounded-2xl bg-[var(--erander-surface-muted)] px-4 py-3">
 							<p className={`text-sm ${muted}`}>
-								Signing up as{" "}
-								<strong className={text}>{selectedRole?.title}</strong>
+								Signing up as <strong className={text}>{selectedRole?.title}</strong>
 							</p>
 							<button
 								type="button"
@@ -873,7 +1074,7 @@ export function RegisterPage() {
 							</button>
 						</div>
 
-						{error ? <ErrorBanner>{error}</ErrorBanner> : null}
+						{error ? <Banner>{error}</Banner> : null}
 
 						<div className="space-y-4">
 							<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -926,28 +1127,33 @@ export function RegisterPage() {
 								autoComplete="new-password"
 								value={form.password}
 								onChange={updateField}
-								hint="Pick one you don’t use on other sites."
+								hint="Use 8+ characters. Pick one you don’t use on other sites."
+								meter
 							/>
 
 							<label className="flex cursor-pointer items-start gap-3 pt-1">
-								<input
-									type="checkbox"
-									name="acceptTerms"
-									checked={form.acceptTerms}
-									onChange={updateField}
-									className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[var(--erander-action)]"
-								/>
-								<span className={`text-xs leading-5 ${muted}`}>
-									I agree to the{" "}
-									<Link to="/terms" className={linkClass}>
-										Terms of Service
-									</Link>{" "}
-									and{" "}
-									<Link to="/privacy" className={linkClass}>
-										Privacy Policy
-									</Link>
-									.
-								</span>
+							<CheckRow
+	checked={form.acceptTerms}
+	onChange={(checked) =>
+		setForm((current) => ({
+			...current,
+			acceptTerms: checked,
+		}))
+	}
+	className="pt-1"
+>
+	<span className={`text-xs leading-5 ${muted}`}>
+		I agree to the{" "}
+		<Link to="/terms" className={linkClass}>
+			Terms of Service
+		</Link>{" "}
+		and{" "}
+		<Link to="/privacy" className={linkClass}>
+			Privacy Policy
+		</Link>
+		.
+	</span>
+</CheckRow>
 							</label>
 						</div>
 

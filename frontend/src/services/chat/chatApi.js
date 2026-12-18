@@ -1,58 +1,78 @@
 import { apiRequest } from "../api";
+import { isBusinessScope, pick, scopedRequestOptions } from "../workspaceScope";
 
 export function getErrandChatTargets(errandId) {
-  return apiRequest(`/chats/errands/${encodeURIComponent(errandId)}/targets`);
+  return apiRequest(`${pick("/chats", "/business/chats")}/errands/${encodeURIComponent(errandId)}/targets`, scopedRequestOptions());
 }
 
 export function openErrandChat(errandId, eranderId, serviceLocation = null) {
-  return apiRequest(`/chats/errands/${encodeURIComponent(errandId)}/${encodeURIComponent(eranderId)}/open`, {
+  return apiRequest(`${pick("/chats", "/business/chats")}/errands/${encodeURIComponent(errandId)}/${encodeURIComponent(eranderId)}/open`, {
     method: "POST",
     body: serviceLocation ? { serviceLocation } : {},
+    ...scopedRequestOptions(),
   });
 }
 
 export function listChats({ archived = false, search = "", page = 1 } = {}) {
   const query = new URLSearchParams({ archived: String(archived), search, page: String(page) });
-  return apiRequest(`/chats?${query.toString()}`);
+  return apiRequest(`${pick("/chats", "/business/erands/messages")}?${query.toString()}`, scopedRequestOptions());
 }
 
 export function getChatDetails(chatId, options = {}) {
+  const base = (options.business ?? isBusinessScope()) ? "/business/chats" : "/chats";
+  const requestOptions = (options.business ?? isBusinessScope()) ? { notifyUnauthenticated: false } : {};
   const query = new URLSearchParams();
   if (options.before) query.set("before", options.before);
   if (options.limit) query.set("limit", String(options.limit));
-  return apiRequest(`/chats/${encodeURIComponent(chatId)}${query.size ? `?${query}` : ""}`);
+  return apiRequest(`${base}/${encodeURIComponent(chatId)}${query.size ? `?${query}` : ""}`, requestOptions);
 }
 
-export function acceptChatDisclosure(chatId) {
-  return apiRequest(`/chats/${encodeURIComponent(chatId)}/disclosure`, { method: "POST", body: {} });
+export function acceptChatDisclosure(chatId, options = {}) {
+  const base = (options.business ?? isBusinessScope()) ? "/business/chats" : "/chats";
+  const requestOptions = (options.business ?? isBusinessScope()) ? { notifyUnauthenticated: false } : {};
+  return apiRequest(`${base}/${encodeURIComponent(chatId)}/disclosure`, { method: "POST", body: {}, ...requestOptions });
 }
 
-export function sendChatMessage(chatId, payload) {
-  return apiRequest(`/chats/${encodeURIComponent(chatId)}/messages`, { method: "POST", body: payload });
+export function sendChatMessage(chatId, payload, options = {}) {
+  const base = (options.business ?? isBusinessScope()) ? "/business/chats" : "/chats";
+  const requestOptions = (options.business ?? isBusinessScope()) ? { notifyUnauthenticated: false } : {};
+  return apiRequest(`${base}/${encodeURIComponent(chatId)}/messages`, { method: "POST", body: payload, ...requestOptions });
 }
 
-export function reportChat(chatId, payload) {
-  return apiRequest(`/chats/${encodeURIComponent(chatId)}/reports`, { method: "POST", body: payload });
+export function reportChat(chatId, payload, options = {}) {
+  const base = (options.business ?? isBusinessScope()) ? "/business/chats" : "/chats";
+  const requestOptions = (options.business ?? isBusinessScope()) ? { notifyUnauthenticated: false } : {};
+  return apiRequest(`${base}/${encodeURIComponent(chatId)}/reports`, { method: "POST", body: payload, ...requestOptions });
 }
 
-export function closeChat(chatId) {
-  return apiRequest(`/chats/${encodeURIComponent(chatId)}/close`, { method: "POST", body: {} });
+export function closeChat(chatId, options = {}) {
+  const base = (options.business ?? isBusinessScope()) ? "/business/chats" : "/chats";
+  const requestOptions = (options.business ?? isBusinessScope()) ? { notifyUnauthenticated: false } : {};
+  return apiRequest(`${base}/${encodeURIComponent(chatId)}/close`, { method: "POST", body: {}, ...requestOptions });
 }
 
-export function reopenChat(chatId) {
-  return apiRequest(`/chats/${encodeURIComponent(chatId)}/reopen`, { method: "POST", body: {} });
+export function reopenChat(chatId, options = {}) {
+  const base = (options.business ?? isBusinessScope()) ? "/business/chats" : "/chats";
+  const requestOptions = (options.business ?? isBusinessScope()) ? { notifyUnauthenticated: false } : {};
+  return apiRequest(`${base}/${encodeURIComponent(chatId)}/reopen`, { method: "POST", body: {}, ...requestOptions });
 }
 
-export function archiveChat(chatId) {
-  return apiRequest(`/chats/${encodeURIComponent(chatId)}/archive`, { method: "POST", body: {} });
+export function archiveChat(chatId, options = {}) {
+  const base = (options.business ?? isBusinessScope()) ? "/business/chats" : "/chats";
+  const requestOptions = (options.business ?? isBusinessScope()) ? { notifyUnauthenticated: false } : {};
+  return apiRequest(`${base}/${encodeURIComponent(chatId)}/archive`, { method: "POST", body: {}, ...requestOptions });
 }
 
-export function unarchiveChat(chatId) {
-  return apiRequest(`/chats/${encodeURIComponent(chatId)}/unarchive`, { method: "POST", body: {} });
+export function unarchiveChat(chatId, options = {}) {
+  const base = (options.business ?? isBusinessScope()) ? "/business/chats" : "/chats";
+  const requestOptions = (options.business ?? isBusinessScope()) ? { notifyUnauthenticated: false } : {};
+  return apiRequest(`${base}/${encodeURIComponent(chatId)}/unarchive`, { method: "POST", body: {}, ...requestOptions });
 }
 
-export function hideChat(chatId) {
-  return apiRequest(`/chats/${encodeURIComponent(chatId)}`, { method: "DELETE", body: {} });
+export function hideChat(chatId, options = {}) {
+  const base = (options.business ?? isBusinessScope()) ? "/business/chats" : "/chats";
+  const requestOptions = (options.business ?? isBusinessScope()) ? { notifyUnauthenticated: false } : {};
+  return apiRequest(`${base}/${encodeURIComponent(chatId)}`, { method: "DELETE", body: {}, ...requestOptions });
 }
 
 export function updateErrandChatPreference(errandId, allowEranderInitiatedChat) {
