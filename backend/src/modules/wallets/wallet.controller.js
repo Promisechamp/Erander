@@ -1,4 +1,5 @@
 import { getDatabasePool } from "../../config/database.js";
+import { scopeCond, walletScopeOf } from "./walletScope.js";
 
 const SUPPORTED_CURRENCIES = new Set(["USD", "NGN", "GBP", "EUR"]);
 const UUID_PATTERN =
@@ -113,7 +114,8 @@ function serializeTransaction(row) {
  * This endpoint is read-only. It never creates a wallet or changes a balance.
  */
 export async function getWalletOverview(req, res) {
-  const profileId = req.user?.id;
+  const scope = walletScopeOf(req);
+  const { profileId, businessId } = scope;
 
   if (!profileId) {
     return sendError(res, 401, "Authentication is required.", "AUTH_REQUIRED");
@@ -149,6 +151,17 @@ export async function getWalletOverview(req, res) {
   try {
     const pool = getDatabasePool();
 
+    if (businessId) {
+      // Business wallets are created lazily, one per supported currency.
+      await pool.query(
+        `INSERT INTO public.wallets (profile_id, business_id, currency_code)
+         SELECT $2::uuid, $1::uuid, c.currency_code
+           FROM unnest(ARRAY['USD','NGN','GBP','EUR']::varchar[]) AS c(currency_code)
+         ON CONFLICT (business_id, currency_code) WHERE business_id IS NOT NULL DO NOTHING`,
+        [businessId, profileId],
+      );
+    }
+
     const walletResult = await pool.query(
       `
         SELECT
@@ -162,6 +175,7 @@ export async function getWalletOverview(req, res) {
           updated_at
         FROM public.wallets
         WHERE profile_id = $1::uuid
+          AND ${scopeCond(scope)}
         ORDER BY
           CASE currency_code
             WHEN 'USD' THEN 1
@@ -438,7 +452,8 @@ export async function loadWalletTransactionDetails(pool, transaction) {
  * authenticated profile.
  */
 export async function getWalletTransaction(req, res) {
-  const profileId = req.user?.id;
+  const scope = walletScopeOf(req);
+  const { profileId } = scope;
   const { transactionId } = req.params;
 
   if (!profileId) {
@@ -481,6 +496,7 @@ export async function getWalletTransaction(req, res) {
           ON w.id = wt.wallet_id
         WHERE wt.id = $1::uuid
           AND w.profile_id = $2::uuid
+          AND ${scopeCond(scope, "w")}
         LIMIT 1
       `,
       [transactionId, profileId],

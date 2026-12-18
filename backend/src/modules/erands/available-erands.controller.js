@@ -116,6 +116,7 @@ export async function listAvailableErrands(req, res) {
     const conditions = [
       "e.status = 'open'",
       "e.offers_enabled = TRUE",
+      "e.listed_publicly = TRUE",
       "e.requested_by <> $1",
       "e.accepted_offer_id IS NULL",
       "e.agreement_locked_at IS NULL",
@@ -221,9 +222,43 @@ export async function listAvailableErrands(req, res) {
                 WHERE item.erand_id = e.id
               ),
               '[]'::JSONB
-            ) AS items
+            ) AS items,
+
+            /* How many eranders are currently bidding, so erander know the competition */
+            (
+              SELECT COUNT(*)::INTEGER FROM (
+                SELECT offered_by AS erander FROM public.erand_offers bo
+                 WHERE bo.erand_id = e.id AND bo.status = 'pending'
+                UNION
+                SELECT erander_id FROM public.erand_direct_assignments bd
+                 WHERE bd.erand_id = e.id AND bd.status = 'accepted' AND bd.expires_at > NOW()
+              ) bidding
+            ) AS bidders_count,
+
+            /* Who posted the errand, so erander can open their public profile */
+            CASE
+              WHEN poster_business.id IS NOT NULL THEN JSONB_BUILD_OBJECT(
+                'kind', 'business',
+                'id', poster_business.id,
+                'name', poster_business.name,
+                'avatar_url', poster_business.logo_url
+              )
+              ELSE JSONB_BUILD_OBJECT(
+                'kind', 'customer',
+                'id', poster.id,
+                'name', COALESCE(
+                  NULLIF(BTRIM(poster.display_name), ''),
+                  NULLIF(BTRIM(CONCAT_WS(' ', poster.first_name, poster.last_name)), ''),
+                  'Customer'
+                ),
+                'avatar_url', poster.avatar_url
+              )
+            END AS poster
 
           FROM public.erands e
+
+          LEFT JOIN public.profiles poster ON poster.id = e.requested_by
+          LEFT JOIN public.businesses poster_business ON poster_business.id = e.business_id
 
           WHERE ${whereClause}
 

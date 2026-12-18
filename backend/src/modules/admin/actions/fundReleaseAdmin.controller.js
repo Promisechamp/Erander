@@ -626,13 +626,13 @@ async function createPendingEarning(client, request, adminId) {
   await client.query(
     `INSERT INTO public.wallets (profile_id, currency_code)
      VALUES ($1::uuid, $2)
-     ON CONFLICT (profile_id, currency_code) DO NOTHING`,
+     ON CONFLICT (profile_id, currency_code) WHERE business_id IS NULL DO NOTHING`,
     [request.erander_id, metadata.currency_code],
   );
   const walletResult = await client.query(
     `SELECT id, profile_id, currency_code, pending_balance, status
        FROM public.wallets
-      WHERE profile_id = $1::uuid AND currency_code = $2
+      WHERE profile_id = $1::uuid AND currency_code = $2 AND business_id IS NULL
       FOR UPDATE`,
     [request.erander_id, metadata.currency_code],
   );

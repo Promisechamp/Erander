@@ -1,6 +1,8 @@
 import { Router } from "express";
 
 import { requireAuth } from "../../middleware/requireAuth.js";
+import { requireBusinessAuth } from "../../middleware/requireBusinessAuth.js";
+import { attachBusinessWalletScope, attachPersonalWalletScope } from "./walletScope.js";
 import { requireAdminAuth } from "../../middleware/requireAdminAuth.js";
 import { requireCsrf } from "../../middleware/csrfProtection.js";
 import { hasAdminPermission } from "../admin/auth/adminPermissions.js";
@@ -25,7 +27,24 @@ import {
   verifyWithdrawalTransfer,
 } from "./wallet.actions.controller.js";
 
-const router = Router();
+function buildWalletRouter(authMiddlewares) {
+  const router = Router();
+  router.use(...authMiddlewares);
+  router.get("/", getWalletOverview);
+  router.get("/transactions/:transactionId", getWalletTransaction);
+  router.get("/banks", listWithdrawalBanks);
+  router.post("/deposits/initialize", requireCsrf, initializeWalletDeposit);
+  router.post("/deposits/verify", requireCsrf, verifyWalletDeposit);
+  router.get("/withdrawal-accounts", listWithdrawalAccounts);
+  router.post("/withdrawal-accounts/resolve", requireCsrf, resolveWithdrawalAccount);
+  router.post("/withdrawal-accounts", requireCsrf, addWithdrawalAccount);
+  router.patch("/withdrawal-accounts/:accountId/default", requireCsrf, setDefaultWithdrawalAccount);
+  router.delete("/withdrawal-accounts/:accountId", requireCsrf, disableWithdrawalAccount);
+  router.get("/withdrawals", listMyWithdrawals);
+  router.post("/withdrawals", requireCsrf, createWithdrawalRequest);
+  router.post("/withdrawals/:withdrawalId/cancel", requireCsrf, cancelMyWithdrawal);
+  return router;
+}
 
 function requireFinancePermission(permission) {
   return (req, res, next) => {
@@ -36,21 +55,11 @@ function requireFinancePermission(permission) {
   };
 }
 
-// Customer wallet routes.
-router.use(requireAuth);
-router.get("/", getWalletOverview);
-router.get("/transactions/:transactionId", getWalletTransaction);
-router.get("/banks", listWithdrawalBanks);
-router.post("/deposits/initialize", requireCsrf, initializeWalletDeposit);
-router.post("/deposits/verify", requireCsrf, verifyWalletDeposit);
-router.get("/withdrawal-accounts", listWithdrawalAccounts);
-router.post("/withdrawal-accounts/resolve", requireCsrf, resolveWithdrawalAccount);
-router.post("/withdrawal-accounts", requireCsrf, addWithdrawalAccount);
-router.patch("/withdrawal-accounts/:accountId/default", requireCsrf, setDefaultWithdrawalAccount);
-router.delete("/withdrawal-accounts/:accountId", requireCsrf, disableWithdrawalAccount);
-router.get("/withdrawals", listMyWithdrawals);
-router.post("/withdrawals", requireCsrf, createWithdrawalRequest);
-router.post("/withdrawals/:withdrawalId/cancel", requireCsrf, cancelMyWithdrawal);
+// One wallet implementation, two scopes. Personal wallets use the customer
+// session; business wallets use the business session and only ever touch rows
+// whose business_id matches the active business.
+const router = buildWalletRouter([requireAuth, attachPersonalWalletScope]);
+export const businessWalletRoutes = buildWalletRouter([requireBusinessAuth, attachBusinessWalletScope]);
 
 // Finance administration. This router uses a separate admin session and
 // permission check; customer authentication is not accepted for these routes.

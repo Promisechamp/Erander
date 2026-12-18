@@ -169,7 +169,7 @@ export async function submitErrandCompletion(req, res) {
     notifyUsers([errand.requested_by], {
       type: "errand_completion_submitted",
       title: "Your errander submitted the completed work",
-      body: `The work on ${errand.reference_code} is ready for your review. Check the errand chat for receipts, photos and handover updates before confirming completion.`,
+      body: `The work on ${errand.reference_code} is ready for your review. Review item purchase details and evidence in the procurement panel, alongside handover updates in the errand chat.`,
       actionUrl: "/dashboard/erands",
       entityType: "erand",
       entityId: errand.id,
@@ -203,6 +203,22 @@ export async function confirmErrandCompletion(req, res) {
     const errand = await getLockedErrand(client, errandId);
     if (errand.requested_by !== userId) fail(403, "Only the customer who requested this errand can confirm completion.", "NOT_ERRAND_CUSTOMER");
     if (errand.status !== "completion_submitted") fail(409, "There is no completion submission awaiting your review.", "NO_COMPLETION_TO_REVIEW");
+
+    // Preserve legacy errands that do not use structured procurement. Once
+    // procurement has been started for any current item, however, every
+    // current item must be approved before the customer can confirm completion.
+    const procurementReview = await client.query(
+      `SELECT
+         BOOL_OR(procurement_status <> 'not_started') AS procurement_started,
+         COUNT(*) FILTER (WHERE procurement_status <> 'approved')::int AS outstanding_items
+       FROM public.erand_items
+       WHERE erand_id = $1::uuid AND is_current = TRUE AND retired_at IS NULL`,
+      [errand.id],
+    );
+    const procurement = procurementReview.rows[0];
+    if (procurement?.procurement_started && Number(procurement.outstanding_items) > 0) {
+      fail(409, "Review and approve every submitted procurement item before confirming completion. Disputed items must be corrected and approved first.", "PROCUREMENT_REVIEW_INCOMPLETE");
+    }
 
     const updated = await updateErrandStatus(client, errand.id, "completed");
     await client.query("COMMIT");

@@ -1,5 +1,6 @@
 import { getDatabasePool } from "../../config/database.js";
 
+import { notifyUser } from "../notifications/notification.service.js";
 import {
   validateCreateTicket,
   validateMessage,
@@ -78,7 +79,7 @@ async function getProfile(userId) {
   return result.rows[0] || null;
 }
 
-async function getOwnedTicket(ticketId, userId) {
+async function getOwnedTicket(ticketId, userId, businessId = null) {
   const db = getDatabasePool();
 
   const result = await db.query(
@@ -86,10 +87,13 @@ async function getOwnedTicket(ticketId, userId) {
       SELECT *
       FROM public.support_tickets
       WHERE id = $1
-        AND user_id = $2
+        AND (
+          ($3::uuid IS NULL AND user_id = $2 AND business_id IS NULL)
+          OR ($3::uuid IS NOT NULL AND business_id = $3::uuid)
+        )
       LIMIT 1
     `,
-    [ticketId, userId]
+    [ticketId, userId, businessId]
   );
 
   return result.rows[0] || null;
@@ -160,6 +164,7 @@ export async function createTicket(req, res, next) {
           SELECT
             id,
             requested_by,
+            business_id,
             assigned_erander_id
           FROM public.erands
           WHERE id = $1
@@ -175,9 +180,9 @@ export async function createTicket(req, res, next) {
         return sendError(res, 404, "Errand not found.");
       }
 
-      const isInvolved =
-        errand.requested_by === userId ||
-        errand.assigned_erander_id === userId;
+      const isInvolved = req.business
+        ? errand.business_id === req.business.business_id
+        : !errand.business_id && (errand.requested_by === userId || errand.assigned_erander_id === userId);
 
       if (!isInvolved) {
         return sendError(
@@ -192,6 +197,7 @@ export async function createTicket(req, res, next) {
       `
         INSERT INTO public.support_tickets (
           user_id,
+          business_id,
           errand_id,
           ticket_type,
           subject,
@@ -202,15 +208,16 @@ export async function createTicket(req, res, next) {
           attachments
         )
         VALUES (
-          $1, $2, $3, $4, $5, $6,
+          $1, $2, $3, $4, $5, $6, $7,
           'normal',
           'open',
-          $7::jsonb
+          $8::jsonb
         )
         RETURNING *
       `,
       [
         userId,
+        req.business?.business_id || null,
         errand_id || null,
         ticket_type,
         subject.trim(),
@@ -259,8 +266,10 @@ export async function getMyTickets(req, res, next) {
 
     const db = getDatabasePool();
 
-    const conditions = ["t.user_id = $1"];
-    const values = [userId];
+    const conditions = req.business
+      ? ["t.business_id = $1::uuid"]
+      : ["t.user_id = $1::uuid", "t.business_id IS NULL"];
+    const values = [req.business?.business_id || userId];
 
     if (status) {
       values.push(status);
@@ -347,7 +356,7 @@ export async function getTicketDetails(req, res, next) {
       return sendError(res, 400, "Invalid ticket reference.");
     }
 
-    const ticket = await getOwnedTicket(ticketId, userId);
+    const ticket = await getOwnedTicket(ticketId, userId, req.business?.business_id || null);
 
     if (!ticket) {
       return sendError(res, 404, "Support ticket not found.");
@@ -406,7 +415,7 @@ export async function sendTicketMessage(req, res, next) {
       return sendError(res, 400, validation.message);
     }
 
-    const ticket = await getOwnedTicket(ticketId, userId);
+    const ticket = await getOwnedTicket(ticketId, userId, req.business?.business_id || null);
 
     if (!ticket) {
       return sendError(res, 404, "Support ticket not found.");
@@ -426,7 +435,7 @@ export async function sendTicketMessage(req, res, next) {
       return sendError(res, 403, "Your account cannot send messages.");
     }
 
-    const requestedSenderType = req.body.sender_type;
+    const requestedSenderType = req.business ? "customer" : req.body.sender_type;
 
     const roles = Array.isArray(profile.user_roles)
       ? profile.user_roles
@@ -434,7 +443,7 @@ export async function sendTicketMessage(req, res, next) {
 
     if (
       !["customer", "erander"].includes(requestedSenderType) ||
-      !roles.includes(requestedSenderType)
+      (!req.business && !roles.includes(requestedSenderType))
     ) {
       return sendError(
         res,
@@ -866,7 +875,7 @@ export async function adminReplyToTicket(req, res, next) {
 
     const ticketResult = await db.query(
       `
-        SELECT id, status
+        SELECT id, status, user_id, business_id, subject
         FROM public.support_tickets
         WHERE id = $1
         LIMIT 1
@@ -949,6 +958,17 @@ export async function adminReplyToTicket(req, res, next) {
       );
 
       await client.query("COMMIT");
+
+      notifyUser({
+        recipientId: ticket.user_id,
+        type: "support_reply",
+        title: "Support replied to your ticket",
+        body: ticket.subject ? `There is a new reply on “${ticket.subject}”.` : "There is a new reply on your support ticket.",
+        actionUrl: ticket.business_id ? `/business/support/${ticketId}` : `/dashboard/support/${ticketId}`,
+        entityType: "support_ticket",
+        entityId: ticketId,
+        dedupeKey: `support_reply:${messageResult.rows[0]?.id || Date.now()}`,
+      }).catch((notifyError) => console.error("Support reply notification:", notifyError?.message));
 
       return res.status(201).json({
         success: true,

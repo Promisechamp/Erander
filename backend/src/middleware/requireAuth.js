@@ -18,6 +18,7 @@ export async function requireAuth(req, res, next) {
 
       if (!error && data.user) {
         req.user = data.user;
+        req.authSession = { access_token: accessToken, refresh_token: refreshToken || null, expires_in: 3600 };
         return next();
       }
     }
@@ -32,6 +33,7 @@ export async function requireAuth(req, res, next) {
         setSessionCookies(res, data.session, remember);
 
         req.user = data.user;
+        req.authSession = data.session;
         return next();
       }
     }

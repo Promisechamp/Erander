@@ -510,6 +510,7 @@ function validateErrandInput(input, { partial = false } = {}) {
     "category_details",
     "estimated_total",
     "max_erander_offers",
+    "listed_publicly",
     "scheduled_for",
     "expires_at",
     "customer_notes",
@@ -611,6 +612,13 @@ function validateErrandInput(input, { partial = false } = {}) {
     }
 
     result.max_erander_offers = maximum;
+  }
+
+  if (!partial || input.listed_publicly !== undefined) {
+    if (input.listed_publicly !== undefined && typeof input.listed_publicly !== "boolean") {
+      fail(400, "listed_publicly must be true or false.");
+    }
+    result.listed_publicly = input.listed_publicly ?? true;
   }
 
   if (!partial || input.scheduled_for !== undefined) {
@@ -999,6 +1007,50 @@ async function resolveDestination(client, profile, destination) {
 }
 
 
+/**
+ * Resolves an errand destination against the BUSINESS address book
+ * (businesses.addresses), not the signed-in user's personal profile.
+ * "Use business address" sends { address_id }; a new location sends
+ * { address, save_address } and, when saved, is stored as another business address.
+ */
+async function resolveBusinessDestination(client, businessId, destination) {
+  const result = await client.query(
+    `SELECT id, addresses FROM public.businesses WHERE id = $1 LIMIT 1 FOR UPDATE`,
+    [businessId],
+  );
+  const businessRow = result.rows[0];
+  if (!businessRow) fail(404, "Your business could not be found.");
+
+  const holder = { id: businessRow.id, addresses: parseJsonArray(businessRow.addresses) };
+
+  if (destination.address_id) {
+    const saved = holder.addresses.find((address) => address.id === destination.address_id);
+    if (!saved) fail(404, "That address could not be found in your business address book.");
+    return { locationAddressId: saved.id, locationSnapshot: makeAddressSnapshot(saved) };
+  }
+
+  let newRecord = null;
+  if (destination.save_address) {
+    if (holder.addresses.length >= MAX_ADDRESSES) {
+      fail(400, `Your business can save a maximum of ${MAX_ADDRESSES} addresses.`);
+    }
+    const shouldBeDefault = destination.make_default || holder.addresses.length === 0;
+    newRecord = createAddressRecord(destination.address, shouldBeDefault);
+    if (shouldBeDefault) {
+      holder.addresses = holder.addresses.map((address) => ({ ...address, is_default: false }));
+    }
+    holder.addresses.push(newRecord);
+    await client.query(
+      `UPDATE public.businesses SET addresses = $2::jsonb, updated_at = NOW() WHERE id = $1`,
+      [holder.id, JSON.stringify(holder.addresses)],
+    );
+  }
+
+  const source = newRecord ?? destination.address;
+  return { locationAddressId: newRecord?.id ?? null, locationSnapshot: makeAddressSnapshot(source) };
+}
+
+
 // =========================================================
 // ERRAND ITEM HELPERS
 // =========================================================
@@ -1258,7 +1310,7 @@ async function getErrandWithItems(
   client,
   errandId,
   userId,
-  { allowEranderWithOffer = false } = {},
+  { allowEranderWithOffer = false, businessId = null } = {},
 ) {
   const errandResult = await client.query(
     `
@@ -1313,9 +1365,31 @@ async function getErrandWithItems(
             'other_names', erander_profile.other_names,
             'avatar_url', erander_profile.avatar_url
           )
-        END AS assigned_erander
+        END AS assigned_erander,
+
+        CASE
+          WHEN business_owner.id IS NULL THEN NULL
+          ELSE jsonb_build_object(
+            'id', business_owner.id,
+            'name', business_owner.name,
+            'logo_url', business_owner.logo_url
+          )
+        END AS business,
+
+        (
+          SELECT COUNT(*)::INTEGER FROM (
+            SELECT offered_by AS erander FROM public.erand_offers bo
+             WHERE bo.erand_id = e.id AND bo.status = 'pending'
+            UNION
+            SELECT erander_id FROM public.erand_direct_assignments bd
+             WHERE bd.erand_id = e.id AND bd.status = 'accepted' AND bd.expires_at > NOW()
+          ) bidding
+        ) AS bidders_count
 
       FROM public.erands AS e
+
+      LEFT JOIN public.businesses AS business_owner
+        ON business_owner.id = e.business_id
 
       LEFT JOIN public.profiles AS customer_profile
         ON customer_profile.id = e.requested_by
@@ -1325,7 +1399,9 @@ async function getErrandWithItems(
 
       WHERE e.id = $1
         AND (
-          e.requested_by = $2
+          (e.requested_by = $2 AND e.business_id IS NULL AND e.deleted_at IS NULL)
+
+          OR ($4::uuid IS NOT NULL AND e.business_id = $4 AND e.deleted_at IS NULL)
 
           OR (
             e.deleted_at IS NULL
@@ -1349,7 +1425,7 @@ async function getErrandWithItems(
 
       LIMIT 1
     `,
-    [errandId, userId, allowEranderWithOffer],
+    [errandId, userId, allowEranderWithOffer, businessId],
   );
 
   const errand = errandResult.rows[0];
@@ -1373,6 +1449,14 @@ async function getErrandWithItems(
         customer_notes,
         sort_order,
         version_number,
+        actual_quantity,
+        actual_unit_price,
+        actual_purchase_notes,
+        procurement_status,
+        procurement_submitted_at,
+        procurement_reviewed_by,
+        procurement_reviewed_at,
+        procurement_dispute_reason,
         created_at,
         updated_at
       FROM public.erand_items
@@ -1612,6 +1696,7 @@ export async function createErrand(req, res) {
           category_details,
           estimated_total,
           max_erander_offers,
+          listed_publicly,
           offers_enabled,
           scheduled_for,
           expires_at,
@@ -1621,8 +1706,8 @@ export async function createErrand(req, res) {
           current_version
         )
         VALUES (
-          $1, $2, $3, $4, 'open', $5, $6::jsonb, $7, $8, TRUE,
-          $9, $10, $11, $12::jsonb, $13, 1
+          $1, $2, $3, $4, 'open', $5, $6::jsonb, $7, $8, $9, TRUE,
+          $10, $11, $12, $13::jsonb, $14, 1
         )
         RETURNING *
       `,
@@ -1635,6 +1720,7 @@ export async function createErrand(req, res) {
         JSON.stringify(input.category_details ?? {}),
         input.estimated_total ?? null,
         input.max_erander_offers ?? 20,
+        input.listed_publicly ?? true,
         input.scheduled_for ?? null,
         input.expires_at ?? null,
         input.customer_notes ?? null,
@@ -1719,10 +1805,6 @@ export async function createBusinessErrand(req, res) {
 
     const input = validateErrandInput(req.body);
 
-    if (input.category !== "business_support") {
-      fail(400, "Business accounts can create Business Errands only through this endpoint.");
-    }
-
     validateDateOrdering(input);
     await client.query("BEGIN");
 
@@ -1740,8 +1822,7 @@ export async function createBusinessErrand(req, res) {
       fail(403, "Your personal profile must be active to create a Business Errand.");
     }
 
-    profile.addresses = parseJsonArray(profile.addresses);
-    const destination = await resolveDestination(client, profile, input.destination);
+    const destination = await resolveBusinessDestination(client, business.business_id, input.destination);
 
     const insertResult = await client.query(
       `INSERT INTO public.erands (
@@ -1755,6 +1836,7 @@ export async function createBusinessErrand(req, res) {
          category_details,
          estimated_total,
          max_erander_offers,
+         listed_publicly,
          offers_enabled,
          scheduled_for,
          expires_at,
@@ -1763,8 +1845,8 @@ export async function createBusinessErrand(req, res) {
          location_address_id,
          current_version
        ) VALUES (
-         $1, $2, $3, $4, 'business_support', 'open', $5, $6::jsonb,
-         $7, $8, TRUE, $9, $10, $11, $12::jsonb, $13, 1
+         $1, $2, $3, $4, $5, 'open', $6, $7::jsonb,
+         $8, $9, $10, TRUE, $11, $12, $13, $14::jsonb, $15, 1
        )
        RETURNING *`,
       [
@@ -1772,10 +1854,12 @@ export async function createBusinessErrand(req, res) {
         business.business_id,
         input.title,
         input.description ?? null,
+        input.category,
         input.currency_code,
         JSON.stringify(input.category_details ?? {}),
         input.estimated_total ?? null,
         input.max_erander_offers ?? 20,
+        input.listed_publicly ?? true,
         input.scheduled_for ?? null,
         input.expires_at ?? null,
         input.customer_notes ?? null,
@@ -1789,7 +1873,7 @@ export async function createBusinessErrand(req, res) {
     await insertErrandStops(client, errand.id, input.stops ?? []);
     await saveErrandVersion(client, errand.id, userId, 1, "created");
 
-    const completeErrand = await getErrandWithItems(client, errand.id, userId);
+    const completeErrand = await getErrandWithItems(client, errand.id, userId, { businessId: req.business?.business_id || null });
     if (!completeErrand) {
       fail(500, "The Business Errand was created but could not be retrieved.");
     }
@@ -1805,6 +1889,155 @@ export async function createBusinessErrand(req, res) {
       await client.query("ROLLBACK");
     } catch (rollbackError) {
       console.error("Failed to roll back Business Errand creation:", rollbackError);
+    }
+    return sendError(res, error);
+  } finally {
+    client.release();
+  }
+}
+
+
+// =========================================================
+// DUPLICATE ERRAND
+// =========================================================
+
+/**
+ * POST /:id/duplicate — copies an errand you own (or your business owns) into a
+ * brand-new open errand without leaving the list. The copy gets a numbered
+ * title ("Title (2)") so names never clash. Offers, payments, assignment and
+ * procurement progress are never copied.
+ */
+export async function duplicateErrand(req, res) {
+  const pool = getDatabasePool();
+  const client = await pool.connect();
+
+  try {
+    const userId = req.user?.id;
+    const business = req.business || null;
+    const errandId = req.params.id;
+
+    if (!userId) fail(401, "Please sign in to continue.");
+
+    if (business) {
+      if (!canCreateBusinessErrands(business)) {
+        fail(403, "Your business membership does not have permission to create errands.");
+      }
+      if (business.verification_status !== "verified") {
+        fail(403, "Your business must be verified before it can create Business Errands.");
+      }
+    }
+
+    await client.query("BEGIN");
+
+    const originalResult = await client.query(
+      `SELECT * FROM public.erands
+        WHERE id = $1
+          AND deleted_at IS NULL
+          AND (
+            ($2::uuid IS NULL AND business_id IS NULL AND requested_by = $3)
+            OR ($2::uuid IS NOT NULL AND business_id = $2::uuid)
+          )
+        LIMIT 1`,
+      [errandId, business?.business_id || null, userId],
+    );
+    const original = originalResult.rows[0];
+    if (!original) fail(404, "That errand could not be found.");
+
+    // Next free number for this title among the owner's errands.
+    const baseTitle = String(original.title).replace(/\s\(\d+\)\s*$/, "").trim();
+    const safeBase = baseTitle.slice(0, 110);
+    const likeBase = safeBase.replace(/[\\%_]/g, (character) => `\\${character}`);
+    const siblings = await client.query(
+      `SELECT title FROM public.erands
+        WHERE deleted_at IS NULL
+          AND (($1::uuid IS NULL AND business_id IS NULL AND requested_by = $2) OR business_id = $1::uuid)
+          AND (title = $3 OR title LIKE $4 || ' (%)')`,
+      [business?.business_id || null, userId, safeBase, likeBase],
+    );
+    let highest = 1;
+    for (const row of siblings.rows) {
+      const match = /\((\d+)\)\s*$/.exec(row.title);
+      if (match) highest = Math.max(highest, Number(match[1]));
+    }
+    const newTitle = `${safeBase} (${highest + 1})`;
+
+    const insertResult = await client.query(
+      `INSERT INTO public.erands (
+         requested_by, business_id, title, description, category, status,
+         currency_code, category_details, estimated_total, max_erander_offers,
+         offers_enabled, scheduled_for, expires_at, customer_notes,
+         location_snapshot, location_address_id, current_version
+       ) VALUES (
+         $1, $2, $3, $4, $5, 'open', $6, $7::jsonb, $8, $9, TRUE,
+         CASE WHEN $10::timestamptz > NOW() THEN $10::timestamptz ELSE NULL END,
+         CASE WHEN $11::timestamptz > NOW() THEN $11::timestamptz ELSE NULL END,
+         $12, $13::jsonb, $14, 1
+       ) RETURNING id`,
+      [
+        userId,
+        business?.business_id || null,
+        newTitle,
+        original.description,
+        original.category,
+        original.currency_code,
+        JSON.stringify(original.category_details ?? {}),
+        original.estimated_total,
+        original.max_erander_offers,
+        original.scheduled_for,
+        original.expires_at,
+        original.customer_notes,
+        original.location_snapshot ? JSON.stringify(original.location_snapshot) : null,
+        original.location_address_id,
+      ],
+    );
+    const newId = insertResult.rows[0].id;
+
+    await client.query(
+      `INSERT INTO public.erand_items (
+         erand_id, item_name, description, quantity, unit, estimated_unit_price,
+         pricing_type, item_url, customer_notes, sort_order, version_number
+       )
+       SELECT $2, item_name, description, quantity, unit, estimated_unit_price,
+              pricing_type, item_url, customer_notes, sort_order, 1
+         FROM public.erand_items
+        WHERE erand_id = $1 AND is_current = TRUE
+        ORDER BY sort_order`,
+      [errandId, newId],
+    );
+
+    await client.query(
+      `INSERT INTO public.erand_stops (
+         erand_id, stop_type, sequence_number, location_name, contact_name,
+         contact_phone, address_line_1, address_line_2, landmark, city, region,
+         postal_code, country_code, latitude, longitude, instructions
+       )
+       SELECT $2, stop_type, sequence_number, location_name, contact_name,
+              contact_phone, address_line_1, address_line_2, landmark, city, region,
+              postal_code, country_code, latitude, longitude, instructions
+         FROM public.erand_stops
+        WHERE erand_id = $1
+        ORDER BY sequence_number`,
+      [errandId, newId],
+    );
+
+    await saveErrandVersion(client, newId, userId, 1, "created");
+
+    const completeErrand = await getErrandWithItems(client, newId, userId, {
+      businessId: business?.business_id || null,
+    });
+    if (!completeErrand) fail(500, "The errand was duplicated but could not be retrieved.");
+
+    await client.query("COMMIT");
+    return res.status(201).json({
+      success: true,
+      message: `Errand duplicated as "${newTitle}".`,
+      data: { errand: completeErrand },
+    });
+  } catch (error) {
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackError) {
+      console.error("Failed to roll back errand duplication:", rollbackError);
     }
     return sendError(res, error);
   } finally {
@@ -1836,6 +2069,14 @@ export async function listBusinessErrands(req, res) {
       pool.query(
         `SELECT
            e.*,
+           (SELECT COUNT(*)::integer FROM public.erand_offers o WHERE o.erand_id = e.id) AS offers_count,
+           (SELECT COUNT(*)::integer FROM public.erand_offers o WHERE o.erand_id = e.id AND o.status = 'pending') AS pending_offers_count,
+           CASE WHEN e.accepted_offer_id IS NOT NULL THEN (
+             SELECT jsonb_build_object('id', o.id, 'proposed_total', o.proposed_total, 'currency_code', o.currency_code)
+               FROM public.erand_offers o
+              WHERE o.id = e.accepted_offer_id AND o.erand_id = e.id AND o.status = 'accepted'
+              LIMIT 1
+           ) ELSE NULL END AS accepted_offer,
            COALESCE(
              (
                SELECT jsonb_agg(to_jsonb(i) ORDER BY i.sort_order, i.created_at)
@@ -1919,6 +2160,8 @@ const countResult = await client.query(
     SELECT COUNT(*)::integer AS total
     FROM public.erands
     WHERE requested_by = $1
+      AND business_id IS NULL
+      AND deleted_at IS NULL
   `,
   [userId],
 );
@@ -1985,6 +2228,8 @@ const result = await client.query(
     FROM public.erands AS e
 
     WHERE e.requested_by = $1
+      AND e.business_id IS NULL
+      AND e.deleted_at IS NULL
 
     ORDER BY e.created_at DESC
 
@@ -2043,7 +2288,7 @@ export async function getMyErand(req, res) {
       client,
       errandId,
       userId,
-      { allowEranderWithOffer: true },
+      { allowEranderWithOffer: true, businessId: req.business?.business_id || null },
     );
 
     if (!errand) {
@@ -2101,11 +2346,14 @@ export async function updateMyErand(req, res) {
         SELECT *
         FROM public.erands
         WHERE id = $1
-          AND requested_by = $2
+          AND (
+            ($3::uuid IS NULL AND business_id IS NULL AND requested_by = $2)
+            OR ($3::uuid IS NOT NULL AND business_id = $3::uuid)
+          )
         LIMIT 1
         FOR UPDATE
       `,
-      [errandId, userId],
+      [errandId, userId, req.business?.business_id || null],
     );
 
     const currentErrand = currentResult.rows[0];
@@ -2121,6 +2369,23 @@ export async function updateMyErand(req, res) {
       );
     }
 
+    // Belt-and-braces: even if isEditableErrand is ever loosened, currency
+    // changes must be blocked once an erander is assigned or an offer is
+    // accepted. Numeric amounts already stored (offers, payments) are in the
+    // original currency and would become ambiguous otherwise.
+    if (input.currency_code !== undefined) {
+      const hasAssignment =
+        currentErrand.assigned_erander_id != null ||
+        currentErrand.accepted_offer_id != null;
+
+      if (hasAssignment) {
+        fail(
+          409,
+          "The transaction currency cannot be changed after an erander has been assigned or an offer accepted.",
+        );
+      }
+    }
+
     // Category-specific fields belong to their category. Clear the previous
     // category's details when a customer changes the category without
     // submitting a replacement details object.
@@ -2130,17 +2395,6 @@ export async function updateMyErand(req, res) {
       input.category_details === undefined
     ) {
       input.category_details = {};
-    }
-
-    // Transaction currency is immutable after errand creation.
-    if (
-      input.currency_code !== undefined &&
-      input.currency_code !== currentErrand.currency_code
-    ) {
-      fail(
-        409,
-        "The transaction currency of an existing errand cannot be changed.",
-      );
     }
 
     const proposedScheduledFor =
@@ -2183,8 +2437,10 @@ export async function updateMyErand(req, res) {
       ["title", "title"],
       ["description", "description"],
       ["category", "category"],
+      ["currency_code", "currency_code"],
       ["estimated_total", "estimated_total"],
       ["max_erander_offers", "max_erander_offers"],
+      ["listed_publicly", "listed_publicly"],
       ["scheduled_for", "scheduled_for"],
       ["expires_at", "expires_at"],
       ["customer_notes", "customer_notes"],
@@ -2205,11 +2461,9 @@ export async function updateMyErand(req, res) {
     }
 
     if (input.destination !== undefined) {
-      const destination = await resolveDestination(
-        client,
-        profile,
-        input.destination,
-      );
+      const destination = req.business?.business_id
+        ? await resolveBusinessDestination(client, req.business.business_id, input.destination)
+        : await resolveDestination(client, profile, input.destination);
 
       addUpdate(
         "location_snapshot",
@@ -2223,7 +2477,7 @@ export async function updateMyErand(req, res) {
     }
 
     // Every accepted edit creates a new errand version.
-    values.push(errandId, userId);
+    values.push(errandId, userId, req.business?.business_id || null);
 
     const updateResult = await client.query(
       `
@@ -2231,8 +2485,11 @@ export async function updateMyErand(req, res) {
         SET ${updates.length > 0 ? `${updates.join(", ")},` : ""}
             current_version = current_version + 1,
             updated_at = NOW()
-        WHERE id = $${values.length - 1}
-          AND requested_by = $${values.length}
+        WHERE id = $${values.length - 2}
+          AND (
+            (business_id IS NULL AND requested_by = $${values.length - 1} AND $${values.length}::uuid IS NULL)
+            OR (business_id = $${values.length}::uuid AND $${values.length}::uuid IS NOT NULL)
+          )
           AND deleted_at IS NULL
         RETURNING current_version
       `,
@@ -2254,8 +2511,12 @@ export async function updateMyErand(req, res) {
       );
     }
 
+    // NOTE: erand_stops uses erand_id (single "r"), not errand_id.
     if (input.stops !== undefined) {
-      await client.query(`DELETE FROM public.erand_stops WHERE erand_id = $1`, [errandId]);
+      await client.query(
+        `DELETE FROM public.erand_stops WHERE erand_id = $1`,
+        [errandId],
+      );
       await insertErrandStops(client, errandId, input.stops);
     }
 
@@ -2274,6 +2535,7 @@ export async function updateMyErand(req, res) {
       client,
       errandId,
       userId,
+      { businessId: req.business?.business_id || null },
     );
 
     await client.query("COMMIT");
@@ -2317,7 +2579,6 @@ export async function updateMyErand(req, res) {
   }
 }
 
-
 // =========================================================
 // CLOSE ERRAND
 // =========================================================
@@ -2351,11 +2612,14 @@ export async function closeMyErand(req, res) {
           deleted_at
         FROM public.erands
         WHERE id = $1
-          AND requested_by = $2
+          AND (
+            ($3::uuid IS NULL AND business_id IS NULL AND requested_by = $2)
+            OR ($3::uuid IS NOT NULL AND business_id = $3::uuid)
+          )
         LIMIT 1
         FOR UPDATE
       `,
-      [errandId, userId],
+      [errandId, userId, req.business?.business_id || null],
     );
 
     const errand = result.rows[0];
@@ -2379,18 +2643,23 @@ export async function closeMyErand(req, res) {
     await client.query(
       `
         UPDATE public.erands
-        SET offers_enabled = FALSE,
+        SET status = 'closed',
+            offers_enabled = FALSE,
             updated_at = NOW()
         WHERE id = $1
-          AND requested_by = $2
+          AND (
+            ($3::uuid IS NULL AND business_id IS NULL AND requested_by = $2)
+            OR ($3::uuid IS NOT NULL AND business_id = $3::uuid)
+          )
       `,
-      [errandId, userId],
+      [errandId, userId, req.business?.business_id || null],
     );
 
     const closedErrand = await getErrandWithItems(
       client,
       errandId,
       userId,
+      { businessId: req.business?.business_id || null },
     );
 
     await client.query("COMMIT");
@@ -2453,11 +2722,14 @@ export async function deleteMyErand(req, res) {
           deleted_at
         FROM public.erands
         WHERE id = $1
-          AND requested_by = $2
+          AND (
+            ($3::uuid IS NULL AND business_id IS NULL AND requested_by = $2)
+            OR ($3::uuid IS NOT NULL AND business_id = $3::uuid)
+          )
         LIMIT 1
         FOR UPDATE
       `,
-      [errandId, userId],
+      [errandId, userId, req.business?.business_id || null],
     );
 
     const currentErrand = currentResult.rows[0];
@@ -2488,14 +2760,17 @@ export async function deleteMyErand(req, res) {
             offers_enabled = FALSE,
             updated_at = NOW()
         WHERE id = $1
-          AND requested_by = $2
+          AND (
+            ($3::uuid IS NULL AND business_id IS NULL AND requested_by = $2)
+            OR ($3::uuid IS NOT NULL AND business_id = $3::uuid)
+          )
           AND deleted_at IS NULL
           AND status IN ('draft', 'open')
           AND accepted_offer_id IS NULL
           AND assigned_erander_id IS NULL
         RETURNING id
       `,
-      [errandId, userId],
+      [errandId, userId, req.business?.business_id || null],
     );
 
     if (deleteResult.rowCount === 0) {

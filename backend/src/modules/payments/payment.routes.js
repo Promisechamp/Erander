@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import {
   getErrandFundingSummary,
+  requestErrandFundingApproval,
   initializePayment,
   verifyPayment,
 } from "./payment.controller.js";
@@ -19,6 +20,7 @@ import {
 } from "./securityDepositFunding.controller.js";
 
 import { requireAuth } from "../../middleware/requireAuth.js";
+import { requireBusinessAuth } from "../../middleware/requireBusinessAuth.js";
 import { requireCsrf } from "../../middleware/csrfProtection.js";
 
 const router = Router();
@@ -107,5 +109,15 @@ router.get(
   "/erands/:erandId/fund-release-request",
   getFundReleaseRequest,
 );
+
+// Business workspace funding: same handlers, business session. Any active member
+// of the business with the fund_errands permission can fund its errands (policy
+// limits and approvals are enforced inside initializePayment).
+export const businessPaymentRoutes = Router();
+businessPaymentRoutes.use(requireBusinessAuth);
+businessPaymentRoutes.get("/erands/:erandId/funding-summary", getErrandFundingSummary);
+businessPaymentRoutes.post("/erands/:erandId/funding-approval", requireCsrf, requestErrandFundingApproval);
+businessPaymentRoutes.post("/erands/:erandId/initialize", requireCsrf, initializePayment);
+businessPaymentRoutes.post("/:paymentId/verify", requireCsrf, verifyPayment);
 
 export default router;

@@ -1,4 +1,5 @@
 import { getDatabasePool } from "../../../config/database.js";
+import { hasBusinessPermission } from "../../../middleware/businessPermissions.js";
 
 export async function listActiveBusinessMemberships(userId) {
   if (!userId) return [];
@@ -14,8 +15,12 @@ export async function listActiveBusinessMemberships(userId) {
         b.email,
         b.phone,
         b.country_code,
+        b.business_type, b.industry, b.registration_number, b.tax_id,
+        b.company_size, b.year_established, b.default_currency, b.billing_email, b.addresses,
         b.verification_status,
         b.account_status,
+        b.subscription_tier,
+        b.subscription_status,
         bm.id AS membership_id,
         bm.membership_role,
         bm.membership_status,
@@ -53,8 +58,12 @@ export async function findActiveBusinessMembership(userId, businessId) {
         b.email,
         b.phone,
         b.country_code,
+        b.business_type, b.industry, b.registration_number, b.tax_id,
+        b.company_size, b.year_established, b.default_currency, b.billing_email, b.addresses,
         b.verification_status,
         b.account_status,
+        b.subscription_tier,
+        b.subscription_status,
         bm.id AS membership_id,
         bm.membership_role,
         bm.membership_status,
@@ -73,8 +82,7 @@ export async function findActiveBusinessMembership(userId, businessId) {
 }
 
 export function canCreateBusinessErrands(membership) {
-  if (!membership) return false;
-  return ["owner", "admin", "manager"].includes(
-    String(membership.membership_role || "").toLowerCase()
-  );
+  return hasBusinessPermission(membership, "create_errands", {
+    defaultRoles: ["owner", "admin", "manager"],
+  });
 }

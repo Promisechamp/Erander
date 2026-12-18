@@ -1,3 +1,5 @@
+import { hasBusinessPermission } from "../../../middleware/businessPermissions.js";
+
 function minorUnits(value) {
   const text = String(value ?? "0").trim();
   if (!/^\d+(?:\.\d{1,2})?$/.test(text)) return null;
@@ -11,6 +13,13 @@ function exceeds(limit, used) {
   return cap !== null && current !== null && current > cap;
 }
 
+function wouldExceed(limit, committed, requested) {
+  const cap = minorUnits(limit);
+  const current = minorUnits(committed);
+  const next = minorUnits(requested);
+  return cap !== null && current !== null && next !== null && current + next > cap;
+}
+
 export class BusinessFundingPolicyError extends Error {
   constructor(message, status = 409) {
     super(message);
@@ -21,9 +30,10 @@ export class BusinessFundingPolicyError extends Error {
 
 /**
  * Enforces the business member's funding permission and configured limits
- * inside the caller's existing payment transaction. This does not debit or
- * reuse a personal ERANDER wallet. The payment continues through the existing
- * provider checkout and is recorded against the business errand.
+ * inside the caller's existing payment transaction. It deliberately does not
+ * implement a second wallet: callers use the shared wallets and
+ * wallet_transactions tables for business-wallet debits, or the existing
+ * Paystack payment pipeline.
  */
 export async function authorizeBusinessErrandFunding({ client, errand, userId, amount, currencyCode }) {
   if (!errand?.business_id) return null;
@@ -45,9 +55,7 @@ export async function authorizeBusinessErrandFunding({ client, errand, userId, a
   if (!membership || membership.membership_status !== "active") {
     throw new BusinessFundingPolicyError("An active business membership is required to fund this errand.", 403);
   }
-  const permissions = membership.permissions || {};
-  const canFund = membership.membership_role === "owner" || permissions.fund_errands === true;
-  if (!canFund) {
+  if (!hasBusinessPermission(membership, "fund_errands", { defaultRoles: ["owner"] })) {
     throw new BusinessFundingPolicyError("Your business membership does not have permission to fund errands. Ask a business owner or administrator to grant funding permission.", 403);
   }
 
@@ -74,17 +82,18 @@ export async function authorizeBusinessErrandFunding({ client, errand, userId, a
       WHERE e.business_id = $1
         AND e.requested_by = $2
         AND e.currency_code = $3
-        AND e.status NOT IN ('draft', 'cancelled', 'expired')`,
-      [businessId, userId, currency],
+        AND e.status NOT IN ('draft', 'cancelled', 'expired')
+        AND e.id <> $4`,
+      [businessId, userId, currency, errand.id],
     );
     const usage = usageResult.rows[0] || {};
-    if (limits.daily_limit && exceeds(limits.daily_limit, usage.daily)) {
+    if (limits.daily_limit && wouldExceed(limits.daily_limit, usage.daily, amount)) {
       throw new BusinessFundingPolicyError("This funding request would exceed your daily business spending limit.");
     }
-    if (limits.weekly_limit && exceeds(limits.weekly_limit, usage.weekly)) {
+    if (limits.weekly_limit && wouldExceed(limits.weekly_limit, usage.weekly, amount)) {
       throw new BusinessFundingPolicyError("This funding request would exceed your weekly business spending limit.");
     }
-    if (limits.monthly_limit && exceeds(limits.monthly_limit, usage.monthly)) {
+    if (limits.monthly_limit && wouldExceed(limits.monthly_limit, usage.monthly, amount)) {
       throw new BusinessFundingPolicyError("This funding request would exceed your monthly business spending limit.");
     }
   }
@@ -97,6 +106,7 @@ export async function authorizeBusinessErrandFunding({ client, errand, userId, a
          ON e.business_id = b.business_id
         AND e.currency_code = b.currency_code
         AND e.status NOT IN ('draft', 'cancelled', 'expired')
+        AND e.id <> $3
         AND e.created_at >= GREATEST(
           b.starts_at,
           CASE b.period
@@ -116,11 +126,11 @@ export async function authorizeBusinessErrandFunding({ client, errand, userId, a
         AND (b.ends_at IS NULL OR b.ends_at > NOW())
       GROUP BY b.id
       ORDER BY b.id`,
-    [businessId, currency],
+    [businessId, currency, errand.id],
   );
 
   for (const budget of budgetsResult.rows) {
-    if (exceeds(budget.amount_limit, budget.committed_amount)) {
+    if (wouldExceed(budget.amount_limit, budget.committed_amount, amount)) {
       throw new BusinessFundingPolicyError(`The ${budget.name} business budget has been reached. An administrator must review the budget before this errand can be funded.`);
     }
   }
@@ -154,26 +164,13 @@ export async function authorizeBusinessErrandFunding({ client, errand, userId, a
       minorUnits(approved.amount) === minorUnits(amount);
 
     if (!approvedMatches) {
-      const existingPending = await client.query(
-        `SELECT id FROM public.business_approval_requests
-          WHERE business_id = $1 AND errand_id = $2 AND status = 'pending'
-          ORDER BY created_at DESC LIMIT 1`,
-        [businessId, errand.id],
-      );
-      let approvalRequestId = existingPending.rows[0]?.id || null;
-      if (!approvalRequestId) {
-        const created = await client.query(
-          `INSERT INTO public.business_approval_requests
-             (business_id, errand_id, requested_by, amount, currency_code, reason)
-           VALUES ($1, $2, $3, $4, $5, $6)
-           RETURNING id`,
-          [businessId, errand.id, userId, amount, currency, "Approval required before business errand funding."]
-        );
-        approvalRequestId = created.rows[0]?.id || null;
-      }
+      // Never create a request here. Approval is requested once, explicitly,
+      // through requestFundingApproval before the funding modal is usable.
+      const state = await readApprovalState(client, businessId, errand.id, currency, amount);
       return {
         approvalRequired: true,
-        approvalRequestId,
+        approvalStatus: state.status,
+        approvalRequestId: state.requestId,
         businessId,
         membershipId: membership.id,
         membershipRole: membership.membership_role,
@@ -183,9 +180,100 @@ export async function authorizeBusinessErrandFunding({ client, errand, userId, a
 
   return {
     approvalRequired: false,
+    approvalStatus: needsApproval ? "approved" : "not_required",
     businessId,
     membershipId: membership.id,
     membershipRole: membership.membership_role,
     approvalPolicyId: policy?.id || null,
   };
+}
+
+
+/** Latest request state for an errand: none | pending | approved | rejected. */
+async function readApprovalState(db, businessId, errandId, currency, amount) {
+  const result = await db.query(
+    `SELECT id, status, amount::text, currency_code, requested_by, reviewed_at, review_note, created_at
+       FROM public.business_approval_requests
+      WHERE business_id = $1 AND errand_id = $2 AND status IN ('pending', 'approved', 'rejected')
+      ORDER BY CASE status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, created_at DESC
+      LIMIT 3`,
+    [businessId, errandId],
+  );
+  const rows = result.rows;
+  const pending = rows.find((row) => row.status === "pending");
+  if (pending) return { status: "pending", requestId: pending.id, request: pending };
+  const approved = rows.find((row) => row.status === "approved" && row.currency_code === currency && minorUnits(row.amount) === minorUnits(amount));
+  if (approved) return { status: "approved", requestId: approved.id, request: approved };
+  // A rejection only counts while it is the latest decision for this amount.
+  const rejected = rows.find((row) => row.status === "rejected" && row.currency_code === currency && minorUnits(row.amount) === minorUnits(amount));
+  if (rejected) return { status: "rejected", requestId: rejected.id, request: rejected };
+  return { status: "none", requestId: null, request: null };
+}
+
+/** Read-only approval state for the funding summary (no side effects). */
+export async function getFundingApprovalState({ db, errand, amount, currencyCode }) {
+  if (!errand?.business_id) return { required: false, status: "not_required", requestId: null, request: null };
+  const businessId = errand.business_id;
+  const currency = String(currencyCode || "").trim().toUpperCase();
+  const policyResult = await db.query(
+    `SELECT enabled, currency_code, approval_threshold::text, require_approval_for_all_errands
+       FROM public.business_approval_policies WHERE business_id = $1`,
+    [businessId],
+  );
+  const policy = policyResult.rows[0];
+  const applies = policy && policy.enabled && policy.currency_code === currency;
+  const required = Boolean(applies && (
+    policy.require_approval_for_all_errands ||
+    (minorUnits(amount) ?? 0n) > (minorUnits(policy.approval_threshold) ?? 0n)
+  ));
+  if (!required) return { required: false, status: "not_required", requestId: null, request: null };
+  const state = await readApprovalState(db, businessId, errand.id, currency, amount);
+  return { required: true, ...state };
+}
+
+/**
+ * Creates the single approval request for an errand's funding. Idempotent:
+ * an existing pending request is returned instead of a new one, and an
+ * already-approved request for the same amount is never duplicated. A stale
+ * approval for a different amount is cancelled so only one approval is ever
+ * live per errand.
+ */
+export async function requestFundingApproval({ client, errand, userId, amount, currencyCode, reason }) {
+  const businessId = errand.business_id;
+  const currency = String(currencyCode || "").trim().toUpperCase();
+
+  // Serialise concurrent clicks on the same errand.
+  await client.query(`SELECT id FROM public.erands WHERE id = $1 FOR UPDATE`, [errand.id]);
+
+  const membership = (await client.query(
+    `SELECT id, membership_role, membership_status, permissions
+       FROM public.business_members WHERE business_id = $1 AND user_id = $2`,
+    [businessId, userId],
+  )).rows[0];
+  if (!membership || membership.membership_status !== "active") {
+    throw new BusinessFundingPolicyError("An active business membership is required to request approval.", 403);
+  }
+  if (!hasBusinessPermission(membership, "fund_errands", { defaultRoles: ["owner"] })) {
+    throw new BusinessFundingPolicyError("Your business membership does not have permission to fund errands.", 403);
+  }
+
+  const state = await readApprovalState(client, businessId, errand.id, currency, amount);
+  if (state.status === "pending" || state.status === "approved") {
+    return { created: false, status: state.status, request: state.request };
+  }
+
+  await client.query(
+    `UPDATE public.business_approval_requests
+        SET status = 'cancelled', updated_at = NOW()
+      WHERE business_id = $1 AND errand_id = $2 AND status = 'approved'`,
+    [businessId, errand.id],
+  );
+  const created = await client.query(
+    `INSERT INTO public.business_approval_requests
+       (business_id, errand_id, requested_by, amount, currency_code, reason)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id, status, amount::text, currency_code, requested_by, created_at`,
+    [businessId, errand.id, userId, amount, currency, reason || "Approval required before business errand funding."],
+  );
+  return { created: true, status: "pending", request: created.rows[0] };
 }

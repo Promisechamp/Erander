@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
+import multer from "multer";
 import { getDatabasePool } from "../../../config/database.js";
 import { createAuthClient } from "../../auth/authSession.js";
 import { supabaseAdmin } from "../../../config/supabase.js";
+import { hasBusinessPermission } from "../../../middleware/businessPermissions.js";
 import {
   clearBusinessSessionCookies,
   setBusinessSessionCookies,
@@ -9,6 +12,24 @@ import {
   listActiveBusinessMemberships,
   findActiveBusinessMembership,
 } from "./businessAuth.service.js";
+
+const BUSINESS_LOGO_MAX_BYTES = 5 * 1024 * 1024;
+const BUSINESS_LOGO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+export const businessLogoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: BUSINESS_LOGO_MAX_BYTES, files: 1 },
+  fileFilter(_req, file, callback) {
+    if (!BUSINESS_LOGO_TYPES.has(file.mimetype)) return callback(Object.assign(new Error("Use a JPEG, PNG or WEBP business logo."), { status: 400 }));
+    callback(null, true);
+  },
+});
+
+function businessLogoMatches(buffer, mime) {
+  if (mime === "image/jpeg") return buffer.length > 3 && buffer[0] === 255 && buffer[1] === 216 && buffer[2] === 255;
+  if (mime === "image/png") return buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  if (mime === "image/webp") return buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP";
+  return false;
+}
 
 function cleanOptionalString(value, maxLength) {
   if (value === undefined || value === null || value === "") return null;
@@ -151,8 +172,9 @@ export async function registerBusiness(req, res, next) {
     const businessResult = await databaseClient.query(
       `INSERT INTO public.businesses (
          name, legal_name, description, logo_url, email, phone,
-         website, country_code, verification_status, account_status, created_by
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', 'active', $9)
+         website, country_code, verification_status, account_status, created_by,
+         business_type, industry, default_currency
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', 'active', $9, $10, $11, $12)
        RETURNING id, name, legal_name, description, logo_url, email, phone,
                  website, country_code, verification_status, account_status,
                  created_by, created_at, updated_at`,
@@ -166,6 +188,9 @@ export async function registerBusiness(req, res, next) {
         cleanOptionalString(businessInput.website, 500),
         countryCode?.toUpperCase() ?? null,
         authUser.id,
+        ["sole_proprietorship", "partnership", "limited_liability", "public_limited", "nonprofit", "cooperative", "government", "other"].includes(businessInput.business_type) ? businessInput.business_type : null,
+        cleanOptionalString(businessInput.industry, 120),
+        ["NGN", "USD", "GBP", "EUR"].includes(String(businessInput.default_currency || "").toUpperCase()) ? String(businessInput.default_currency).toUpperCase() : "NGN",
       ]
     );
 
@@ -313,12 +338,52 @@ export function logoutBusiness(_req, res) {
   return res.status(200).json({ success: true, message: "Business signed out successfully." });
 }
 
+/** Uploads and sets a public business logo without changing the member's personal avatar. */
+export async function uploadBusinessLogo(req, res, next) {
+  let uploadedPath = null;
+  try {
+    const businessId = req.business?.business_id;
+    if (!businessId || !hasBusinessPermission(req.business, "manage_business")) {
+      return res.status(403).json({ success: false, message: "Your business membership cannot update business branding." });
+    }
+    const file = req.file;
+    if (!file || !BUSINESS_LOGO_TYPES.has(file.mimetype) || !businessLogoMatches(file.buffer, file.mimetype)) {
+      return res.status(400).json({ success: false, message: "Choose a valid JPEG, PNG or WEBP logo." });
+    }
+    if (file.size > BUSINESS_LOGO_MAX_BYTES) return res.status(413).json({ success: false, message: "Business logos must be 5 MB or smaller." });
+    if (!supabaseAdmin) return res.status(503).json({ success: false, message: "Business image storage is not configured." });
+    const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" })[file.mimetype];
+    uploadedPath = `businesses/${businessId}/${randomUUID()}.${extension}`;
+    const { error: uploadError } = await supabaseAdmin.storage.from("profile-images").upload(uploadedPath, file.buffer, {
+      contentType: file.mimetype, upsert: false, cacheControl: "3600",
+    });
+    if (uploadError) throw uploadError;
+    const { data } = supabaseAdmin.storage.from("profile-images").getPublicUrl(uploadedPath);
+    const logoUrl = data?.publicUrl;
+    if (!logoUrl || !/^https:\/\//i.test(logoUrl)) throw new Error("A public HTTPS logo URL could not be generated.");
+    const result = await getDatabasePool().query(
+      `UPDATE public.businesses SET logo_url = $2, updated_at = now()
+        WHERE id = $1 AND account_status = 'active'
+        RETURNING id AS business_id, name, legal_name, description, logo_url, email, phone, website,
+                  country_code, verification_status, account_status, business_type, industry,
+                  registration_number, tax_id, company_size, year_established, default_currency,
+                  billing_email, addresses`,
+      [businessId, logoUrl],
+    );
+    if (!result.rows[0]) throw Object.assign(new Error("Business account not found."), { status: 404 });
+    return res.json({ success: true, message: "Business logo updated.", data: { business: { ...req.business, ...result.rows[0] } } });
+  } catch (error) {
+    if (uploadedPath && supabaseAdmin) await supabaseAdmin.storage.from("profile-images").remove([uploadedPath]).catch(() => {});
+    if (error?.status) return res.status(error.status).json({ success: false, message: error.message });
+    return next(error);
+  }
+}
+
 /** Update the business-facing identity. Personal profile identity is untouched. */
 export async function updateBusinessProfile(req, res, next) {
   try {
-    const role = String(req.business?.membership_role || "").toLowerCase();
-    if (!req.business?.business_id || !["owner", "admin"].includes(role)) {
-      return res.status(403).json({ success: false, message: "Only a business owner or administrator can update business branding." });
+    if (!req.business?.business_id || !hasBusinessPermission(req.business, "manage_business")) {
+      return res.status(403).json({ success: false, message: "Your business membership does not have permission to update business branding." });
     }
 
     const input = req.body?.business && typeof req.body.business === "object" ? req.body.business : req.body || {};
@@ -337,7 +402,39 @@ export async function updateBusinessProfile(req, res, next) {
       email: clean(input.email, 254),
       phone: clean(input.phone, 30),
       website: clean(input.website, 500),
+      country_code: clean(input.country_code, 2),
+      business_type: clean(input.business_type, 40),
+      industry: clean(input.industry, 120),
+      registration_number: clean(input.registration_number, 60),
+      tax_id: clean(input.tax_id, 60),
+      company_size: clean(input.company_size, 20),
+      default_currency: clean(input.default_currency, 3),
+      billing_email: clean(input.billing_email, 254),
+      year_established: input.year_established === undefined ? undefined
+        : (input.year_established === null || input.year_established === "" ? null : Number(input.year_established)),
     };
+    const BUSINESS_TYPES = ["sole_proprietorship", "partnership", "limited_liability", "public_limited", "nonprofit", "cooperative", "government", "other"];
+    const COMPANY_SIZES = ["1-10", "11-50", "51-200", "201-500", "500+"];
+    if (fields.country_code) fields.country_code = fields.country_code.toUpperCase();
+    if (fields.default_currency) fields.default_currency = fields.default_currency.toUpperCase();
+    if (fields.country_code && !/^[A-Z]{2}$/.test(fields.country_code)) {
+      return res.status(400).json({ success: false, message: "Country must be a two-letter ISO code." });
+    }
+    if (fields.default_currency && !["NGN", "USD", "GBP", "EUR"].includes(fields.default_currency)) {
+      return res.status(400).json({ success: false, message: "Choose a supported currency: NGN, USD, GBP or EUR." });
+    }
+    if (fields.business_type && !BUSINESS_TYPES.includes(fields.business_type)) {
+      return res.status(400).json({ success: false, message: "Choose a supported business type." });
+    }
+    if (fields.company_size && !COMPANY_SIZES.includes(fields.company_size)) {
+      return res.status(400).json({ success: false, message: "Choose a supported company size." });
+    }
+    if (fields.year_established != null && (!Number.isInteger(fields.year_established) || fields.year_established < 1800 || fields.year_established > new Date().getFullYear())) {
+      return res.status(400).json({ success: false, message: "Enter a valid year of establishment." });
+    }
+    if (fields.billing_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.billing_email)) {
+      return res.status(400).json({ success: false, message: "Enter a valid billing email address." });
+    }
     if (fields.name === null) {
       return res.status(400).json({ success: false, message: "Business name cannot be empty." });
     }
@@ -361,7 +458,8 @@ export async function updateBusinessProfile(req, res, next) {
         WHERE id = $1 AND account_status = 'active'
         RETURNING id AS business_id, name, legal_name, description, logo_url,
                   email, phone, website, country_code, verification_status,
-                  account_status`,
+                  account_status, business_type, industry, registration_number, tax_id,
+                  company_size, year_established, default_currency, billing_email, addresses`,
       values
     );
     if (!result.rows[0]) return res.status(404).json({ success: false, message: "Business account not found." });

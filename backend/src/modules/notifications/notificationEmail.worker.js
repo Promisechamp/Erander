@@ -5,18 +5,54 @@ let timer = null;
 let running = false;
 let transporter = null;
 
-function getTransporter() {
+/**
+ * Gmail SMTP (default) or any SMTP server.
+ *
+ * Gmail: set GMAIL_USER and GMAIL_APP_PASSWORD (a Google "App password", which
+ * needs 2-Step Verification). EMAIL_FROM defaults to the Gmail address.
+ * Other providers: set SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS
+ * and EMAIL_FROM.
+ */
+function getMailConfig() {
+  const gmailUser = process.env.GMAIL_USER;
+  const gmailPass = (process.env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, "");
+
+  if (!process.env.SMTP_HOST && gmailUser && gmailPass) {
+    return {
+      from: process.env.EMAIL_FROM || `ERANDER <${gmailUser}>`,
+      options: {
+        host: "smtp.gmail.com",
+        port: 465,
+        secure: true,
+        auth: { user: gmailUser, pass: gmailPass },
+      },
+    };
+  }
+
   const host = process.env.SMTP_HOST;
-  const port = Number(process.env.SMTP_PORT || 587);
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
   if (!host || !user || !pass || !process.env.EMAIL_FROM) return null;
-  if (!transporter) {
-    transporter = nodemailer.createTransport({
+  return {
+    from: mailFrom,
+    options: {
       host,
-      port,
+      port: Number(process.env.SMTP_PORT || 587),
       secure: String(process.env.SMTP_SECURE || "false").toLowerCase() === "true",
       auth: { user, pass },
+    },
+  };
+}
+
+let mailFrom = null;
+
+function getTransporter() {
+  const config = getMailConfig();
+  if (!config) return null;
+  if (!transporter) {
+    mailFrom = config.from;
+    transporter = nodemailer.createTransport({
+      ...config.options,
       connectionTimeout: 10000,
       greetingTimeout: 10000,
       socketTimeout: 20000,

@@ -50,7 +50,7 @@ function uploadError(res, error) {
   return fail(res, status, error?.code === "LIMIT_FILE_SIZE" ? "Images must be 8 MB or smaller." : error?.message || "The image upload failed.");
 }
 
-async function storeImage({ file, userId, errandId, offerId = null, mediaScope, versionNumber = 1 }) {
+async function storeImage({ file, userId, errandId, offerId = null, mediaScope, versionNumber = 1, attachmentPurpose = "general", erandItemId = null }) {
   if (!supabaseAdmin) throw Object.assign(new Error("Private media storage is not configured on the server."), { status: 503 });
   if (!file || !ALLOWED_MIME.has(file.mimetype) || !matchesImageSignature(file.buffer, file.mimetype)) {
     throw Object.assign(new Error("The uploaded file does not match a supported image format."), { status: 400 });
@@ -68,11 +68,12 @@ async function storeImage({ file, userId, errandId, offerId = null, mediaScope, 
     const result = await getDatabasePool().query(
       `INSERT INTO public.erand_media_attachments
          (errand_id, offer_id, uploaded_by, media_scope, version_number, original_filename,
-          mime_type, size_bytes, sha256, storage_path)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-       RETURNING id, errand_id, offer_id, media_scope, version_number, original_filename, mime_type, size_bytes, created_at`,
+          mime_type, size_bytes, sha256, storage_path, attachment_purpose, erand_item_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       RETURNING id, errand_id, offer_id, media_scope, version_number, original_filename,
+                 mime_type, size_bytes, attachment_purpose, erand_item_id, created_at`,
       [errandId, offerId, userId, mediaScope, versionNumber, cleanFilename(file.originalname), file.mimetype, file.size,
-       createHash("sha256").update(file.buffer).digest("hex"), storagePath]
+       createHash("sha256").update(file.buffer).digest("hex"), storagePath, attachmentPurpose, erandItemId]
     );
     return result.rows[0];
   } catch (error) {
@@ -86,22 +87,71 @@ export async function uploadErrandImage(req, res) {
   const errandId = req.params.id;
   if (!userId) return fail(res, 401, "Authentication is required.");
   if (!validUuid(errandId)) return fail(res, 400, "The errand ID is invalid.");
+  const attachmentPurpose = String(req.body?.purpose || "general").trim().toLowerCase();
+  const erandItemId = req.body?.item_id ? String(req.body.item_id) : null;
+  const procurementPurposes = new Set(["receipt", "quantity_proof", "weight_proof", "purchase_evidence"]);
+  if (attachmentPurpose !== "general" && !procurementPurposes.has(attachmentPurpose)) {
+    return fail(res, 400, "Choose a valid evidence purpose.");
+  }
+  if (erandItemId && !validUuid(erandItemId)) return fail(res, 400, "The item ID is invalid.");
+  if (procurementPurposes.has(attachmentPurpose) && !erandItemId) {
+    return fail(res, 400, "Select the item this evidence belongs to.");
+  }
+  if (attachmentPurpose === "general" && erandItemId) {
+    return fail(res, 400, "General errand images cannot be linked to a procurement item.");
+  }
   try {
     const check = await getDatabasePool().query(
-      `SELECT id, requested_by, status, deleted_at, current_version FROM public.erands WHERE id = $1`, [errandId]
+      `SELECT id, requested_by, business_id, assigned_erander_id, status, deleted_at, current_version
+         FROM public.erands WHERE id = $1`, [errandId]
     );
     const errand = check.rows[0];
     if (!errand) return fail(res, 404, "This errand could not be found.");
-    if (errand.requested_by !== userId) return fail(res, 403, "Only the customer who created this errand can add its images.");
-    if (errand.deleted_at || !["open", "draft", "offer_selected", "awaiting_funding"].includes(errand.status)) {
+    const authorizedBusiness = Boolean(req.business?.business_id && errand.business_id === req.business.business_id);
+    const authorizedPersonal = !req.business && !errand.business_id && errand.requested_by === userId;
+    const authorizedAssignedErander = !req.business && errand.assigned_erander_id === userId && procurementPurposes.has(attachmentPurpose);
+    if (!authorizedBusiness && !authorizedPersonal && !authorizedAssignedErander) {
+      return fail(res, 403, "You are not authorized to add evidence to this errand.");
+    }
+    if (authorizedAssignedErander) {
+      const profile = await getDatabasePool().query(
+        `SELECT account_status, user_roles FROM public.profiles WHERE id = $1::uuid`, [userId]
+      );
+      const roles = Array.isArray(profile.rows[0]?.user_roles) ? profile.rows[0].user_roles : [];
+      if (profile.rows[0]?.account_status !== "active" || !roles.includes("erander")) {
+        return fail(res, 403, "An active erander account is required to upload purchase evidence.");
+      }
+    }
+    if (errand.deleted_at) return fail(res, 409, "Evidence cannot be added to a deleted errand.");
+
+    if (authorizedAssignedErander && !["in_progress", "completion_submitted"].includes(errand.status)) {
+      return fail(res, 409, "Purchase evidence can only be added while the errand is being executed or reviewed.");
+    }
+    if (!authorizedAssignedErander && !["open", "draft", "offer_selected", "awaiting_funding", "funded", "in_progress", "completion_submitted"].includes(errand.status)) {
       return fail(res, 409, "Images can no longer be added to this errand.");
     }
+    if (erandItemId) {
+      const item = await getDatabasePool().query(
+        `SELECT procurement_status FROM public.erand_items WHERE id = $1::uuid AND erand_id = $2::uuid AND is_current = TRUE`,
+        [erandItemId, errandId]
+      );
+      if (!item.rowCount) return fail(res, 404, "The selected current errand item could not be found.");
+      if (item.rows[0].procurement_status === "approved") return fail(res, 409, "Additional evidence cannot be attached after this item is approved.");
+    }
+
     const count = await getDatabasePool().query(
-      `SELECT COUNT(*)::int AS count FROM public.erand_media_attachments WHERE errand_id = $1 AND media_scope = 'errand'`, [errandId]
+      `SELECT COUNT(*)::int AS count FROM public.erand_media_attachments
+        WHERE errand_id = $1 AND attachment_purpose = $2`, [errandId, attachmentPurpose]
     );
-    if (count.rows[0].count >= 5) return fail(res, 409, "An errand can have up to five images.");
-    const attachment = await storeImage({ file: req.file, userId, errandId, mediaScope: "errand", versionNumber: errand.current_version || 1 });
-    return res.status(201).json({ success: true, message: "Errand image uploaded.", data: { attachment } });
+    const limit = attachmentPurpose === "general" ? 5 : 30;
+    if (count.rows[0].count >= limit) return fail(res, 409, `An errand can have up to ${limit} ${attachmentPurpose === "general" ? "general images" : "procurement evidence images"}.`);
+
+    const attachment = await storeImage({
+      file: req.file, userId, errandId, mediaScope: "errand",
+      versionNumber: errand.current_version || 1, attachmentPurpose,
+      erandItemId,
+    });
+    return res.status(201).json({ success: true, message: "Errand evidence uploaded.", data: { attachment } });
   } catch (error) {
     if (error?.status) return fail(res, error.status, error.message);
     console.error("Errand image upload failed:", error);
@@ -146,11 +196,13 @@ export async function listErrandImages(req, res) {
     const access = await getDatabasePool().query(
       `SELECT 1 FROM public.erands e
         WHERE e.id = $1 AND (
-          e.requested_by = $2 OR e.assigned_erander_id = $2 OR
-          (e.category <> 'confidential' AND EXISTS (
+          (e.business_id IS NULL AND e.requested_by = $2)
+          OR ($3::uuid IS NOT NULL AND e.business_id = $3::uuid)
+          OR e.assigned_erander_id = $2
+          OR (e.category <> 'confidential' AND EXISTS (
             SELECT 1 FROM public.erand_offers o WHERE o.erand_id = e.id AND o.offered_by = $2
           ))
-        )`, [errandId, userId]
+        )`, [errandId, userId, req.business?.business_id || null]
     );
     if (!access.rowCount) return fail(res, 403, "You are not authorized to view these images.");
     const media = await getSignedMediaForEntity(getDatabasePool(), { errandId });
@@ -169,7 +221,11 @@ export async function listOfferImages(req, res) {
   try {
     const access = await getDatabasePool().query(
       `SELECT 1 FROM public.erand_offers o JOIN public.erands e ON e.id = o.erand_id
-        WHERE o.id = $1 AND (o.offered_by = $2 OR e.requested_by = $2 OR e.assigned_erander_id = $2)`, [offerId, userId]
+        WHERE o.id = $1 AND (
+          o.offered_by = $2 OR (e.business_id IS NULL AND e.requested_by = $2)
+          OR ($3::uuid IS NOT NULL AND e.business_id = $3::uuid)
+          OR e.assigned_erander_id = $2
+        )`, [offerId, userId, req.business?.business_id || null]
     );
     if (!access.rowCount) return fail(res, 403, "You are not authorized to view these offer images.");
     const media = await getSignedMediaForEntity(getDatabasePool(), { offerId });

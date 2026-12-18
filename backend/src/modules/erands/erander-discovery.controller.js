@@ -87,18 +87,26 @@ function areaMatch(area, location) {
 
 export async function listAvailableErrandersForCustomer(req, res) {
   try {
-    const customerId = req.user?.id;
+    // Business sessions search on behalf of the business; the errand requester
+    // is the customer party, and favourites come from the business list.
+    const businessId = req.business?.business_id || null;
+    let customerId = req.user?.id;
     const errandId = normalize(req.params.id);
     if (!customerId) fail(401, "Authentication is required.");
     if (!UUID.test(errandId)) fail(400, "The errand ID is invalid.");
     const db = getDatabasePool();
     const errandResult = await db.query(
-      `SELECT id, requested_by, status, category, scheduled_for, location_snapshot
+      `SELECT id, requested_by, business_id, status, category, scheduled_for, location_snapshot
          FROM public.erands WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
       [errandId]
     );
     const errand = errandResult.rows[0];
-    if (!errand || errand.requested_by !== customerId) fail(404, "This errand could not be found.");
+    if (businessId) {
+      if (!errand || errand.business_id !== businessId) fail(404, "This errand could not be found.");
+      customerId = errand.requested_by;
+    } else if (!errand || errand.requested_by !== customerId || errand.business_id) {
+      fail(404, "This errand could not be found.");
+    }
     if (!CATEGORIES.has(errand.category)) fail(400, "This errand has an unsupported category.");
     if (String(errand.status || '').toLowerCase() !== 'open') {
       fail(409, "Erander discovery is available before an erander has been assigned.");
@@ -142,7 +150,10 @@ export async function listAvailableErrandersForCustomer(req, res) {
                     'end_time', av.end_time, 'is_available', av.is_available, 'timezone', av.timezone
                   ) ORDER BY av.day_of_week, av.start_time)
                    FROM public.erander_availability av WHERE av.erander_id = p.id AND av.is_available = true), '[]'::jsonb) AS availability,
-         EXISTS (SELECT 1 FROM public.favorite_erranders f WHERE f.customer_id = $1 AND f.erander_id = p.id) AS is_favorite
+         CASE WHEN $2::uuid IS NOT NULL
+              THEN EXISTS (SELECT 1 FROM public.business_favorite_erranders bf WHERE bf.business_id = $2::uuid AND bf.erander_id = p.id)
+              ELSE EXISTS (SELECT 1 FROM public.favorite_erranders f WHERE f.customer_id = $1 AND f.erander_id = p.id)
+         END AS is_favorite
        FROM public.profiles p
        JOIN public.erander_discovery_profiles dp ON dp.erander_id = p.id
        WHERE p.account_status = 'active'
@@ -150,7 +161,7 @@ export async function listAvailableErrandersForCustomer(req, res) {
          AND dp.profile_completed_at IS NOT NULL
          AND (dp.discovery_suspended_until IS NULL OR dp.discovery_suspended_until <= NOW())
        ORDER BY p.created_at DESC`,
-      [customerId]
+      [customerId, businessId]
     );
 
     const candidates = result.rows.filter((row) => {

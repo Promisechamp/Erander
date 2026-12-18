@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { notifyAccountStatus, notifyBusinessVerification } from "../../notifications/notification.events.js";
 import { getDatabasePool } from "../../../config/database.js";
 import { hasAdminPermission } from "../auth/adminPermissions.js";
 
@@ -121,6 +122,7 @@ export async function updateProfileAccountStatus(req, res, next) {
     );
     await writeAudit(client, req, { action: "profile.account_status.updated", entityType: "profile", entityId: profileId, reason, before, after: updated.rows[0] });
     await client.query("COMMIT");
+    notifyAccountStatus({ profileId, status, reason });
     return res.json({ success: true, message: `User account ${status}.`, data: { profile: updated.rows[0] } });
   } catch (error) { await client.query("ROLLBACK").catch(() => {}); return next(error); }
   finally { client.release(); }
@@ -146,6 +148,7 @@ export async function updateBusinessVerification(req, res, next) {
     );
     await writeAudit(client, req, { action: "business.verification.updated", entityType: "business", entityId: businessId, reason, before, after: updated.rows[0] });
     await client.query("COMMIT");
+    notifyBusinessVerification({ businessId, name: updated.rows[0].name, status, reason });
     return res.json({ success: true, message: `Business verification status set to ${status}.`, data: { business: updated.rows[0] } });
   } catch (error) { await client.query("ROLLBACK").catch(() => {}); return next(error); }
   finally { client.release(); }
@@ -243,13 +246,232 @@ export async function releaseSecurityDepositReservation(req, res) {
   } catch (error) { return fail(res, 500, rpcError(error)); }
 }
 
+async function runProcurementIntegrityReconciliation(req, currencyCode) {
+  const pool = getDatabasePool();
+  const client = await pool.connect();
+  let runId = null;
+  let checked = 0;
+  let issueCount = 0;
+  const counts = {};
+  const addIssues = async (rows, type, severity, describe) => {
+    for (const row of rows) {
+      const issueReference = `PRC-${randomReference()}`;
+      const details = describe(row);
+      await client.query(
+        `INSERT INTO public.financial_reconciliation_issues
+           (reconciliation_run_id, issue_reference, issue_type, severity, status, currency_code,
+            expected_amount_minor, actual_amount_minor, difference_amount_minor, description, metadata)
+         VALUES ($1::uuid, $2, $3, $4, 'open', $5,
+                 $6::bigint, $7::bigint, $8::bigint, $9, $10::jsonb)`,
+        [runId.id, issueReference, type, typeof severity === 'function' ? severity(row) : severity,
+          row.currency_code || null, details.expectedMinor ?? null, details.actualMinor ?? null,
+          details.differenceMinor ?? null, details.description,
+          JSON.stringify({ business_id: row.business_id || null, errand_id: row.errand_id || null,
+            errand_reference: row.reference_code || null, item_id: row.item_id || null,
+            attachment_ids: row.attachment_ids || null, supplier_name: row.supplier_name || null,
+            item_name: row.item_name || null, evidence: details.metadata || {} })],
+      );
+      issueCount += 1;
+      counts[type] = (counts[type] || 0) + 1;
+    }
+  };
+
+  try {
+    runId = (await client.query(
+      `INSERT INTO public.financial_reconciliation_runs
+         (reference, run_type, status, currency_code, started_by, started_at, metadata)
+       VALUES ($1, 'procurement_integrity', 'running', $2, $3::uuid, NOW(), $4::jsonb)
+       RETURNING id, reference`,
+      [`PRC-${new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
+        currencyCode, req.admin.id, JSON.stringify({ automatic_corrections: false, threshold_policy: { price_deviation_percent: 50, quantity_deviation_percent: 50, fund_difference_percent: 10, fund_difference_min_minor: 5000 } })],
+    )).rows[0];
+    await client.query('BEGIN');
+    const scanned = await client.query(
+      `SELECT
+         (SELECT COUNT(*) FROM public.erand_media_attachments m JOIN public.erands e ON e.id=m.errand_id
+           WHERE e.business_id IS NOT NULL AND e.deleted_at IS NULL AND m.attachment_purpose='receipt'
+             AND ($1::text IS NULL OR e.currency_code=$1))
+       + (SELECT COUNT(*) FROM public.erand_items i JOIN public.erands e ON e.id=i.erand_id
+           WHERE e.business_id IS NOT NULL AND e.deleted_at IS NULL AND i.is_current=TRUE
+             AND i.procurement_status IN ('submitted','approved') AND i.actual_unit_price IS NOT NULL
+             AND ($1::text IS NULL OR e.currency_code=$1))
+       + (SELECT COUNT(*) FROM public.erand_fund_release_requests fr JOIN public.erands e ON e.id=fr.erand_id
+           WHERE fr.status='released' AND e.business_id IS NOT NULL AND e.deleted_at IS NULL
+             AND ($1::text IS NULL OR e.currency_code=$1)) AS total`, [currencyCode]);
+    checked = Number(scanned.rows[0]?.total || 0);
+
+    // Exact SHA-256 receipt matches across different errands in the same business.
+    const duplicateReceipts = await client.query(
+      `SELECT e.business_id, e.currency_code, m.sha256,
+              COUNT(DISTINCT m.errand_id)::int AS errands_count,
+              ARRAY_AGG(DISTINCT e.reference_code) AS errand_references,
+              ARRAY_AGG(DISTINCT m.id::text) AS attachment_ids,
+              MIN(m.created_at) AS first_seen_at, MAX(m.created_at) AS last_seen_at
+         FROM public.erand_media_attachments m
+         JOIN public.erands e ON e.id=m.errand_id
+        WHERE e.business_id IS NOT NULL AND e.deleted_at IS NULL
+          AND m.media_scope='errand' AND m.attachment_purpose='receipt'
+          AND ($1::text IS NULL OR e.currency_code=$1)
+        GROUP BY e.business_id,e.currency_code,m.sha256
+       HAVING COUNT(DISTINCT m.errand_id) > 1`, [currencyCode]);
+    await addIssues(duplicateReceipts.rows, 'duplicate_receipt_evidence', 'high', (r) => ({
+      description: `The same receipt image hash appears in ${r.errands_count} different business errands (${r.errand_references.join(', ')}). This may be legitimate reuse or duplicate evidence and requires human review.`,
+      metadata: { sha256: r.sha256, errands_count: r.errands_count, references: r.errand_references, first_seen_at: r.first_seen_at, last_seen_at: r.last_seen_at },
+    }));
+
+    // Repeated same-item/supplier/quantity/price submissions within 48 hours.
+    const repeatedPurchases = await client.query(
+      `SELECT e.business_id,e.currency_code,LOWER(TRIM(i.item_name)) AS item_name,
+              i.unit,i.supplier_name_snapshot AS supplier_name,i.actual_quantity,
+              i.actual_unit_price,COUNT(*)::int AS records_count,
+              ARRAY_AGG(DISTINCT e.reference_code) AS errand_references,
+              ARRAY_AGG(DISTINCT i.id::text) AS item_ids,
+              MIN(i.procurement_submitted_at) AS first_seen_at,MAX(i.procurement_submitted_at) AS last_seen_at,
+              (i.actual_quantity*i.actual_unit_price*100)::bigint AS actual_minor
+         FROM public.erand_items i JOIN public.erands e ON e.id=i.erand_id
+        WHERE e.business_id IS NOT NULL AND e.deleted_at IS NULL AND i.is_current=TRUE
+          AND i.procurement_status IN ('submitted','approved')
+          AND i.actual_quantity IS NOT NULL AND i.actual_unit_price IS NOT NULL
+          AND i.procurement_submitted_at >= NOW()-INTERVAL '48 hours'
+          AND ($1::text IS NULL OR e.currency_code=$1)
+        GROUP BY e.business_id,e.currency_code,LOWER(TRIM(i.item_name)),i.unit,
+                 i.supplier_name_snapshot,i.actual_quantity,i.actual_unit_price
+       HAVING COUNT(DISTINCT e.id)>1 AND MAX(i.procurement_submitted_at)-MIN(i.procurement_submitted_at)<=INTERVAL '48 hours'`,
+      [currencyCode]);
+    await addIssues(repeatedPurchases.rows, 'repeated_purchase_record', 'medium', (r) => ({
+      actualMinor: r.actual_minor,
+      description: `The same item, supplier, quantity and unit price were recorded in ${r.records_count} separate errands within 48 hours (${r.errand_references.join(', ')}). Confirm these are separate genuine purchases.`,
+      metadata: { records_count: r.records_count, references: r.errand_references, item_ids: r.item_ids, first_seen_at: r.first_seen_at, last_seen_at: r.last_seen_at },
+    }));
+
+    // Compare each submitted/approved purchase against at least three earlier approved purchases.
+    const priceAnomalies = await client.query(
+      `SELECT e.business_id,e.id AS errand_id,e.reference_code,e.currency_code,i.id AS item_id,
+              i.item_name,i.unit,i.supplier_name_snapshot AS supplier_name,i.actual_unit_price,
+              h.median_price::numeric(14,2) AS median_price,h.history_count,
+              ROUND(i.actual_unit_price*100)::bigint AS actual_minor,
+              ROUND(h.median_price*100)::bigint AS expected_minor,
+              ROUND((i.actual_unit_price-h.median_price)*100)::bigint AS difference_minor
+         FROM public.erand_items i JOIN public.erands e ON e.id=i.erand_id
+         JOIN LATERAL (
+           SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY old.actual_unit_price) AS median_price,
+                  COUNT(*)::int AS history_count
+             FROM (
+               SELECT prior.actual_unit_price
+                 FROM public.erand_items prior JOIN public.erands pe ON pe.id=prior.erand_id
+                WHERE pe.business_id=e.business_id AND pe.currency_code=e.currency_code
+                  AND pe.deleted_at IS NULL AND prior.is_current=TRUE
+                  AND prior.procurement_status='approved' AND prior.actual_unit_price>0
+                  AND LOWER(TRIM(prior.item_name))=LOWER(TRIM(i.item_name))
+                  AND LOWER(TRIM(prior.unit))=LOWER(TRIM(i.unit))
+                  AND prior.procurement_submitted_at<i.procurement_submitted_at
+                ORDER BY prior.procurement_submitted_at DESC LIMIT 10
+             ) old
+         ) h ON h.history_count>=3
+        WHERE e.business_id IS NOT NULL AND e.deleted_at IS NULL AND i.is_current=TRUE
+          AND i.procurement_status IN ('submitted','approved') AND i.actual_unit_price>0
+          AND i.procurement_submitted_at>=NOW()-INTERVAL '90 days'
+          AND ($1::text IS NULL OR e.currency_code=$1)
+          AND (i.actual_unit_price>=h.median_price*1.5 OR i.actual_unit_price<=h.median_price*0.5)`, [currencyCode]);
+    await addIssues(priceAnomalies.rows, 'procurement_price_anomaly', (r) => Number(r.actual_unit_price) >= Number(r.median_price)*2 ? 'high' : 'medium', (r) => ({
+      expectedMinor: r.expected_minor, actualMinor: r.actual_minor, differenceMinor: r.difference_minor,
+      description: `${r.item_name} (${r.unit}) was recorded at ${r.actual_unit_price} ${r.currency_code}, compared with a median of ${r.median_price} from ${r.history_count} earlier approved purchases. The difference exceeds the 50% review threshold; verify market movement, unit consistency and receipt evidence.`,
+      metadata: { median_price: r.median_price, history_count: r.history_count, supplier_name: r.supplier_name },
+    }));
+
+    // Large differences between accepted quantity and reported actual quantity.
+    const quantityAnomalies = await client.query(
+      `SELECT e.business_id,e.id AS errand_id,e.reference_code,e.currency_code,i.id AS item_id,
+              i.item_name,i.unit,i.supplier_name_snapshot AS supplier_name,
+              COALESCE(oi.proposed_quantity,i.quantity) AS expected_quantity,
+              i.actual_quantity,i.actual_unit_price
+         FROM public.erand_items i JOIN public.erands e ON e.id=i.erand_id
+         LEFT JOIN public.erand_offer_items oi ON oi.offer_id=e.accepted_offer_id AND oi.erand_item_id=i.id
+        WHERE e.business_id IS NOT NULL AND e.deleted_at IS NULL AND i.is_current=TRUE
+          AND i.procurement_status IN ('submitted','approved') AND i.actual_quantity IS NOT NULL
+          AND COALESCE(oi.proposed_quantity,i.quantity)>0
+          AND i.procurement_submitted_at>=NOW()-INTERVAL '90 days'
+          AND ($1::text IS NULL OR e.currency_code=$1)
+          AND (i.actual_quantity>=COALESCE(oi.proposed_quantity,i.quantity)*1.5
+            OR i.actual_quantity<=COALESCE(oi.proposed_quantity,i.quantity)*0.5)`, [currencyCode]);
+    await addIssues(quantityAnomalies.rows, 'procurement_quantity_anomaly', 'medium', (r) => ({
+      description: `${r.item_name} (${r.unit}) has an actual quantity of ${r.actual_quantity}, compared with the accepted quantity of ${r.expected_quantity}. The difference exceeds the 50% review threshold. Confirm substitutions, partial fulfilment, unit conversion or data-entry errors.`,
+      metadata: { expected_quantity: r.expected_quantity, actual_quantity: r.actual_quantity, actual_unit_price: r.actual_unit_price, supplier_name: r.supplier_name },
+    }));
+
+    // Compare released execution funds with fully reviewed item purchases. This is a review prompt,
+    // not proof of misuse: release amounts can also include service earnings or other agreed costs.
+    const fundVariances = await client.query(
+      `WITH released AS (
+         SELECT fr.id AS release_request_id,fr.erand_id,fr.metadata,
+                e.business_id,e.reference_code,e.currency_code,
+                CASE WHEN fr.metadata->>'execution_funds_minor' ~ '^[0-9]+$' THEN (fr.metadata->>'execution_funds_minor')::bigint ELSE NULL END AS released_minor,
+                COUNT(i.id)::int AS item_count,
+                COUNT(i.id) FILTER (WHERE i.procurement_status='approved')::int AS approved_count,
+                ROUND(COALESCE(SUM(i.actual_quantity*i.actual_unit_price) FILTER (WHERE i.procurement_status='approved'),0)*100)::bigint AS approved_spend_minor
+           FROM public.erand_fund_release_requests fr
+           JOIN public.erands e ON e.id=fr.erand_id
+           LEFT JOIN public.erand_items i ON i.erand_id=e.id AND i.is_current=TRUE AND i.retired_at IS NULL
+          WHERE fr.status='released' AND e.business_id IS NOT NULL AND e.deleted_at IS NULL
+            AND fr.metadata->>'execution_funds_minor' ~ '^[0-9]+$'
+            AND ($1::text IS NULL OR e.currency_code=$1)
+          GROUP BY fr.id,e.id,e.business_id,e.reference_code,e.currency_code,fr.metadata
+       )
+       SELECT business_id,erand_id,reference_code,currency_code,release_request_id,
+              released_minor,approved_spend_minor,
+              (released_minor-approved_spend_minor)::bigint AS difference_minor,
+              item_count,approved_count
+         FROM released
+        WHERE item_count>0 AND approved_count=item_count
+          AND ABS(released_minor-approved_spend_minor)>=GREATEST(5000,ROUND(released_minor*0.10))`, [currencyCode]);
+    await addIssues(fundVariances.rows, 'execution_fund_variance', 'medium', (r) => ({
+      expectedMinor: r.released_minor, actualMinor: r.approved_spend_minor, differenceMinor: r.difference_minor,
+      description: `The released execution-fund amount and approved item purchase total differ by ${Math.abs(Number(r.difference_minor))/100} ${r.currency_code} for ${r.reference_code}. Review whether the difference represents unspent funds, service earnings, fees, transport or other agreed costs, or missing purchase records. This is not by itself evidence of fraud.`,
+      metadata: { release_request_id: r.release_request_id, released_minor: r.released_minor, approved_spend_minor: r.approved_spend_minor, item_count: r.item_count },
+    }));
+
+    const status = issueCount ? 'completed_with_issues' : 'completed';
+    const summary = { records_checked: checked, issues_found: issueCount, issues_by_type: counts, automatic_corrections: false,
+      notes: ['Findings are risk indicators requiring human review, not fraud determinations.', 'No funds, balances, procurement records or errand statuses were changed.', 'Execution-fund differences are indicative because released funds may cover costs beyond itemised purchases.'] };
+    await client.query(
+      `UPDATE public.financial_reconciliation_runs
+          SET status=$2,completed_at=NOW(),total_records_checked=$3,total_issues_found=$4,
+              total_issues_resolved=0,summary=$5::jsonb,updated_at=NOW()
+        WHERE id=$1::uuid`, [runId.id,status,checked,issueCount,JSON.stringify(summary)]);
+    await client.query(
+      `INSERT INTO public.audit_logs
+         (event_category, actor_id, action, entity_type, entity_id, reason, after_data, metadata)
+       VALUES ('procurement', $1::uuid, 'procurement.integrity_reconciliation.completed', 'reconciliation_run', $2, $3, $4::jsonb, $5::jsonb)`,
+      [req.admin.id, runId.id, 'Administrator ran procurement integrity checks. No automatic corrections were made.',
+        JSON.stringify({ status, recordsChecked: checked, issuesFound: issueCount, issuesByType: counts }),
+        JSON.stringify({ currency_code: currencyCode, automatic_corrections: false })],
+    );
+    await client.query('COMMIT');
+    return { runId: runId.id, reference: runId.reference, status, recordsChecked: checked, issuesFound: issueCount, issuesByType: counts };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    if (runId?.id) await pool.query(`UPDATE public.financial_reconciliation_runs SET status='failed',completed_at=NOW(),failure_reason=$2,updated_at=NOW() WHERE id=$1::uuid`, [runId.id, text(error?.message || 'Procurement integrity checks failed.', 1000)]).catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+function randomReference() {
+  return `${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
+}
+
 export async function runFinancialReconciliation(req, res) {
   if (!requirePermission(req, res, "reconciliation:manage")) return;
   const runType = text(req.body?.runType || "full_reconciliation", 40);
   const currencyCode = req.body?.currencyCode ? text(req.body.currencyCode, 3).toUpperCase() : null;
-  if (!["wallet_balances", "ledger_integrity", "full_reconciliation"].includes(runType)) return fail(res, 400, "Choose a valid reconciliation run type.", "INVALID_RECONCILIATION_TYPE");
+  if (!["wallet_balances", "ledger_integrity", "full_reconciliation", "procurement_integrity"].includes(runType)) return fail(res, 400, "Choose a valid reconciliation run type.", "INVALID_RECONCILIATION_TYPE");
   if (currencyCode && !/^[A-Z]{3}$/.test(currencyCode)) return fail(res, 400, "Currency must be a three-letter code.", "INVALID_CURRENCY");
   try {
+    if (runType === "procurement_integrity") {
+      const data = await runProcurementIntegrityReconciliation(req, currencyCode);
+      return res.json({ success: true, message: "Procurement integrity checks completed. Review the generated findings; no automatic corrections were made.", data });
+    }
     const { data, error } = await adminSupabase(req).rpc("run_erander_financial_reconciliation", {
       p_run_type: runType, p_currency_code: currencyCode,
     });

@@ -239,7 +239,7 @@ export async function requestFundRelease(req, res) {
         ).then((admins) => notifyUsers(admins.rows.map((row) => row.profile_id), {
             type: "admin_fund_release_request",
             title: "New errand fund-release request",
-            body: `An erander requested execution-fund release for ${errandId}. Review funding, security deposit and agreement before taking action.`,
+            body: `An erander requested execution-fund release for ${erandId}. Review funding, security deposit and agreement before taking action.`,
             actionUrl: "/admin/fund-releases",
             entityType: "erand",
             entityId: erandId,

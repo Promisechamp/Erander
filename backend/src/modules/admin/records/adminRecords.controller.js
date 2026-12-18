@@ -31,12 +31,12 @@ const DATASETS = {
     settlements: { table: "erand_settlements", permission: "finance:read", columns: ["id", "erand_id", "recipient_id", "settlement_type", "amount", "currency_code", "status", "payment_provider", "provider_reference", "approved_at", "initiated_at", "provider_confirmed_at", "platform_confirmed_at", "failure_reason", "created_at"], search: ["id", "provider_reference", "payment_provider", "settlement_type"], statusColumn: "status", profileRefs: ["recipient_id"], relatedErrand: true },
   },
   wallets: {
-    wallets: { table: "wallets", permission: "wallets:read", columns: ["id", "profile_id", "currency_code", "available_balance", "pending_balance", "reserved_balance", "status", "created_at", "updated_at"], search: ["id", "profile_id", "currency_code"], statusColumn: "status", profileRefs: ["profile_id"] },
+    wallets: { table: "wallets", permission: "wallets:read", columns: ["id", "profile_id", "business_id", "currency_code", "available_balance", "pending_balance", "reserved_balance", "status", "created_at", "updated_at"], search: ["id", "profile_id", "currency_code"], statusColumn: "status", profileRefs: ["profile_id"] },
     transactions: { table: "wallet_transactions", permission: "wallets:read", columns: ["id", "wallet_id", "reference", "type", "amount_minor", "currency_code", "status", "description", "payment_provider", "provider_reference", "related_erand_id", "related_transaction_id", "created_at", "updated_at", "completed_at"], search: ["id", "wallet_id", "reference", "type", "description", "provider_reference"], statusColumn: "status", walletOwnerRef: true, relatedErrand: true, relatedErrandField: "related_erand_id" },
     accounts: { table: "withdrawal_accounts", permission: "wallets:read", columns: ["id", "profile_id", "payment_provider", "country_code", "currency_code", "bank_name", "bank_code", "account_name", "account_number_last4", "status", "is_default", "verified_at", "created_at", "updated_at"], search: ["id", "profile_id", "bank_name", "account_name", "account_number_last4", "bank_code"], statusColumn: "status", profileRefs: ["profile_id"] },
   },
   withdrawals: {
-    requests: { table: "withdrawal_requests", permission: "wallets:read", columns: ["id", "reference", "idempotency_key", "profile_id", "wallet_id", "withdrawal_account_id", "currency_code", "amount_minor", "fee_minor", "net_amount_minor", "wallet_transaction_id", "status", "payment_provider", "provider_transfer_reference", "provider_transfer_code", "bank_name_snapshot", "account_name_snapshot", "account_number_last4_snapshot", "provider_recipient_code_snapshot", "reviewed_by", "reviewed_at", "processed_at", "completed_at", "failure_reason", "rejection_reason", "metadata", "created_at", "updated_at"], search: ["id", "reference", "profile_id", "wallet_transaction_id", "bank_name_snapshot", "account_name_snapshot", "account_number_last4_snapshot", "provider_transfer_reference", "provider_transfer_code", "failure_reason", "rejection_reason"], statusColumn: "status", profileRefs: ["profile_id", "reviewed_by"] },
+    requests: { table: "withdrawal_requests", permission: "wallets:read", columns: ["id", "reference", "idempotency_key", "profile_id", "business_id", "wallet_id", "withdrawal_account_id", "currency_code", "amount_minor", "fee_minor", "net_amount_minor", "wallet_transaction_id", "status", "payment_provider", "provider_transfer_reference", "provider_transfer_code", "bank_name_snapshot", "account_name_snapshot", "account_number_last4_snapshot", "provider_recipient_code_snapshot", "reviewed_by", "reviewed_at", "processed_at", "completed_at", "failure_reason", "rejection_reason", "metadata", "created_at", "updated_at"], search: ["id", "reference", "profile_id", "wallet_transaction_id", "bank_name_snapshot", "account_name_snapshot", "account_number_last4_snapshot", "provider_transfer_reference", "provider_transfer_code", "failure_reason", "rejection_reason"], statusColumn: "status", profileRefs: ["profile_id", "reviewed_by"] },
   },
   "security-deposits": {
     accounts: { table: "erander_security_deposit_accounts", permission: "security_deposits:read", columns: ["id", "erander_id", "account_status", "tier", "required_deposit_percent", "deposit_requirement_waived", "waiver_reason", "waived_by", "waived_at", "notes", "created_at", "updated_at"], search: ["id", "erander_id", "account_status", "waiver_reason"], statusColumn: "account_status", profileRefs: ["erander_id", "waived_by"], depositAccountSummary: true },
@@ -45,14 +45,17 @@ const DATASETS = {
     transactions: { table: "erander_security_deposit_transactions", permission: "security_deposits:read", columns: ["id", "security_account_id", "reservation_id", "erand_id", "wallet_transaction_id", "transaction_type", "amount_minor", "currency_code", "status", "payment_provider", "provider_reference", "reason", "failure_reason", "initiated_at", "provider_confirmed_at", "platform_confirmed_at", "created_at", "updated_at"], search: ["id", "security_account_id", "reservation_id", "erand_id", "provider_reference", "transaction_type"], statusColumn: "status", relatedErrand: true, securityAccountOwnerRef: true },
   },
   verification: {
-    businesses: { table: "businesses", permission: "verification:read", columns: ["id", "name", "legal_name", "verification_status", "account_status", "country_code", "created_by", "email", "phone", "website", "description", "logo_url", "created_at", "updated_at"], search: ["id", "name", "legal_name", "country_code", "email", "phone"], statusColumn: "verification_status", profileRefs: ["created_by"] },
+    businesses: { table: "businesses", permission: "verification:read", columns: ["id", "name", "legal_name", "verification_status", "account_status", "country_code", "default_currency", "created_by", "email", "phone", "website", "description", "logo_url", "created_at", "updated_at"], search: ["id", "name", "legal_name", "country_code", "email", "phone"], statusColumn: "verification_status", profileRefs: ["created_by"] },
+  },
+  businesses: {
+    businesses: { table: "businesses", permission: "businesses:read", columns: ["id", "name", "legal_name", "verification_status", "account_status", "country_code", "default_currency", "created_by", "email", "phone", "website", "description", "logo_url", "created_at", "updated_at"], search: ["id", "name", "legal_name", "country_code", "email", "phone"], statusColumn: "account_status", profileRefs: ["created_by"] },
   },
   disputes: {
     disputed_errands: { table: "erands", permission: "disputes:read", columns: ["id", "reference_code", "title", "description", "category", "status", "currency_code", "estimated_total", "requested_by", "assigned_erander_id", "created_at", "updated_at"], search: ["id", "reference_code", "title", "description"], statusColumn: "status", fixedStatus: "disputed", excludeDeleted: true, profileRefs: ["requested_by", "assigned_erander_id"], relatedErrand: false },
   },
   reconciliation: {
     runs: { table: "financial_reconciliation_runs", permission: "reconciliation:read", columns: ["id", "reference", "run_type", "started_by", "payment_provider", "currency_code", "status", "started_at", "completed_at", "total_records_checked", "total_issues_found", "total_issues_resolved", "failure_reason", "summary", "created_at", "updated_at"], search: ["id", "reference", "run_type", "payment_provider", "currency_code"], statusColumn: "status", profileRefs: ["started_by"] },
-    issues: { table: "financial_reconciliation_issues", permission: "reconciliation:read", columns: ["id", "issue_reference", "issue_type", "severity", "status", "currency_code", "payment_provider", "provider_reference", "related_payment_id", "related_withdrawal_request_id", "related_wallet_transaction_id", "related_wallet_id", "description", "resolution_notes", "assigned_to", "resolved_by", "resolved_at", "created_at", "updated_at"], search: ["id", "issue_reference", "issue_type", "provider_reference", "description"], statusColumn: "status", profileRefs: ["assigned_to", "resolved_by"] },
+    issues: { table: "financial_reconciliation_issues", permission: "reconciliation:read", columns: ["id", "issue_reference", "issue_type", "severity", "status", "currency_code", "payment_provider", "provider_reference", "related_payment_id", "related_withdrawal_request_id", "related_wallet_transaction_id", "related_wallet_id", "description", "resolution_notes", "metadata", "assigned_to", "resolved_by", "resolved_at", "created_at", "updated_at"], search: ["id", "issue_reference", "issue_type", "provider_reference", "description"], statusColumn: "status", profileRefs: ["assigned_to", "resolved_by"] },
   },
   "audit-logs": {
     audit_logs: { table: "audit_logs", permission: "audit_logs:read", columns: ["id", "event_category", "actor_id", "target_profile_id", "assignment_id", "action", "entity_type", "entity_id", "role_code", "reason", "before_data", "after_data", "metadata", "created_at"], search: ["id", "event_category", "actor_id", "target_profile_id", "action", "entity_type", "entity_id", "role_code", "reason"], profileRefs: ["actor_id", "target_profile_id"] },
@@ -117,6 +120,16 @@ function personJoins(config, available) {
     joins.push(`LEFT JOIN public.profiles ${alias} ON ${alias}.id = t.${quoteIdentifier(field)}`);
     selects.push(`${profileJson(alias)} AS ${quoteIdentifier(`${field}_profile`)}`);
   });
+  if (config.table === "wallets" && available.has("business_id")) {
+    joins.push('LEFT JOIN public.businesses wallet_business ON wallet_business.id = t."business_id"');
+    selects.push(`CASE WHEN wallet_business.id IS NULL THEN 'personal' ELSE 'business' END AS "wallet_type"`);
+    selects.push(`CASE WHEN wallet_business.id IS NULL THEN NULL ELSE jsonb_build_object('id', wallet_business.id, 'name', wallet_business.name, 'country_code', wallet_business.country_code, 'default_currency', wallet_business.default_currency, 'logo_url', wallet_business.logo_url) END AS "business_owner"`);
+  }
+  if (config.table === "withdrawal_requests" && available.has("business_id")) {
+    joins.push('LEFT JOIN public.businesses withdrawal_business ON withdrawal_business.id = t."business_id"');
+    selects.push(`CASE WHEN withdrawal_business.id IS NULL THEN 'personal' ELSE 'business' END AS "wallet_type"`);
+    selects.push(`CASE WHEN withdrawal_business.id IS NULL THEN NULL ELSE jsonb_build_object('id', withdrawal_business.id, 'name', withdrawal_business.name, 'default_currency', withdrawal_business.default_currency) END AS "business_owner"`);
+  }
   if (config.walletOwnerRef && available.has("wallet_id")) {
     joins.push('LEFT JOIN public.wallets owner_wallet ON owner_wallet.id = t."wallet_id"');
     joins.push("LEFT JOIN public.profiles wallet_owner ON wallet_owner.id = owner_wallet.profile_id");
@@ -168,7 +181,7 @@ export async function listAdminRecords(req, res, next) {
     const params = [...values, limit, offset];
     const refs = personJoins(config, available);
     const selectSql = selectedColumns.map((field) => `t.${quoteIdentifier(field)}`).concat(refs.selects).join(",\n");
-    const responseColumns = [...selectedColumns, ...(config.depositAccountSummary ? ["reservation_count", "active_reservation_count", "reserved_by_currency"] : []), ...(config.walletOwnerRef ? ["wallet_owner"] : []), ...(config.securityAccountOwnerRef ? ["erander_owner"] : [])];
+    const responseColumns = [...selectedColumns, ...(config.depositAccountSummary ? ["reservation_count", "active_reservation_count", "reserved_by_currency"] : []), ...(config.walletOwnerRef ? ["wallet_owner"] : []), ...(config.table === "wallets" || config.table === "withdrawal_requests" ? ["wallet_type", "business_owner"] : []), ...(config.securityAccountOwnerRef ? ["erander_owner"] : [])];
     const result = await pool.query(
       `SELECT ${selectSql} FROM public.${quoteIdentifier(config.table)} t
        ${refs.joins} ${where}
@@ -238,9 +251,9 @@ export async function getAdminUserDetails(req, res, next) {
     let wallets = { rows: [] }, accounts = { rows: [] }, transactions = { rows: [] };
     if (canReadWallets) {
       [wallets, accounts, transactions] = await Promise.all([
-        pool.query("SELECT id,profile_id,currency_code,available_balance,pending_balance,reserved_balance,status,created_at,updated_at FROM public.wallets WHERE profile_id=$1::uuid ORDER BY currency_code", [profileId]),
+        pool.query("SELECT id,profile_id,currency_code,available_balance,pending_balance,reserved_balance,status,created_at,updated_at FROM public.wallets WHERE profile_id=$1::uuid AND business_id IS NULL ORDER BY currency_code", [profileId]),
         pool.query("SELECT id,profile_id,payment_provider,country_code,currency_code,bank_name,bank_code,account_name,account_number_last4,status,is_default,verified_at,provider_recipient_code,created_at,updated_at FROM public.withdrawal_accounts WHERE profile_id=$1::uuid ORDER BY is_default DESC,created_at DESC", [profileId]),
-        pool.query("SELECT wt.id,wt.wallet_id,wt.reference,wt.type,wt.amount_minor,wt.currency_code,wt.status,wt.description,wt.related_erand_id,wt.payment_provider,wt.provider_reference,wt.created_at,wt.completed_at FROM public.wallet_transactions wt JOIN public.wallets w ON w.id=wt.wallet_id WHERE w.profile_id=$1::uuid ORDER BY wt.created_at DESC LIMIT 100", [profileId]),
+        pool.query("SELECT wt.id,wt.wallet_id,wt.reference,wt.type,wt.amount_minor,wt.currency_code,wt.status,wt.description,wt.related_erand_id,wt.payment_provider,wt.provider_reference,wt.created_at,wt.completed_at FROM public.wallet_transactions wt JOIN public.wallets w ON w.id=wt.wallet_id WHERE w.profile_id=$1::uuid AND w.business_id IS NULL ORDER BY wt.created_at DESC LIMIT 100", [profileId]),
       ]);
     }
     return res.json({ success: true, data: { profile: profile.rows[0], wallets: wallets.rows, withdrawalAccounts: accounts.rows, recentTransactions: transactions.rows } });

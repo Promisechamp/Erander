@@ -11,6 +11,7 @@ import {
   verifyPaystackTransaction,
   verifyPaystackTransfer,
 } from "../payments/paystack.service.js";
+import { scopeCond, walletScopeOf } from "./walletScope.js";
 
 const PROVIDER = "paystack";
 const CURRENCY = "NGN";
@@ -133,14 +134,26 @@ async function ensureWallet(
   client,
   profileId,
   currency = CURRENCY,
-  lock = true
+  lock = true,
+  businessId = null
 ) {
-  await client.query(
-    `INSERT INTO public.wallets (profile_id, currency_code)
-     VALUES ($1::uuid, $2)
-     ON CONFLICT (profile_id, currency_code) DO NOTHING`,
-    [profileId, currency]
-  );
+  const scope = { businessId };
+
+  if (businessId) {
+    await client.query(
+      `INSERT INTO public.wallets (profile_id, business_id, currency_code)
+       VALUES ($1::uuid, $3::uuid, $2)
+       ON CONFLICT (business_id, currency_code) WHERE business_id IS NOT NULL DO NOTHING`,
+      [profileId, currency, businessId]
+    );
+  } else {
+    await client.query(
+      `INSERT INTO public.wallets (profile_id, currency_code)
+       VALUES ($1::uuid, $2)
+       ON CONFLICT (profile_id, currency_code) WHERE business_id IS NULL DO NOTHING`,
+      [profileId, currency]
+    );
+  }
 
   const result = await client.query(
     `SELECT id, profile_id, currency_code, available_balance,
@@ -148,6 +161,7 @@ async function ensureWallet(
        FROM public.wallets
       WHERE profile_id = $1::uuid
         AND currency_code = $2
+        AND ${scopeCond(scope)}
       ${lock ? "FOR UPDATE" : ""}`,
     [profileId, currency]
   );
@@ -155,7 +169,7 @@ async function ensureWallet(
   return result.rows[0] || null;
 }
 
-async function ensureWalletFinancialAccount(client, wallet) {
+export async function ensureWalletFinancialAccount(client, wallet) {
   const existing = await client.query(
     `SELECT id, profile_id, wallet_id, account_type, currency_code
        FROM public.financial_accounts
@@ -205,7 +219,7 @@ async function ensureWalletFinancialAccount(client, wallet) {
   return result.rows[0];
 }
 
-async function ensureSystemAccount(
+export async function ensureSystemAccount(
   client,
   {
     code,
@@ -243,7 +257,7 @@ async function ensureSystemAccount(
   return account;
 }
 
-async function insertLedgerPair(
+export async function insertLedgerPair(
   client,
   {
     transactionId,
@@ -272,7 +286,7 @@ async function insertLedgerPair(
   );
 }
 
-function buildWalletCallbackUrl(reference) {
+function buildWalletCallbackUrl(reference, businessId = null) {
   const base = String(env.frontendUrl || "").trim();
 
   if (!base) {
@@ -281,7 +295,7 @@ function buildWalletCallbackUrl(reference) {
     );
   }
 
-  const callback = new URL("/dashboard/wallet", base);
+  const callback = new URL(businessId ? "/business/wallet" : "/dashboard/wallet", base);
 
   callback.searchParams.set(
     "wallet_deposit_reference",
@@ -328,7 +342,7 @@ export async function listWithdrawalBanks(req, res) {
 
 /** POST /wallets/deposits/initialize */
 export async function initializeWalletDeposit(req, res) {
-  const profileId = req.user?.id;
+  const { profileId, businessId } = walletScopeOf(req);
 
   if (!profileId) {
     return fail(
@@ -403,7 +417,8 @@ export async function initializeWalletDeposit(req, res) {
       client,
       profileId,
       currency,
-      true
+      true,
+      businessId
     );
 
     if (!wallet || wallet.status !== "active") {
@@ -502,7 +517,12 @@ export async function initializeWalletDeposit(req, res) {
         amountMinor,
         currency,
         PROVIDER,
-        JSON.stringify({ purpose: "wallet_deposit" }),
+        JSON.stringify({
+          purpose: "wallet_deposit",
+          ...(businessId
+            ? { business_id: businessId, initiated_by: req.user?.id, wallet_owner_type: "business" }
+            : {}),
+        }),
       ]
     );
 
@@ -536,12 +556,14 @@ export async function initializeWalletDeposit(req, res) {
       currency,
       reference: transaction.reference,
       callbackUrl: buildWalletCallbackUrl(
-        transaction.reference
+        transaction.reference,
+        businessId
       ),
       metadata: {
         purpose: "wallet_deposit",
         wallet_transaction_id: transaction.id,
         profile_id: profileId,
+        ...(businessId ? { business_id: businessId } : {}),
       },
     });
 
@@ -623,6 +645,7 @@ async function completeWalletDeposit({
   transactionId = null,
   reference = null,
   profileId,
+  businessId = null,
   providerTransaction,
   source,
 }) {
@@ -640,6 +663,7 @@ async function completeWalletDeposit({
              JOIN public.wallets w ON w.id = wt.wallet_id
             WHERE wt.id = $1::uuid
               AND w.profile_id = $2::uuid
+              AND ${scopeCond({ businessId }, "w")}
             FOR UPDATE OF wt, w`,
           [transactionId, profileId]
         )
@@ -651,6 +675,7 @@ async function completeWalletDeposit({
             WHERE wt.provider_reference = $1
               AND wt.payment_provider = $2
               AND w.profile_id = $3::uuid
+              AND ${scopeCond({ businessId }, "w")}
             FOR UPDATE OF wt, w`,
           [reference, PROVIDER, profileId]
         );
@@ -825,7 +850,7 @@ async function completeWalletDeposit({
 
 /** POST /wallets/deposits/verify */
 export async function verifyWalletDeposit(req, res) {
-  const profileId = req.user?.id;
+  const { profileId, businessId } = walletScopeOf(req);
 
   const reference = normalizeText(
     req.body?.reference || req.query?.reference,
@@ -858,7 +883,8 @@ export async function verifyWalletDeposit(req, res) {
         WHERE wt.provider_reference = $1
           AND wt.payment_provider = $2
           AND wt.type = 'deposit'
-          AND w.profile_id = $3::uuid`,
+          AND w.profile_id = $3::uuid
+          AND ${scopeCond({ businessId }, "w")}`,
       [reference, PROVIDER, profileId]
     );
 
@@ -889,6 +915,7 @@ export async function verifyWalletDeposit(req, res) {
     const result = await completeWalletDeposit({
       transactionId: existing.rows[0].id,
       profileId,
+      businessId,
       providerTransaction: verified,
       source: "customer_verification",
     });
@@ -918,8 +945,9 @@ export async function listWithdrawalAccounts(req, res) {
               verified_at, created_at
          FROM public.withdrawal_accounts
         WHERE profile_id = $1::uuid
+          AND ${scopeCond(walletScopeOf(req))}
         ORDER BY is_default DESC, created_at DESC`,
-      [req.user.id]
+      [walletScopeOf(req).profileId]
     );
 
     return res.json({
@@ -1003,7 +1031,8 @@ export async function resolveWithdrawalAccount(req, res) {
 
 /** POST /wallets/withdrawal-accounts */
 export async function addWithdrawalAccount(req, res) {
-  const profileId = req.user?.id;
+  const scope = walletScopeOf(req);
+  const { profileId, businessId } = scope;
 
   if (!profileId) {
     return fail(
@@ -1122,6 +1151,7 @@ export async function addWithdrawalAccount(req, res) {
         `UPDATE public.withdrawal_accounts
             SET is_default = FALSE
           WHERE profile_id = $1::uuid
+            AND ${scopeCond(scope)}
             AND currency_code = 'NGN'`,
         [profileId]
       );
@@ -1133,10 +1163,10 @@ export async function addWithdrawalAccount(req, res) {
           bank_code, bank_name, account_name,
           account_number_last4, payment_provider,
           provider_recipient_code, status,
-          is_default, verified_at)
+          is_default, verified_at, business_id)
        VALUES
          ($1::uuid, 'NG', 'NGN', $2, $3, $4,
-          $5, $6, $7, 'active', $8, NOW())
+          $5, $6, $7, 'active', $8, NOW(), $9::uuid)
        RETURNING id, country_code, currency_code,
                  bank_code, bank_name, account_name,
                  account_number_last4, payment_provider,
@@ -1150,6 +1180,7 @@ export async function addWithdrawalAccount(req, res) {
         PROVIDER,
         recipient.recipient_code,
         makeDefault,
+        businessId,
       ]
     );
 
@@ -1158,6 +1189,7 @@ export async function addWithdrawalAccount(req, res) {
         `SELECT COUNT(*)::int AS count
            FROM public.withdrawal_accounts
           WHERE profile_id = $1::uuid
+            AND ${scopeCond(scope)}
             AND currency_code = 'NGN'
             AND is_default = TRUE`,
         [profileId]
@@ -1218,6 +1250,7 @@ export async function setDefaultWithdrawalAccount(req, res) {
     );
   }
 
+  const scope = walletScopeOf(req);
   const client = await getDatabasePool().connect();
 
   try {
@@ -1228,10 +1261,11 @@ export async function setDefaultWithdrawalAccount(req, res) {
          FROM public.withdrawal_accounts
         WHERE id = $1::uuid
           AND profile_id = $2::uuid
+          AND ${scopeCond(scope)}
           AND currency_code = 'NGN'
           AND status = 'active'
         FOR UPDATE`,
-      [accountId, req.user.id]
+      [accountId, scope.profileId]
     );
 
     if (!account.rows[0]) {
@@ -1249,8 +1283,9 @@ export async function setDefaultWithdrawalAccount(req, res) {
       `UPDATE public.withdrawal_accounts
           SET is_default = FALSE
         WHERE profile_id = $1::uuid
+          AND ${scopeCond(scope)}
           AND currency_code = 'NGN'`,
-      [req.user.id]
+      [scope.profileId]
     );
 
     await client.query(
@@ -1298,6 +1333,8 @@ export async function disableWithdrawalAccount(req, res) {
     );
   }
 
+  const scope = walletScopeOf(req);
+
   try {
     const result = await getDatabasePool().query(
       `UPDATE public.withdrawal_accounts wa
@@ -1305,6 +1342,7 @@ export async function disableWithdrawalAccount(req, res) {
               is_default = FALSE
         WHERE wa.id = $1::uuid
           AND wa.profile_id = $2::uuid
+          AND ${scopeCond(scope, "wa")}
           AND wa.status = 'active'
           AND NOT EXISTS (
             SELECT 1
@@ -1313,7 +1351,7 @@ export async function disableWithdrawalAccount(req, res) {
                AND wr.status IN ('pending', 'approved', 'processing')
           )
         RETURNING wa.id`,
-      [accountId, req.user.id]
+      [accountId, scope.profileId]
     );
 
     if (!result.rows[0]) {
@@ -1350,7 +1388,8 @@ export async function disableWithdrawalAccount(req, res) {
 
 /** POST /wallets/withdrawals */
 export async function createWithdrawalRequest(req, res) {
-  const profileId = req.user?.id;
+  const scope = walletScopeOf(req);
+  const { profileId, businessId } = scope;
 
   const amount = (() => {
     try {
@@ -1408,6 +1447,7 @@ export async function createWithdrawalRequest(req, res) {
          FROM public.withdrawal_requests
         WHERE idempotency_key = $1
           AND profile_id = $2::uuid
+          AND ${scopeCond(scope)}
         LIMIT 1`,
       [idempotencyKey, profileId]
     );
@@ -1446,7 +1486,8 @@ export async function createWithdrawalRequest(req, res) {
       client,
       profileId,
       CURRENCY,
-      true
+      true,
+      businessId
     );
 
     if (!wallet || wallet.status !== "active") {
@@ -1466,6 +1507,7 @@ export async function createWithdrawalRequest(req, res) {
          FROM public.withdrawal_accounts
         WHERE id = $1::uuid
           AND profile_id = $2::uuid
+          AND ${scopeCond(scope)}
           AND currency_code = 'NGN'
           AND payment_provider = 'paystack'
           AND status = 'active'
@@ -1535,11 +1577,11 @@ export async function createWithdrawalRequest(req, res) {
           net_amount_minor, wallet_transaction_id,
           status, payment_provider, bank_name_snapshot,
           account_name_snapshot, account_number_last4_snapshot,
-          provider_recipient_code_snapshot)
+          provider_recipient_code_snapshot, business_id)
        VALUES
          ($1, $2, $3::uuid, $4::uuid, $5::uuid,
           'NGN', $6::bigint, 0, $6::bigint,
-          $7::uuid, 'pending', 'paystack', $8, $9, $10, $11)
+          $7::uuid, 'pending', 'paystack', $8, $9, $10, $11, $12::uuid)
        RETURNING id, reference, status, amount_minor,
                  fee_minor, net_amount_minor, currency_code,
                  bank_name_snapshot, account_name_snapshot,
@@ -1556,6 +1598,7 @@ export async function createWithdrawalRequest(req, res) {
         account.account_name,
         account.account_number_last4,
         account.provider_recipient_code,
+        businessId,
       ]
     );
 
@@ -1610,9 +1653,10 @@ export async function listMyWithdrawals(req, res) {
               created_at, updated_at, reviewed_at, processed_at, completed_at
          FROM public.withdrawal_requests
         WHERE profile_id = $1::uuid
+          AND ${scopeCond(walletScopeOf(req))}
         ORDER BY created_at DESC
         LIMIT 50`,
-      [req.user.id]
+      [walletScopeOf(req).profileId]
     );
 
     return res.json({
@@ -1727,6 +1771,7 @@ export async function cancelMyWithdrawal(req, res) {
     );
   }
 
+  const scope = walletScopeOf(req);
   const client = await getDatabasePool().connect();
 
   try {
@@ -1737,8 +1782,9 @@ export async function cancelMyWithdrawal(req, res) {
          FROM public.withdrawal_requests
         WHERE id = $1::uuid
           AND profile_id = $2::uuid
+          AND ${scopeCond(scope)}
         FOR UPDATE`,
-      [withdrawalId, req.user.id]
+      [withdrawalId, scope.profileId]
     );
 
     const withdrawal = result.rows[0];

@@ -79,14 +79,14 @@ async function ensureWallet(client, profileId, currency) {
   await client.query(
     `INSERT INTO public.wallets (profile_id, currency_code)
      VALUES ($1::uuid, $2)
-     ON CONFLICT (profile_id, currency_code) DO NOTHING`,
+     ON CONFLICT (profile_id, currency_code) WHERE business_id IS NULL DO NOTHING`,
     [profileId, currency],
   );
   const result = await client.query(
     `SELECT id, profile_id, currency_code, available_balance,
             pending_balance, reserved_balance, status
        FROM public.wallets
-      WHERE profile_id = $1::uuid AND currency_code = $2
+      WHERE profile_id = $1::uuid AND currency_code = $2 AND business_id IS NULL
       FOR UPDATE`,
     [profileId, currency],
   );
@@ -477,7 +477,7 @@ export async function getSecurityDepositFundingSummary(req, res) {
     try {
       const errand = await getOwnedErrand(client, erandId, profileId);
       const [walletResult, reservationResult, attemptResult, verification] = await Promise.all([
-        client.query(`SELECT id, available_balance, reserved_balance, status FROM public.wallets WHERE profile_id = $1::uuid AND currency_code = $2 LIMIT 1`, [profileId, errand.currency_code]),
+        client.query(`SELECT id, available_balance, reserved_balance, status FROM public.wallets WHERE profile_id = $1::uuid AND currency_code = $2 AND business_id IS NULL LIMIT 1`, [profileId, errand.currency_code]),
         client.query(`SELECT id, amount_minor, currency_code, status FROM public.erander_security_deposit_reservations WHERE erand_id = $1::uuid ORDER BY created_at DESC LIMIT 1`, [erandId]),
         client.query(
           `SELECT st.*, s.erander_id

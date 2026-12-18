@@ -47,6 +47,7 @@ export async function getErrandSecurityDepositVerification(client, errand) {
                       AND wt.currency_code = r.currency_code
                       AND wt.related_erand_id = r.erand_id
                       AND w.profile_id = s.erander_id
+                      AND w.business_id IS NULL
                       AND w.currency_code = r.currency_code
                       AND (
                           SELECT COUNT(*)

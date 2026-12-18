@@ -318,19 +318,35 @@ function setDefaultAddress(addresses, addressId) {
   return updated;
 }
 
-async function lockProfile(client, userId) {
-  const result = await client.query(
-    `SELECT id, addresses, account_status
-       FROM public.profiles
-      WHERE id = $1
-      FOR UPDATE`,
-    [userId]
-  );
+// One address implementation, two owners. Personal addresses live on
+// profiles.addresses; business addresses live on businesses.addresses with the
+// exact same shape, so the same pickers and validation serve both.
+function businessIdOf(req) {
+  return req?.addressScope === "business" ? req.business?.business_id ?? null : null;
+}
+
+async function lockProfile(client, userId, req) {
+  const businessId = businessIdOf(req);
+  const result = businessId
+    ? await client.query(
+        `SELECT id, addresses, account_status
+           FROM public.businesses
+          WHERE id = $1
+          FOR UPDATE`,
+        [businessId]
+      )
+    : await client.query(
+        `SELECT id, addresses, account_status
+           FROM public.profiles
+          WHERE id = $1
+          FOR UPDATE`,
+        [userId]
+      );
 
   const profile = result.rows[0];
 
   if (!profile) {
-    fail(404, "Your profile could not be found.");
+    fail(404, businessId ? "Your business could not be found." : "Your profile could not be found.");
   }
 
   if (profile.account_status !== "active") {
@@ -347,13 +363,14 @@ async function lockProfile(client, userId) {
   };
 }
 
-async function saveAddresses(client, userId, addresses) {
+async function saveAddresses(client, userId, addresses, req) {
+  const businessId = businessIdOf(req);
   await client.query(
-    `UPDATE public.profiles
+    `UPDATE public.${businessId ? "businesses" : "profiles"}
         SET addresses = $2::jsonb,
             updated_at = NOW()
       WHERE id = $1`,
-    [userId, JSON.stringify(addresses)]
+    [businessId || userId, JSON.stringify(addresses)]
   );
 }
 
@@ -363,13 +380,14 @@ export async function listMyAddresses(req, res) {
     const userId = requireUserId(req);
     const pool = getDatabasePool();
 
+    const businessId = businessIdOf(req);
     const result = await pool.query(
       `SELECT addresses
-         FROM public.profiles
+         FROM public.${businessId ? "businesses" : "profiles"}
         WHERE id = $1
           AND account_status = 'active'
         LIMIT 1`,
-      [userId]
+      [businessId || userId]
     );
 
     if (result.rowCount === 0) {
@@ -404,7 +422,7 @@ export async function createMyAddress(req, res) {
 
     await client.query("BEGIN");
 
-    const { addresses } = await lockProfile(client, userId);
+    const { addresses } = await lockProfile(client, userId, req);
 
     if (addresses.length >= MAX_ADDRESSES) {
       fail(
@@ -439,7 +457,7 @@ export async function createMyAddress(req, res) {
         ]
       : [...addresses, address];
 
-    await saveAddresses(client, userId, updatedAddresses);
+    await saveAddresses(client, userId, updatedAddresses, req);
 
     await client.query("COMMIT");
 
@@ -476,10 +494,10 @@ export async function setMyDefaultAddress(req, res) {
 
     await client.query("BEGIN");
 
-    const { addresses } = await lockProfile(client, userId);
+    const { addresses } = await lockProfile(client, userId, req);
     const updatedAddresses = setDefaultAddress(addresses, addressId);
 
-    await saveAddresses(client, userId, updatedAddresses);
+    await saveAddresses(client, userId, updatedAddresses, req);
 
     await client.query("COMMIT");
 
@@ -524,7 +542,7 @@ export async function updateMyAddress(req, res) {
 
     await client.query("BEGIN");
 
-    const { addresses } = await lockProfile(client, userId);
+    const { addresses } = await lockProfile(client, userId, req);
     const existingAddress = addresses.find(
       (address) => address.id === addressId
     );
@@ -546,7 +564,7 @@ export async function updateMyAddress(req, res) {
       );
     }
 
-    await saveAddresses(client, userId, updatedAddresses);
+    await saveAddresses(client, userId, updatedAddresses, req);
 
     await client.query("COMMIT");
 
@@ -585,7 +603,7 @@ export async function deleteMyAddress(req, res) {
 
     await client.query("BEGIN");
 
-    const { addresses } = await lockProfile(client, userId);
+    const { addresses } = await lockProfile(client, userId, req);
     const existingAddress = addresses.find(
       (address) => address.id === addressId
     );
@@ -610,7 +628,7 @@ export async function deleteMyAddress(req, res) {
       );
     }
 
-    await saveAddresses(client, userId, updatedAddresses);
+    await saveAddresses(client, userId, updatedAddresses, req);
 
     await client.query("COMMIT");
 

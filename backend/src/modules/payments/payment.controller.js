@@ -3,7 +3,8 @@ import axios from "axios";
 import { getDatabasePool } from "../../config/database.js";
 import { notifyUsers } from "../notifications/notification.service.js";
 import { processSecurityDepositPaystackWebhook } from "./securityDepositFunding.controller.js";
-import { authorizeBusinessErrandFunding, BusinessFundingPolicyError } from "../business/funding/businessFundingPolicy.js";
+import { authorizeBusinessErrandFunding, getFundingApprovalState, requestFundingApproval, BusinessFundingPolicyError } from "../business/funding/businessFundingPolicy.js";
+import { ensureWalletFinancialAccount, ensureSystemAccount, insertLedgerPair } from "../wallets/wallet.actions.controller.js";
 
 import {
 	createPayloadHash,
@@ -52,6 +53,7 @@ export async function getErrandFundingSummary(req, res) {
       `
         SELECT
           e.id AS errand_id,
+          e.business_id,
           e.requested_by,
           e.assigned_erander_id,
           e.status AS errand_status,
@@ -107,11 +109,12 @@ export async function getErrandFundingSummary(req, res) {
           AND (
             e.requested_by = $2::uuid
             OR e.assigned_erander_id = $2::uuid
+            OR (e.business_id IS NOT NULL AND e.business_id = $3::uuid)
           )
 
         LIMIT 1
       `,
-      [erandId, userId],
+      [erandId, userId, req.business?.business_id || null],
     );
 
     if (result.rowCount === 0) {
@@ -183,10 +186,27 @@ export async function getErrandFundingSummary(req, res) {
         }
       : null;
 
+    const approval = row.business_id
+      ? await getFundingApprovalState({
+          db: pool,
+          errand: { id: row.errand_id, business_id: row.business_id },
+          amount: agreedTotal.toFixed(2),
+          currencyCode: currency,
+        })
+      : { required: false, status: "not_required", requestId: null };
+
     return res.status(200).json({
       success: true,
       message: "Errand funding summary retrieved successfully.",
       data: {
+        approval: {
+          required: approval.required,
+          status: approval.status,
+          requestId: approval.requestId,
+          reviewNote: approval.request?.review_note || null,
+          requestedAt: approval.request?.created_at || null,
+          reviewedAt: approval.request?.reviewed_at || null,
+        },
         funding: {
           errandId: row.errand_id,
           currency,
@@ -630,13 +650,6 @@ export async function initializePayment(req, res) {
 		return sendError(res, 401, "Authentication is required.");
 	}
 
-	if (!req.user?.email) {
-		return sendError(
-			res,
-			400,
-			"Your account must have an email address before making a payment.",
-		);
-	}
 
 	const pool = getDatabasePool();
 
@@ -686,11 +699,11 @@ export async function initializePayment(req, res) {
 					public.calculate_erand_funding(e.id) f
 
 				WHERE e.id = $1::uuid
-					AND e.requested_by = $2
+					AND (e.requested_by = $2 OR (e.business_id IS NOT NULL AND e.business_id = $3::uuid))
 
 				FOR UPDATE OF e
 			`,
-			[erandId, userId],
+			[erandId, userId, req.business?.business_id || null],
 		);
 
 		const errand = errandResult.rows[0];
@@ -767,16 +780,6 @@ export async function initializePayment(req, res) {
 			);
 		}
 
-		if (fundingCurrency !== "NGN") {
-			await client.query("ROLLBACK");
-
-			return sendError(
-				res,
-				400,
-				"Paystack checkout is currently configured for NGN transactions only.",
-			);
-		}
-
 		/*
 		 * Use the database function's canonical funding values.
 		 * Eligible funding already accounts for the database function's
@@ -827,13 +830,10 @@ export async function initializePayment(req, res) {
 			businessFundingAuthorization = await authorizeBusinessErrandFunding({ client, errand, userId, amount: requiredAmount.toFixed(2), currencyCode: fundingCurrency });
 			if (businessFundingAuthorization?.approvalRequired) {
 				await client.query("COMMIT");
-				return res.status(409).json({ success: false, code: "BUSINESS_APPROVAL_REQUIRED", message: "This business errand requires approval before funding. An approval request has been sent to the business workspace.", data: { approval_request_id: businessFundingAuthorization.approvalRequestId } });
+				return res.status(409).json({ success: false, code: "BUSINESS_APPROVAL_REQUIRED", message: businessFundingAuthorization.approvalStatus === "pending" ? "This errand is waiting for business approval. You can fund it once it is approved." : "This business errand needs approval before it can be funded. Request approval first.", data: { approval_status: businessFundingAuthorization.approvalStatus, approval_request_id: businessFundingAuthorization.approvalRequestId } });
 			}
 		}
-		/*
-		 * Validate that the amount can be represented in Paystack's
-		 * smallest currency unit.
-		 */
+		/* Validate that the amount can be represented in the currency's minor units. */
 		const amountInMinorUnits = toMinorUnits(
 			outstandingAmount,
 		);
@@ -849,6 +849,78 @@ export async function initializePayment(req, res) {
 				400,
 				"The outstanding payment amount is invalid.",
 			);
+		}
+
+
+
+		const fundingSource = String(req.body?.funding_source || "paystack").trim().toLowerCase();
+		if (fundingSource === "business_wallet") {
+			if (!errand.business_id || !businessFundingAuthorization) {
+				await client.query("ROLLBACK");
+				return sendError(res, 400, "A business wallet can only fund an errand created for that business.");
+			}
+			if (businessFundingAuthorization.approvalRequired) {
+				await client.query("COMMIT");
+				return res.status(409).json({success:false,code:"BUSINESS_APPROVAL_REQUIRED",message:"Business approval is required before wallet funding.",data:{approval_status:businessFundingAuthorization.approvalStatus,approval_request_id:businessFundingAuthorization.approvalRequestId}});
+			}
+			const businessOwner = await client.query(`SELECT created_by FROM public.businesses WHERE id=$1`,[errand.business_id]);
+			if (!businessOwner.rowCount) throw new BusinessFundingPolicyError("The business wallet owner could not be found.",404);
+			await client.query(`INSERT INTO public.wallets(profile_id,business_id,currency_code)
+				VALUES($2,$1,$3) ON CONFLICT (business_id,currency_code) WHERE business_id IS NOT NULL DO NOTHING`,[errand.business_id,businessOwner.rows[0].created_by,fundingCurrency]);
+			const walletResult = await client.query(`SELECT id,profile_id,currency_code,available_balance,status
+				FROM public.wallets WHERE business_id=$1 AND currency_code=$2 FOR UPDATE`,[errand.business_id,fundingCurrency]);
+			const businessWallet = walletResult.rows[0];
+			if (!businessWallet || businessWallet.status !== "active") throw new BusinessFundingPolicyError("The business wallet is unavailable in the errand currency.",409);
+			const amountMinor = toMinorUnits(outstandingAmount);
+			if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new BusinessFundingPolicyError("The outstanding wallet debit is invalid.",400);
+			const idempotencyKey = `BIZ:${String(req.get("Idempotency-Key") || `ERRAND:${errand.errand_id}:${businessWallet.id}:${amountMinor}`).slice(0,140)}`;
+			const prior = await client.query(`SELECT id,reference,status,amount_minor,currency_code FROM public.wallet_transactions WHERE idempotency_key=$1 FOR UPDATE`,[idempotencyKey]);
+			if (prior.rowCount && prior.rows[0].status === "successful") {
+				await client.query("COMMIT");
+				return res.json({success:true,message:"This business wallet payment has already been processed.",data:{paymentId:null,reference:prior.rows[0].reference,status:"confirmed",fundingSource:"business_wallet",alreadyCompleted:true}});
+			}
+			if (prior.rowCount) throw new BusinessFundingPolicyError("A previous wallet payment attempt with this idempotency key is still being processed. Refresh the errand funding summary.",409);
+			if (BigInt(businessWallet.available_balance) < BigInt(amountMinor)) throw new BusinessFundingPolicyError("The business wallet does not have enough available funds. Fund the business wallet or choose Paystack.",409);
+			const reference = `ERW-${crypto.randomUUID().replaceAll("-","").toUpperCase()}`;
+			const walletTxResult = await client.query(`INSERT INTO public.wallet_transactions(wallet_id,reference,idempotency_key,type,amount_minor,currency_code,status,description,related_erand_id,metadata)
+				VALUES($1,$2,$3,'errand_payment',$4,$5,'pending','Business wallet errand funding',$6,$7::jsonb) RETURNING id`,
+				[businessWallet.id,reference,idempotencyKey,amountMinor,fundingCurrency,errand.errand_id,JSON.stringify({business_id:errand.business_id,funding_source:"business_wallet",initiated_by:userId})]);
+			const walletTransactionId = walletTxResult.rows[0].id;
+			const erandPaymentResult = await client.query(`INSERT INTO public.erand_payments(erand_id,payer_id,payment_type,amount,currency_code,payment_provider,provider_reference,status,metadata)
+				VALUES($1,$2,'customer_deposit',$3,$4,'wallet',$5,'pending',$6::jsonb) RETURNING id`,
+				[errand.errand_id,userId,outstandingAmount,fundingCurrency,reference,JSON.stringify({funding_source:"business_wallet",business_id:errand.business_id,wallet_id:businessWallet.id,wallet_transaction_id:walletTransactionId})]);
+			const erandPaymentId = erandPaymentResult.rows[0].id;
+			const eventResult = await client.query(`INSERT INTO public.erand_payment_events(payment_provider,provider_event_id,event_type,payment_id,metadata)
+				VALUES('wallet',$1,'wallet.errand_payment',$2,$3::jsonb) ON CONFLICT(payment_provider,provider_event_id) DO UPDATE SET updated_at=NOW() RETURNING id`,
+				[reference,erandPaymentId,JSON.stringify({business_id:errand.business_id,wallet_transaction_id:walletTransactionId})]);
+			const claimed = await client.query(`SELECT public.claim_erand_payment_event($1) AS claimed`,[eventResult.rows[0].id]);
+			if (!claimed.rows[0]?.claimed) throw new BusinessFundingPolicyError("This business wallet payment event is already being processed.",409);
+			const walletAccount = await ensureWalletFinancialAccount(client,{id:businessWallet.id,profile_id:businessWallet.profile_id,currency_code:fundingCurrency});
+			const clearingAccount = await ensureSystemAccount(client,{code:`WALLET_ERRAND_CLEARING_${fundingCurrency}`,name:`Wallet errand funding clearing (${fundingCurrency})`,type:"payment_clearing",currency:fundingCurrency});
+			await client.query(`UPDATE public.wallets SET available_balance=available_balance-$2::bigint,updated_at=NOW() WHERE id=$1 AND available_balance >= $2::bigint`,[businessWallet.id,amountMinor]);
+			const balanceCheck = await client.query(`SELECT available_balance FROM public.wallets WHERE id=$1`,[businessWallet.id]);
+			if (BigInt(balanceCheck.rows[0]?.available_balance ?? 0) !== BigInt(businessWallet.available_balance)-BigInt(amountMinor)) throw new BusinessFundingPolicyError("The business wallet balance changed during checkout. Please retry.",409);
+			await insertLedgerPair(client,{transactionId:walletTransactionId,currency:fundingCurrency,debitAccountId:walletAccount.id,creditAccountId:clearingAccount.id,amountMinor,description:`Business wallet funding for errand ${errand.errand_id}`});
+			await client.query(`SELECT public.confirm_erand_payment($1,$2,'wallet',$3,$4,$5,NOW(),'authorized_reconciliation',$3,$6::jsonb)`,
+				[eventResult.rows[0].id,erandPaymentId,reference,outstandingAmount,fundingCurrency,JSON.stringify({funding_source:"business_wallet",business_id:errand.business_id,wallet_transaction_id:walletTransactionId})]);
+			await client.query(`UPDATE public.wallet_transactions SET status='successful',completed_at=NOW(),updated_at=NOW() WHERE id=$1`,[walletTransactionId]);
+			await client.query(`INSERT INTO public.business_funding_authorizations(business_id,errand_id,requester_id,payment_id,amount,currency_code,status,metadata)
+				VALUES($1,$2,$3,$4,$5,$6,'settled',$7::jsonb) ON CONFLICT(payment_id) DO UPDATE SET status='settled',updated_at=NOW(),metadata=EXCLUDED.metadata`,
+				[errand.business_id,errand.errand_id,userId,erandPaymentId,requiredAmount.toFixed(2),fundingCurrency,JSON.stringify({membership_id:businessFundingAuthorization.membershipId,membership_role:businessFundingAuthorization.membershipRole,authorization_type:"business_wallet_checkout",wallet_transaction_id:walletTransactionId})]);
+			await client.query("COMMIT");
+			return res.status(200).json({success:true,message:"The errand has been funded from the business wallet.",data:{paymentId:erandPaymentId,reference,status:"confirmed",fundingSource:"business_wallet",amount:outstandingAmount,currency:fundingCurrency}});
+		}
+		if (fundingSource !== "paystack") {
+			await client.query("ROLLBACK");
+			return sendError(res,400,"Choose a supported funding source.");
+		}
+		if (!req.user?.email) {
+			await client.query("ROLLBACK");
+			return sendError(res,400,"Your account must have an email address before making a Paystack payment.");
+		}
+		if (fundingCurrency !== "NGN") {
+			await client.query("ROLLBACK");
+			return sendError(res,400,"Paystack checkout is currently configured for NGN transactions only. Use the wallet funding option where available.");
 		}
 
 		/*
@@ -1392,4 +1464,64 @@ export async function handlePaystackWebhook(req, res) {
 			message: "Payment webhook processing failed.",
 		});
 	}
+}
+
+/**
+ * POST /payments/erands/:erandId/funding-approval  (business session)
+ * Sends the one approval request for this errand's funding. Safe to call
+ * repeatedly: it never creates a second request.
+ */
+export async function requestErrandFundingApproval(req, res) {
+  const { erandId } = req.params;
+  const userId = req.user?.id;
+  const businessId = req.business?.business_id;
+  if (!UUID_PATTERN.test(String(erandId || ""))) return sendError(res, 400, "A valid errand ID is required.");
+  if (!userId || !businessId) return sendError(res, 401, "A business session is required.");
+
+  const pool = getDatabasePool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const errandResult = await client.query(
+      `SELECT e.id, e.business_id, e.status, f.currency_code, f.required_amount, f.eligible_funding_amount
+         FROM public.erands e
+         CROSS JOIN LATERAL public.calculate_erand_funding(e.id) f
+        WHERE e.id = $1 AND e.business_id = $2 AND e.deleted_at IS NULL`,
+      [erandId, businessId],
+    );
+    const errand = errandResult.rows[0];
+    if (!errand) {
+      await client.query("ROLLBACK");
+      return sendError(res, 404, "Errand not found for this business.");
+    }
+    if (errand.required_amount === null || errand.required_amount === undefined) {
+      await client.query("ROLLBACK");
+      return sendError(res, 409, "An accepted offer is required before funding approval can be requested.");
+    }
+    const currency = String(errand.currency_code).trim().toUpperCase();
+    const amount = Number(errand.required_amount).toFixed(2);
+    const approval = await getFundingApprovalState({ db: client, errand, amount, currencyCode: currency });
+    if (!approval.required) {
+      await client.query("ROLLBACK");
+      return sendError(res, 409, "This errand does not need approval. You can fund it directly.");
+    }
+    const result = await requestFundingApproval({ client, errand, userId, amount, currencyCode: currency });
+    await client.query("COMMIT");
+    return res.status(result.created ? 201 : 200).json({
+      success: true,
+      message: result.created
+        ? "Approval request sent. You can fund this errand once it is approved."
+        : result.status === "approved"
+          ? "This errand is already approved for funding."
+          : "An approval request is already waiting for review. No new request was sent.",
+      data: { created: result.created, approval_status: result.status, approval_request_id: result.request?.id || null },
+    });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    if (error instanceof BusinessFundingPolicyError) return sendError(res, error.status, error.message);
+    console.error("Failed to request funding approval:", error);
+    return sendError(res, 500, "Unable to request approval right now.");
+  } finally {
+    client.release();
+  }
 }

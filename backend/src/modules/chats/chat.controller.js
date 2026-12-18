@@ -107,7 +107,15 @@ function parseImage(image) {
 
 function requireUser(req) {
   if (!req.user?.id) fail(401, "Please sign in to use chat.");
-  return req.user.id;
+  // Business members act for the errand's customer party. The business chat
+  // router resolves that party after checking active business membership.
+  return req.chatActorId || req.user.id;
+}
+
+function assertBusinessScope(req, erand) {
+  if (req.businessActor && erand.business_id !== req.business?.business_id) {
+    fail(404, "This errand could not be found in your business workspace.");
+  }
 }
 
 function requireAdmin(req, permission = "chats:read") {
@@ -147,12 +155,16 @@ export async function getErrandChatTargets(req, res) {
     if (!validUuid(errandId)) fail(400, "The errand ID is invalid.");
     const db = getDatabasePool();
     const erandResult = await db.query(
-      `SELECT id, requested_by, assigned_erander_id, allow_erander_initiated_chat
+      `SELECT id, requested_by, business_id, assigned_erander_id, allow_erander_initiated_chat
          FROM public.erands WHERE id = $1 AND deleted_at IS NULL`,
       [errandId]
     );
     const erand = erandResult.rows[0];
     if (!erand) fail(404, "This errand could not be found.");
+    assertBusinessScope(req, erand);
+    if (erand.business_id && erand.requested_by === userId && !req.businessActor) {
+      fail(404, "This conversation belongs to a business workspace.");
+    }
 
     let rows;
     if (erand.requested_by === userId) {
@@ -206,13 +218,16 @@ export async function openErrandChat(req, res) {
     const userId = requireUser(req);
     await client.query("BEGIN");
     const erandResult = await client.query(
-      `SELECT id, requested_by, status, allow_erander_initiated_chat
+      `SELECT id, requested_by, business_id, status, allow_erander_initiated_chat
          FROM public.erands WHERE id = $1 AND deleted_at IS NULL FOR SHARE`,
       [errandId]
     );
     const erand = erandResult.rows[0];
     if (!erand) fail(404, "This errand could not be found.");
     if (erand.requested_by === eranderId) fail(400, "A customer cannot start a chat with themselves.");
+    assertBusinessScope(req, erand);
+    if (erand.business_id && userId === erand.requested_by && !req.businessActor) fail(404, "Use the business workspace to start this conversation.");
+    if (req.businessActor && !erand.business_id) fail(404, "This errand could not be found in your business workspace.");
 
     const isCustomer = userId === erand.requested_by;
     const isErander = userId === eranderId;
@@ -328,7 +343,7 @@ export async function openErrandChat(req, res) {
       const inserted = await client.query(
         `INSERT INTO public.erand_chats (erand_id, customer_id, erander_id)
          VALUES ($1, $2, $3)
-         ON CONFLICT (erand_id, erander_id) DO NOTHING
+         ON CONFLICT (erand_id, erander_id) WHERE chat_type = 'customer_erander' DO NOTHING
          RETURNING id`,
         [errandId, erand.requested_by, eranderId]
       );
@@ -375,7 +390,7 @@ export async function listChats(req, res) {
     const page = Math.max(1, Math.min(Number.parseInt(req.query.page, 10) || 1, 100000));
     const pageSize = 30;
     const archivedFilter = archived ? "IS NOT NULL" : "IS NULL";
-    const filterSql = `cp.hidden_at IS NULL AND cp.archived_at ${archivedFilter}
+    const filterSql = `c.chat_type = 'customer_erander' AND (e.business_id IS NULL OR c.erander_id = $1::uuid) AND cp.hidden_at IS NULL AND cp.archived_at ${archivedFilter}
       AND ($2 = '' OR e.title ILIKE '%' || $2 || '%' OR e.reference_code ILIKE '%' || $2 || '%'
         OR other.display_name ILIKE '%' || $2 || '%' OR other.first_name ILIKE '%' || $2 || '%' OR other.last_name ILIKE '%' || $2 || '%')`;
     const db = getDatabasePool();
@@ -461,9 +476,9 @@ export async function getChatDetails(req, res) {
     const db = getDatabasePool();
     const chat = await getParticipant(db, chatId, userId);
     const result = await db.query(
-      `SELECT c.id, c.erand_id, c.status, c.closed_by, c.closed_at,
+      `SELECT c.id, c.erand_id, c.customer_id, c.erander_id, c.status, c.closed_by, c.closed_at,
               c.risk_review_required, c.created_at, c.last_message_at,
-              e.reference_code, e.title AS errand_title, cp.disclosure_accepted_at,
+              e.assigned_erander_id, e.reference_code, e.title AS errand_title, cp.disclosure_accepted_at,
               cp.archived_at,
               other.id AS other_profile_id,
               COALESCE(NULLIF(other.display_name, ''), NULLIF(concat_ws(' ', other.first_name, other.last_name), ''), 'ERANDER user') AS other_display_name,
@@ -883,7 +898,7 @@ export async function updateErrandChatPreference(req, res) {
     if (typeof allow !== "boolean") fail(400, "A valid chat preference is required.");
     const result = await getDatabasePool().query(
       `UPDATE public.erands SET allow_erander_initiated_chat = $3
-        WHERE id = $1 AND requested_by = $2 AND deleted_at IS NULL RETURNING id, allow_erander_initiated_chat`,
+        WHERE id = $1 AND requested_by = $2 AND business_id IS NULL AND deleted_at IS NULL RETURNING id, allow_erander_initiated_chat`,
       [errandId, userId, allow]
     );
     if (!result.rows[0]) fail(404, "This errand could not be found for your account.");

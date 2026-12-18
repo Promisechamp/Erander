@@ -55,6 +55,8 @@ async function signRows(rows) {
           errand_id: row.errand_id,
           offer_id: row.offer_id,
           media_scope: row.media_scope,
+          attachment_purpose: row.attachment_purpose || "general",
+          erand_item_id: row.erand_item_id || null,
           version_number: row.version_number,
           original_filename: row.original_filename,
           mime_type: row.mime_type,
@@ -97,6 +99,8 @@ export async function getSignedMediaForEntity(
           errand_id,
           offer_id,
           media_scope,
+          attachment_purpose,
+          erand_item_id,
           version_number,
           original_filename,
           mime_type,
@@ -164,6 +168,8 @@ export async function getSignedMediaForErrands(
           errand_id,
           offer_id,
           media_scope,
+          attachment_purpose,
+          erand_item_id,
           version_number,
           original_filename,
           mime_type,
@@ -173,6 +179,7 @@ export async function getSignedMediaForErrands(
         FROM public.erand_media_attachments
         WHERE errand_id = ANY($1::uuid[])
           AND media_scope = 'errand'
+          AND attachment_purpose = 'general'
           AND offer_id IS NULL
         ORDER BY created_at ASC, id ASC
       `,
@@ -228,6 +235,8 @@ export async function getSignedMediaForOffers(
           errand_id,
           offer_id,
           media_scope,
+          attachment_purpose,
+          erand_item_id,
           version_number,
           original_filename,
           mime_type,
