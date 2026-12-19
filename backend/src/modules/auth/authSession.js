@@ -1,3 +1,4 @@
+
 import { createClient } from "@supabase/supabase-js";
 import { env } from "../../config/env.js";
 
@@ -18,7 +19,7 @@ export function createAuthClient() {
 export const authCookieOptions = {
   httpOnly: true,
   secure: env.nodeEnv === "production",
-  sameSite: "strict",
+  sameSite: env.nodeEnv === "production" ? "none" : "lax",
   path: "/api/v1",
 };
 
