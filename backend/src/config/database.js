@@ -1,4 +1,5 @@
 import pg from "pg";
+import { readFileSync } from "node:fs";
 import { env } from "./env.js";
 
 const { Pool } = pg;
@@ -13,17 +14,28 @@ export function getDatabasePool() {
 	}
 
 	if (!pool) {
+		const ca = readFileSync(
+			new URL("../../certs/supabase-ca.crt", import.meta.url),
+			"utf8",
+		);
+
 		pool = new Pool({
 			connectionString: env.databaseUrl,
 			max: 10,
 			idleTimeoutMillis: 30000,
 			connectionTimeoutMillis: 10000,
 			application_name: "erander-backend",
-			ssl: env.nodeEnv === "production" ? { rejectUnauthorized: true } : undefined,
+			ssl: {
+				ca,
+				rejectUnauthorized: true,
+			},
 		});
 
 		pool.on("error", (error) => {
-			console.error("Unexpected idle PostgreSQL client error:", error.message);
+			console.error(
+				"Unexpected idle PostgreSQL client error:",
+				error.message,
+			);
 		});
 	}
 
