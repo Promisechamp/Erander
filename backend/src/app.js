@@ -14,6 +14,7 @@ import { handlePaystackWebhook } from "./modules/payments/payment.controller.js"
 
 const app = express();
 
+app.set("trust proxy", 1);
 app.disable("x-powered-by");
 
 app.use(helmet());
