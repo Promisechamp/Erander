@@ -1,3 +1,4 @@
+import { getMyPreferences } from "@/services/profiles/profilesApi";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, X } from "lucide-react";
@@ -41,15 +42,17 @@ const IMPORTANT_TYPES = new Set([
 
 const REFRESH_MS = 60_000;
 
-export default function ActionBanner({ className = "", max = 3 }) {
+export default function ActionBanner({ className = "", max = 25 }) {
+  const [expanded, setExpanded] = useState(false);
   const ws = useWorkspace();
   const [items, setItems] = useState([]);
 
   const load = useCallback(async () => {
     try {
-      const data = await getNotifications({ limit: 25 });
+      const [data, prefs] = await Promise.all([getNotifications({ limit: 25 }), getMyPreferences().catch(() => null)]);
+      const chosen = prefs?.data?.preferences?.priority_types;
       const important = (data?.notifications || []).filter(
-        (item) => !item.read_at && IMPORTANT_TYPES.has(item.notification_type),
+        (item) => !item.read_at && IMPORTANT_TYPES.has(item.notification_type) && (!chosen || chosen.includes(item.notification_type)),
       );
       setItems(important.slice(0, max));
     } catch {
@@ -74,9 +77,13 @@ export default function ActionBanner({ className = "", max = 3 }) {
 
   if (!items.length) return null;
 
+  const visible = expanded ? items : items.slice(0, 1);
+  const hidden = items.length - 1;
+
   return (
     <section aria-label="Needs your attention" className={`space-y-2 ${className}`}>
-      {items.map((item) => (
+      <div className={expanded ? "max-h-80 space-y-2 overflow-y-auto" : ""}>
+      {visible.map((item) => (
         <div
           key={item.id}
           role="status"
@@ -106,6 +113,20 @@ export default function ActionBanner({ className = "", max = 3 }) {
           </button>
         </div>
       ))}
+      </div>
+      {hidden > 0 ? (
+        <>
+          {!expanded ? <div aria-hidden="true" className="mx-3 !mt-0 h-2 rounded-b-2xl border border-t-0 border-amber-200 bg-amber-100" /> : null}
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((value) => !value)}
+            className="text-xs font-extrabold text-amber-700 underline underline-offset-2"
+          >
+            {expanded ? "Show less" : `Show ${hidden} more`}
+          </button>
+        </>
+      ) : null}
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import { formatMoney as formatAmount } from "@/components/ui/utils";
 import { useMemo, useState } from "react";
 import { CheckCircle2, CircleAlert, FileImage, Loader2, ReceiptText, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -13,20 +14,13 @@ const FIELD = "min-h-10 w-full rounded-xl border border-line bg-surface-white px
 const BUTTON = "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-brand-green px-4 py-2 text-sm font-bold text-brand transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50";
 const SECONDARY = "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-line px-4 py-2 text-sm font-bold text-content transition hover:bg-surface-muted disabled:opacity-50";
 
-function money(value, currency) {
-  if (value === null || value === undefined || value === "") return "—";
-  try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(value));
-  } catch {
-    return `${currency} ${Number(value).toLocaleString()}`;
-  }
-}
+const money = (value, currency) => formatAmount(value, currency, { empty: "—" });
 
 function statusLabel(status) {
   return ({ not_started: "Not submitted", submitted: "Awaiting review", approved: "Approved", disputed: "Disputed" })[status] || "Not submitted";
 }
 
-export default function ProcurementExecutionPanel({ errand, role, currency = "NGN", onUpdated }) {
+export default function ProcurementExecutionPanel({ errand, role, currency = "USD", onUpdated }) {
   const items = useMemo(() => Array.isArray(errand?.items) ? errand.items : [], [errand?.items]);
   const [values, setValues] = useState({});
   const [busyId, setBusyId] = useState("");

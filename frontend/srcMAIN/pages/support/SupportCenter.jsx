@@ -1,0 +1,607 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
+import { toast } from "sonner";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronRight,
+  Clock3,
+  Hourglass,
+  Inbox,
+  Loader2,
+  MessageCircle,
+  Plus,
+  RefreshCw,
+  Search,
+  Ticket,
+  X,
+} from "lucide-react";
+
+import WorkspacePage from "@/components/ui/WorkspacePage";
+import { useWorkspace } from "@/workspaces/WorkspaceContext";
+import { listSupportTickets } from "@/services/support/supportApi";
+
+import SupportStatusBadge from "./SupportStatusBadge";
+import {
+  formatSupportDate,
+  getApiErrorMessage,
+  getCategoryLabel,
+  getPriorityLabel,
+  getTicketsFromResponse,
+} from "./supportUtils";
+
+/* -------------------------------------------------------------------------- */
+/*                                  CONSTANTS                                 */
+/* -------------------------------------------------------------------------- */
+
+const EASE = [0.22, 1, 0.36, 1];
+
+const STATUS_FILTERS = [
+  { label: "All", value: "" },
+  { label: "Open", value: "open" },
+  { label: "In progress", value: "in_progress" },
+  { label: "Awaiting reply", value: "awaiting_user" },
+  { label: "Resolved", value: "resolved" },
+  { label: "Closed", value: "closed" },
+];
+
+const CHIP_TONE = {
+  success: "bg-[var(--erander-success-soft)] text-[var(--erander-success-dark)]",
+  attention:
+    "border border-[var(--erander-warning-border)] bg-[var(--erander-warning-soft)] text-[var(--erander-warning-text)]",
+  danger: "bg-[var(--erander-danger-soft)] text-[var(--erander-danger-text)]",
+  info: "border border-[var(--erander-info-border)] bg-[var(--erander-info-soft)] text-[var(--erander-info-text)]",
+  neutral: "bg-[var(--erander-surface-muted)] text-[var(--erander-text-muted)]",
+};
+
+const PRIORITY_TONE = {
+  low: "neutral",
+  normal: "info",
+  high: "attention",
+  urgent: "danger",
+};
+
+const sectionReveal = (i = 0) => ({
+  initial: { opacity: 0, y: 14 },
+  animate: { opacity: 1, y: 0 },
+  transition: { duration: 0.42, delay: 0.035 + i * 0.045, ease: EASE },
+});
+
+const cn = (...classes) => classes.filter(Boolean).join(" ");
+
+/* -------------------------------------------------------------------------- */
+/*                          SKELETON — SAME PATTERN                           */
+/* -------------------------------------------------------------------------- */
+
+function Pulse({ className = "", rounded = "rounded-lg", dark = false }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        "animate-pulse",
+        dark ? "bg-[var(--hero-ghost-hover)]" : "bg-[var(--erander-surface-muted)]",
+        rounded,
+        className
+      )}
+    />
+  );
+}
+
+function PageSkeleton() {
+  return (
+    <div className="space-y-5" role="status" aria-label="Loading support tickets">
+      <span className="sr-only">Loading your support tickets…</span>
+
+      <div className="relative h-1 w-full overflow-hidden rounded-full bg-[var(--erander-surface-muted)]">
+        <motion.div
+          className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-[var(--erander-action)]"
+          initial={{ x: "-100%" }}
+          animate={{ x: "300%" }}
+          transition={{ duration: 1.3, repeat: Infinity, ease: "easeInOut" }}
+        />
+      </div>
+
+      {/* Hero */}
+      <section
+        aria-hidden="true"
+        className="dash-hero rounded-[1.5rem] p-5 sm:p-7 lg:p-8"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Pulse className="h-3 w-32" dark />
+          <div className="flex gap-2">
+            <Pulse className="h-9 w-24" rounded="rounded-full" dark />
+            <Pulse className="h-9 w-32" rounded="rounded-full" dark />
+          </div>
+        </div>
+        <div className="mt-6 space-y-2.5">
+          <Pulse className="h-3 w-36" dark />
+          <Pulse className="h-8 w-64 max-w-full" dark />
+          <Pulse className="h-3.5 w-full max-w-lg" dark />
+        </div>
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="dash-hero-tile rounded-2xl p-3">
+              <Pulse className="h-2.5 w-14" dark />
+              <Pulse className="mt-2 h-5 w-10" dark />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Cards */}
+      <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3" aria-hidden="true">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="erander-card overflow-hidden">
+            <Pulse className="h-1 w-full" rounded="rounded-none" />
+            <div className="space-y-3 p-5 sm:p-6">
+              <div className="flex items-center gap-3">
+                <Pulse className="h-11 w-11" rounded="rounded-xl" />
+                <div className="flex-1 space-y-2"><Pulse className="h-3 w-24" /><Pulse className="h-3 w-16" /></div>
+                <Pulse className="h-6 w-16" rounded="rounded-full" />
+              </div>
+              <Pulse className="h-5 w-3/4" />
+              <Pulse className="h-3 w-full" />
+              <Pulse className="h-3 w-2/3" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                SMALL PIECES                                */
+/* -------------------------------------------------------------------------- */
+
+function Chip({ tone = "neutral", icon: Icon, children }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-extrabold",
+        CHIP_TONE[tone] || CHIP_TONE.neutral
+      )}
+    >
+      {Icon ? <Icon size={12} className="shrink-0" aria-hidden="true" /> : null}
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+function PriorityBadge({ priority }) {
+  const tone = PRIORITY_TONE[priority] || "info";
+  return <Chip tone={tone}>{getPriorityLabel(priority)}</Chip>;
+}
+
+function Stat({ label, value, index = 0 }) {
+  const icons = [Inbox, MessageCircle, Hourglass, CheckCircle2];
+  const Icon = icons[index] || Inbox;
+  return (
+    <div className="dash-hero-tile flex min-w-0 items-center gap-3 rounded-2xl p-3.5 sm:p-4">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--hero-ghost-hover)] text-[var(--erander-action)]">
+        <Icon size={17} aria-hidden="true" />
+      </span>
+      <div className="min-w-0">
+        <dt className="dash-hero-subtle truncate text-[11px] font-semibold">{label}</dt>
+        <dd className="mt-0.5 truncate text-xl font-extrabold tabular-nums sm:text-2xl">
+          {value}
+        </dd>
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                              TICKET ROW                                    */
+/* -------------------------------------------------------------------------- */
+
+const ACCENT = {
+  open: "bg-[var(--erander-info-text)]",
+  in_progress: "bg-[var(--erander-warning-text)]",
+  awaiting_user: "bg-[var(--erander-action)]",
+  resolved: "bg-[var(--erander-success-dark)]",
+  closed: "bg-[var(--erander-text-subtle)]",
+};
+
+function TicketCard({ ticket, onClick }) {
+  const isIssue = ticket.ticket_type === "issue";
+  const needsReply = ticket.status === "awaiting_user";
+
+  return (
+    <li className="min-w-0">
+      <button
+        type="button"
+        onClick={onClick}
+        className="erander-card group relative flex h-full w-full flex-col items-stretch overflow-hidden !p-0 text-left transition duration-300 hover:-translate-y-0.5 hover:shadow-[var(--shadow-erander-pop)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] focus-visible:ring-offset-2"
+      >
+        <span aria-hidden="true" className={cn("h-1 w-full", ACCENT[ticket.status] || ACCENT.open)} />
+
+        <span className="flex flex-1 flex-col p-5 sm:p-6">
+          <span className="flex items-start justify-between gap-3">
+            <span className="flex min-w-0 items-center gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-action)] shadow-sm">
+                <Ticket size={18} aria-hidden="true" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[11px] font-extrabold uppercase tracking-wide text-[var(--erander-success-dark)]">
+                  {ticket.ticket_number ?? "Support ticket"}
+                </span>
+                <span className="block truncate text-xs font-semibold text-[var(--erander-text-muted)]">
+                  {getCategoryLabel(ticket.category)}
+                </span>
+              </span>
+            </span>
+            <SupportStatusBadge status={ticket.status} />
+          </span>
+
+          <span className="mt-4 line-clamp-2 block break-words text-base font-extrabold leading-6 tracking-tight text-[var(--erander-text)] transition group-hover:text-[var(--erander-success-dark)] sm:text-lg">
+            {ticket.subject}
+          </span>
+         
+									<div>
+  <span className="mt-1.5 block break-words text-sm leading-6 text-[var(--erander-text-muted)]">
+    {(() => {
+      const words = String(ticket.description ?? "").trim().split(/\s+/);
+      const truncated = words.length > 15;
+
+      return (
+        <>
+          {truncated
+            ? words.slice(0, 15).join(" ")
+            : words.join(" ")}
+
+          {truncated && (
+            <span className="ml-1 inline-flex items-center gap-[3px] align-middle">
+              <span className="h-1 w-1 rounded-full bg-current opacity-35" />
+              <span className="h-1 w-1 rounded-full bg-current opacity-60" />
+              <span className="h-1 w-1 rounded-full bg-current opacity-90" />
+            </span>
+          )}
+        </>
+      );
+    })()}
+  </span>
+</div>
+
+          {(isIssue || needsReply) && (
+            <span className="mt-3 flex flex-wrap gap-2">
+              {isIssue ? <Chip tone="attention" icon={AlertCircle}>Errand issue</Chip> : null}
+              {needsReply ? <Chip tone="success" icon={MessageCircle}>Support is waiting for you</Chip> : null}
+            </span>
+          )}
+        </span>
+
+        <span className="mt-auto flex w-full items-center justify-between gap-3 border-t border-[var(--erander-border-soft)] bg-[var(--erander-surface)] px-5 py-3.5 sm:px-6">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <PriorityBadge priority={ticket.priority} />
+            <span className="inline-flex items-center gap-1 text-[11px] text-[var(--erander-text-subtle)]">
+              <Clock3 size={11} aria-hidden="true" />
+              {formatSupportDate(ticket.updated_at ?? ticket.created_at)}
+            </span>
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-extrabold text-[var(--erander-brand)] transition group-hover:text-[var(--erander-success-dark)]">
+            Open
+            <ChevronRight size={15} aria-hidden="true" className="transition group-hover:translate-x-0.5" />
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                              EMPTY / ERROR                                 */
+/* -------------------------------------------------------------------------- */
+
+function EmptyState({ hasFilter, onCreate, onClear }) {
+  return (
+    <div className="flex flex-col items-center px-6 py-16 text-center">
+      <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--erander-action-soft)] text-[var(--erander-success-dark)]">
+        <MessageCircle size={26} aria-hidden="true" />
+      </span>
+      <h3 className="mt-5 text-lg font-extrabold tracking-tight text-[var(--erander-text)]">
+        {hasFilter ? "No tickets found" : "You haven't contacted support yet"}
+      </h3>
+      <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[var(--erander-text-muted)]">
+        {hasFilter
+          ? "No support tickets match this filter. Try another status or search."
+          : "Whenever you need help with your account, payments or errands, we're here."}
+      </p>
+      {hasFilter ? (
+        <button type="button" onClick={onClear} className="btn-secondary mt-6">
+          <X size={15} aria-hidden="true" />
+          Clear filters
+        </button>
+      ) : (
+        <button type="button" onClick={onCreate} className="btn-primary mt-6">
+          <Plus size={15} aria-hidden="true" />
+          Create a ticket
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ErrorPanel({ message, onRetry }) {
+  return (
+    <div role="alert" className="flex flex-col items-center px-6 py-12 text-center">
+      <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--erander-danger-soft)] text-[var(--erander-danger)]">
+        <AlertCircle size={26} aria-hidden="true" />
+      </span>
+      <h3 className="mt-4 text-base font-extrabold text-[var(--erander-text)]">
+        Unable to load support tickets
+      </h3>
+      <p className="mt-1 max-w-md break-words text-sm leading-6 text-[var(--erander-text-muted)]">
+        {message}
+      </p>
+      <button type="button" onClick={onRetry} className="btn-secondary mt-5">
+        <RefreshCw size={15} aria-hidden="true" />
+        Try again
+      </button>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                              STATUS TABS                                   */
+/* -------------------------------------------------------------------------- */
+
+function StatusTabs({ value, onChange, tabs }) {
+  return (
+    <div
+      role="tablist"
+      aria-label="Filter tickets by status"
+      className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {tabs.map((tab) => {
+        const active = tab.value === value;
+        return (
+          <button
+            key={tab.value || "all"}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(tab.value)}
+            className={cn(
+              "inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-xs font-extrabold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)]",
+              active
+                ? "border-[var(--erander-brand)] bg-[var(--erander-brand)] text-content-inverse shadow-sm"
+                : "border-[var(--erander-border)] bg-surface-white text-[var(--erander-text-muted)] hover:text-[var(--erander-text)]"
+            )}
+          >
+            {tab.label}
+            <span
+              className={cn(
+                "rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums",
+                active
+                  ? "bg-[rgb(255_255_255/0.22)]"
+                  : "bg-[var(--erander-surface-muted)]"
+              )}
+            >
+              {tab.count}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                    PAGE                                    */
+/* -------------------------------------------------------------------------- */
+
+export default function SupportCenter() {
+  const navigate = useNavigate();
+  const ws = useWorkspace();
+
+  const [tickets, setTickets] = useState([]);
+  const [status, setStatus] = useState("");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadTickets = useCallback(
+    async ({ silent = false } = {}) => {
+      if (silent) setRefreshing(true);
+      else setLoading(true);
+      setError("");
+      try {
+        const response = await listSupportTickets({ status, page: 1, limit: 50 });
+        setTickets(getTicketsFromResponse(response));
+      } catch (requestError) {
+        const message = getApiErrorMessage(
+          requestError,
+          "We couldn't load your support tickets."
+        );
+        setError(message);
+        if (silent) toast.error(message);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [status]
+  );
+
+  useEffect(() => {
+    loadTickets();
+  }, [loadTickets]);
+
+  const filteredTickets = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return tickets;
+    return tickets.filter((ticket) =>
+      [ticket.ticket_number, ticket.subject, ticket.description, ticket.category, ticket.status]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
+    );
+  }, [tickets, search]);
+
+  const counts = useMemo(() => {
+    const count = (list) =>
+      tickets.filter((ticket) => list.includes(ticket.status)).length;
+    return {
+      total: tickets.length,
+      open: count(["open", "in_progress"]),
+      waiting: count(["awaiting_user"]),
+      done: count(["resolved", "closed"]),
+    };
+  }, [tickets]);
+
+  const hasFilter = Boolean(search || status);
+  const clearFilters = () => {
+    setSearch("");
+    setStatus("");
+  };
+
+  const openTicket = (ticketId) => navigate(ws.routes.supportTicket(ticketId));
+  const createTicket = () => navigate(ws.routes.newSupportTicket);
+
+  const stats = [
+    { label: "All tickets", value: counts.total },
+    { label: "Open", value: counts.open },
+    { label: "Awaiting reply", value: counts.waiting },
+    { label: "Resolved / closed", value: counts.done },
+  ];
+
+  const tabs = [
+    { value: "", label: "All", count: counts.total },
+    { value: "open", label: "Open", count: tickets.filter((t) => t.status === "open").length },
+    { value: "in_progress", label: "In progress", count: tickets.filter((t) => t.status === "in_progress").length },
+    { value: "awaiting_user", label: "Awaiting reply", count: tickets.filter((t) => t.status === "awaiting_user").length },
+    { value: "resolved", label: "Resolved", count: tickets.filter((t) => t.status === "resolved").length },
+    { value: "closed", label: "Closed", count: tickets.filter((t) => t.status === "closed").length },
+  ];
+
+  if (loading) {
+    return (
+      <WorkspacePage size="full">
+        <main className="erander-container space-y-5 px-0 pb-5 sm:px-6 lg:px-8 lg:py-8">
+          <PageSkeleton />
+        </main>
+      </WorkspacePage>
+    );
+  }
+
+  return (
+    <WorkspacePage size="full">
+      <main className="erander-container space-y-5 px-0 pb-5 sm:px-6 lg:px-8 lg:pb-8">
+        {/* HERO */}
+        <motion.header
+          {...sectionReveal(0)}
+          className="dash-hero relative isolate rounded-[1.5rem] px-6 py-8 sm:px-8 sm:py-10"
+        >
+          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full dash-hero-ring" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-4 -top-12 h-52 w-52 rounded-full dash-hero-ring" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-64 w-64 rounded-full dash-hero-glow blur-3xl" />
+
+          <div className="relative">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="dash-hero-dot h-2 w-2 rounded-full" />
+                <p className="dash-hero-subtle text-[11px] font-extrabold uppercase tracking-[0.16em]">
+                  ERANDER support
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => loadTickets({ silent: true })}
+                  disabled={refreshing}
+                  aria-busy={refreshing}
+                  className="dash-hero-ghost inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {refreshing ? (
+                    <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <RefreshCw size={16} aria-hidden="true" />
+                  )}
+                  <span className="hidden sm:inline">Refresh</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={createTicket}
+                  className="dash-hero-primary inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-extrabold shadow-sm active:scale-[0.98]"
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  <span className="hidden sm:inline">Create a ticket</span>
+                  <span className="sm:hidden">New</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-7 max-w-2xl">
+              <p className="mb-2 text-xs font-extrabold uppercase tracking-[0.16em]" style={{ color: "var(--erander-action)" }}>
+                We're here to help
+              </p>
+              <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">
+                How can we help you?
+              </h1>
+              <p className="dash-hero-muted mt-3 max-w-xl text-sm leading-6 sm:text-[15px]">
+                Get help with your account, payments and errands, and follow every
+                conversation with our team.
+              </p>
+            </div>
+
+            <dl className="relative mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {stats.map((s, i) => (
+                <Stat key={s.label} {...s} index={i} />
+              ))}
+            </dl>
+          </div>
+        </motion.header>
+
+        {/* TOOLBAR */}
+        <motion.section {...sectionReveal(1)} aria-label="Find tickets" className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="section-title sm:text-xl">My support tickets</h2>
+              <p className="section-subtitle">View and manage your conversations with ERANDER support.</p>
+            </div>
+            {!error && filteredTickets.length > 0 && (
+              <span className="text-xs font-semibold tabular-nums text-[var(--erander-text-muted)]">
+                Showing {filteredTickets.length} of {tickets.length}
+              </span>
+            )}
+          </div>
+
+          <div className="relative">
+            <label htmlFor="ticket-search" className="sr-only">Search tickets</label>
+            <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[var(--erander-text-subtle)]" />
+            <input id="ticket-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search tickets" className="input-pill pl-11" />
+            {search && (
+              <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-[var(--erander-text-subtle)] transition hover:bg-[var(--erander-surface-muted)] hover:text-[var(--erander-text)]">
+                <X size={15} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <StatusTabs value={status} onChange={setStatus} tabs={tabs} />
+        </motion.section>
+
+        {/* TICKETS — each one a standalone card */}
+        <motion.section {...sectionReveal(2)} aria-label="My support tickets">
+          {error ? (
+            <div className="erander-card"><ErrorPanel message={error} onRetry={() => loadTickets()} /></div>
+          ) : filteredTickets.length === 0 ? (
+            <div className="erander-card"><EmptyState hasFilter={hasFilter} onCreate={createTicket} onClear={clearFilters} /></div>
+          ) : (
+            <ul className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {filteredTickets.map((ticket) => (
+                <TicketCard key={ticket.id} ticket={ticket} onClick={() => openTicket(ticket.id)} />
+              ))}
+            </ul>
+          )}
+        </motion.section>
+
+      </main>
+    </WorkspacePage>
+  );
+}

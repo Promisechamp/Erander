@@ -126,13 +126,14 @@ const sumKnownTotals = (items, proposed = false) => {
 const moneyFormatters = new Map();
 
 const getMoneyFormatter = (currency) => {
-  const key = currency || "NGN";
+  const key = currency || "USD";
 
   if (!moneyFormatters.has(key)) {
     moneyFormatters.set(
       key,
       new Intl.NumberFormat("en-NG", {
         style: "currency",
+        currencyDisplay: "narrowSymbol",
         currency: key,
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
@@ -143,7 +144,7 @@ const getMoneyFormatter = (currency) => {
   return moneyFormatters.get(key);
 };
 
-const formatMoney = (amount, currency = "NGN") => {
+const formatMoney = (amount, currency = "USD") => {
   const value = toNumber(amount);
   if (value === null) return "—";
 
@@ -705,7 +706,7 @@ export function PriceComparison({
   proposedTotal,
   acceptedOffer,
   offer,
-  currency = "NGN",
+  currency = "USD",
   errandId,
   viewerRole = "customer",
 }) {
@@ -1637,7 +1638,7 @@ export function PriceComparison({
 /*                         ORIGINAL ITEM PRICE LIST                           */
 /* -------------------------------------------------------------------------- */
 
-export function OriginalItemPriceList({ items = [], currency = "NGN" }) {
+export function OriginalItemPriceList({ items = [], currency = "USD" }) {
   const [view, setView] = useState("table");
   const total = sumKnownTotals(items, false);
 
@@ -1675,7 +1676,7 @@ export function OriginalItemPriceList({ items = [], currency = "NGN" }) {
 export function ApprovedItemsPriceList({
   items = [],
   approvedTotal,
-  currency = "NGN",
+  currency = "USD",
 }) {
   const [view, setView] = useState("table");
   const calculatedTotal = sumKnownTotals(items, true);
@@ -1733,7 +1734,7 @@ export function PriceDifference({
   originalTotal,
   proposedTotal,
   approvedTotal,
-  currency = "NGN",
+  currency = "USD",
 }) {
   const hasApprovedTotal =
     approvedTotal !== undefined && approvedTotal !== null;
@@ -1806,7 +1807,7 @@ export function BudgetMonitor({
   proposedTotal,
   approvedTotal,
   approved,
-  currency = "NGN",
+  currency = "USD",
 }) {
   const budgetAmount = positiveOrNull(budget);
 
@@ -1970,7 +1971,7 @@ export function ErrandPaymentSummary({
   payment,
   funding,
   fundRelease,
-  currency = "NGN",
+  currency = "USD",
 }) {
   const fundingData = funding || payment;
 

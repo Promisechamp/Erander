@@ -1,3 +1,4 @@
+import { getRecordDetailFields } from "./recordDetailsUtils";
 import { useMemo, useState } from "react";
 import { Copy, ExternalLink, LockKeyhole, Search } from "lucide-react";
 
@@ -29,7 +30,6 @@ import {
   shortId,
 } from "@/components/data-table/recordsUtils";
 
-const HIDDEN_FIELDS = ["avatar_url", "last_name", "other_names"];
 
 export default function RecordDetailsModal({
   row,
@@ -48,21 +48,9 @@ export default function RecordDetailsModal({
 }) {
   const [fieldSearch, setFieldSearch] = useState("");
 
-  const fields = useMemo(() => {
-    if (!row) return [];
-    const query = fieldSearch.trim().toLowerCase();
+  const fields = useMemo(() => getRecordDetailFields(row, columns, fieldSearch), [row, columns, fieldSearch]);
 
-    return columns
-      .filter((field) => row[field] !== undefined && !HIDDEN_FIELDS.includes(field))
-      .filter((field) => {
-        if (!query) return true;
-        return (
-          humanize(field).toLowerCase().includes(query) ||
-          formatValue(field, row[field], row).toLowerCase().includes(query)
-        );
-      });
-  }, [row, columns, fieldSearch]);
-
+  /* summary amounts */
   const summaryAmounts = row
     ? [...MONEY_MINOR_KEYS, ...MONEY_MAJOR_KEYS]
         .filter((key) => row[key] !== null && row[key] !== undefined && row[key] !== "")

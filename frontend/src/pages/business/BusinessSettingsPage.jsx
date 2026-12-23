@@ -1,3 +1,5 @@
+import { HelpGuide } from "@/components/OnboardingTour";
+import PasswordForm from "@/components/PasswordForm";
 import { useEffect, useMemo, useState } from "react";
 import { Building2, ImagePlus, Save, X } from "lucide-react";
 import { toast } from "sonner";
@@ -176,6 +178,8 @@ export default function BusinessSettingsPage() {
 
       <div className="mt-6 space-y-5">
         <AccountPreferences />
+      <PasswordForm title="Change password" endpoint="change-password" fields={["email", "currentPassword", "newPassword"]} submitLabel="Change password" />
+      <HelpGuide audience="business" />
       </div>
     </BusinessPage>
   );

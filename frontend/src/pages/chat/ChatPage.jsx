@@ -37,6 +37,25 @@ function ListSkeleton() {
   );
 }
 
+// Build the delete-confirmation copy depending on chat type.
+function getDeleteCopy(chat) {
+  if (!chat) return { title: "", subtitle: "", description: "" };
+
+  if (chat.chat_type === "business_internal") {
+    return {
+      title: "Delete this team discussion?",
+      description: "Removes from your list only",
+      //description: `This removes the business team discussion "${chat.other_display_name || "this discussion"}" from your list. Other team members keep their copy. Team discussion messages and audit records are retained for business compliance.`,
+    };
+  }
+
+  return {
+    title: "Delete this conversation?",
+    subtitle: "Removes from your list only",
+    description: `This removes your conversation with ${chat.other_display_name || "this person"} from your list. The other participant keeps their copy. Text messages and audit records are retained; eligible images are automatically removed 30 days after successful settlement, unless a dispute, refund, claim, or support review is unresolved.`,
+  };
+}
+
 export default function ChatPage() {
   const ws = useWorkspace();
   const { chatId } = useParams();
@@ -57,7 +76,11 @@ export default function ChatPage() {
     if (!silent) setLoading(true);
     try {
       const result = await listChats({ archived, search, page });
-      setChats(result?.data?.chats || []);
+      const rawChats = result?.data?.chats || [];
+      // Only list chats that have at least one message.
+      // last_message_at is set only when a message exists on the chat.
+      const withMessages = rawChats.filter((chat) => Boolean(chat.last_message_at));
+      setChats(withMessages);
       const nextPagination = result?.data?.pagination || { page, pageSize: 30, total: 0, totalPages: 1 };
       setPagination(nextPagination);
       if (page > nextPagination.totalPages) setPage(nextPagination.totalPages);
@@ -115,7 +138,11 @@ export default function ChatPage() {
     setDeleting(true);
     try {
       await hideChat(targetId);
-      toast.success("Conversation deleted from your list. The other participant keeps their copy.");
+      toast.success(
+        pendingDelete.chat_type === "business_internal"
+          ? "Team discussion deleted from your list. Other members keep their copy."
+          : "Conversation deleted from your list. The other participant keeps their copy."
+      );
       await loadChats({ silent: true });
       if (chatId === targetId) navigate(ws.routes.messages);
       setPendingDelete(null);
@@ -125,6 +152,8 @@ export default function ChatPage() {
       setDeleting(false);
     }
   };
+
+  const deleteCopy = getDeleteCopy(pendingDelete);
 
   return (
     <WorkspacePage size="full">
@@ -344,13 +373,9 @@ export default function ChatPage() {
         size="sm"
         icon={Trash2}
         tone="danger"
-        title="Delete this conversation?"
-        subtitle="Removes from your list only"
-        description={
-          pendingDelete
-            ? `This removes your conversation with ${pendingDelete.other_display_name || "this person"} from your list. The other participant keeps their copy. Text messages and audit records are retained; eligible images are automatically removed 30 days after successful settlement, unless a dispute, refund, claim, or support review is unresolved.`
-            : ""
-        }
+        title={deleteCopy.title}
+        subtitle={deleteCopy.subtitle}
+        description={deleteCopy.description}
         loading={deleting}
         dismissible={!deleting}
         footer={

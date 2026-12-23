@@ -1,3 +1,4 @@
+import { formatMoney as formatAmount } from "@/components/ui/utils";
 import { useEffect, useMemo, useState } from "react";
 
 import Modal from "@/components/Modal";
@@ -8,13 +9,7 @@ const toNumber = (value) => {
   return Number.isFinite(number) ? number : 0;
 };
 
-function formatMoney(value, currency) {
-  try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency: currency || "NGN" }).format(value);
-  } catch {
-    return `${currency || ""} ${Number(value).toFixed(2)}`;
-  }
-}
+const formatMoney = (value, currency) => formatAmount(value, currency, { empty: "—" });
 
 /**
  * Counter proposal / edit-last-proposal form, shown in a modal for both

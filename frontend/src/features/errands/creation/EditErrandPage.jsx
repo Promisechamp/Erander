@@ -26,7 +26,11 @@ function LoadingState() {
     >
       <span className="sr-only">Getting your current request ready</span>
       <div className="h-5 w-40 animate-pulse rounded-lg bg-surface-muted" />
-      <div className="h-48 animate-pulse rounded-3xl bg-[color-mix(in_srgb,var(--erander-brand)_90%,transparent)]" />
+      <div className="dash-hero h-48 animate-pulse rounded-3xl p-6 sm:p-8">
+        <div className="h-3 w-28 rounded-full" style={{ background: "var(--hero-ghost-hover)" }} />
+        <div className="mt-5 h-8 w-2/3 rounded-lg" style={{ background: "var(--hero-ghost-hover)" }} />
+        <div className="mt-3 h-3.5 w-1/2 rounded-full" style={{ background: "var(--hero-ghost-hover)" }} />
+      </div>
       <div className="space-y-6 rounded-3xl border border-line bg-surface-white p-8 shadow-erander-card">
         {Array.from({ length: 4 }, (_, index) => (
           <div key={index} className="space-y-3">
@@ -75,7 +79,7 @@ function ErrorState({ message, onRetry, onBack }) {
                 <button
                   type="button"
                   onClick={onRetry}
-                  className="inline-flex items-center gap-2 rounded-full bg-danger-text px-5 py-2.5 text-sm font-bold text-content-inverse transition hover:bg-danger-text focus:outline-none focus-visible:ring-2 focus-visible:ring-danger-text focus-visible:ring-offset-2"
+                  className="inline-flex items-center gap-2 rounded-full bg-[var(--erander-solid-danger)] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[var(--erander-solid-danger-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-solid-danger)] focus-visible:ring-offset-2"
                 >
                   <RefreshCw size={15} aria-hidden="true" />
                   Try again

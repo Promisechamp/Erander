@@ -13,6 +13,7 @@ import {
   UserRound,
 } from "lucide-react";
 
+import ConfirmDialog from "@/components/ConfirmDialog";
 import StatusBadge from "./StatusBadge";
 
 /**
@@ -74,6 +75,8 @@ const SIZES = {
  *    with no extra state needed in the parent.
  *  - `spinOnClick`: for actions that navigate or open a modal (they finish
  *    instantly), so the click is still acknowledged by a short spinner.
+ *  - `confirm`: optional object `{ title, description, confirmLabel, cancelLabel, tone }`
+ *    to gate the action behind `ConfirmDialog` without extra modal state in the parent.
  */
 export function ActionButton({
   variant = "secondary",
@@ -83,6 +86,7 @@ export function ActionButton({
   loading = false,
   loadingLabel,
   spinOnClick = false,
+  confirm = null,
   onClick,
   disabled = false,
   className = "",
@@ -91,6 +95,7 @@ export function ActionButton({
   ...rest
 }) {
   const [pending, setPending] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -102,8 +107,7 @@ export function ActionButton({
 
   const busy = Boolean(loading) || pending;
 
-  async function handleClick(event) {
-    if (busy || disabled) return;
+  async function runAction(event) {
     if (!onClick) return;
 
     const startedAt = Date.now();
@@ -127,34 +131,64 @@ export function ActionButton({
     }
   }
 
+  function handleClick(event) {
+    if (busy || disabled) return;
+    if (confirm) {
+      setConfirmOpen(true);
+      return;
+    }
+    return runAction(event);
+  }
+
   const label = busy && loadingLabel ? loadingLabel : children;
 
   return (
-    <button
-      type={type}
-      onClick={type === "submit" ? onClick : handleClick}
-      disabled={disabled || busy}
-      aria-busy={busy}
-      className={cn(
-        VARIANTS[variant] || VARIANTS.secondary,
-        SIZES[size],
-        "shrink-0 disabled:!opacity-100",
-        disabled && !busy && "!opacity-50",
-        busy && "cursor-progress",
-        className
-      )}
-      {...rest}
-    >
-      {busy ? (
-        <Loader2 size={size === "icon" ? 16 : 16} className="animate-spin" aria-hidden="true" />
-      ) : Icon ? (
-        <Icon size={size === "icon" ? 16 : 16} aria-hidden="true" />
+    <>
+      <button
+        type={type}
+        onClick={type === "submit" ? onClick : handleClick}
+        disabled={disabled || busy}
+        aria-busy={busy}
+        className={cn(
+          VARIANTS[variant] || VARIANTS.secondary,
+          SIZES[size],
+          "shrink-0 disabled:!opacity-100",
+          disabled && !busy && "!opacity-50",
+          busy && "cursor-progress",
+          className
+        )}
+        {...rest}
+      >
+        {busy ? (
+          <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+        ) : Icon ? (
+          <Icon size={16} aria-hidden="true" />
+        ) : null}
+
+        {size === "icon" ? <span className="sr-only">{label}</span> : label}
+
+        {!busy && TrailingIcon ? <TrailingIcon size={15} aria-hidden="true" /> : null}
+      </button>
+
+      {confirm ? (
+        <ConfirmDialog
+          open={confirmOpen}
+          tone={confirm.tone}
+          title={confirm.title}
+          description={confirm.description}
+          confirmLabel={confirm.confirmLabel || "Confirm"}
+          cancelLabel={confirm.cancelLabel || "Cancel"}
+          loading={busy}
+          onClose={() => !busy && setConfirmOpen(false)}
+          onConfirm={async () => {
+            await runAction();
+            if (mounted.current) setConfirmOpen(false);
+          }}
+        >
+          {confirm.body}
+        </ConfirmDialog>
       ) : null}
-
-      {size === "icon" ? <span className="sr-only">{label}</span> : label}
-
-      {!busy && TrailingIcon ? <TrailingIcon size={15} aria-hidden="true" /> : null}
-    </button>
+    </>
   );
 }
 
@@ -166,7 +200,7 @@ export function Card({ className = "", children, ...rest }) {
   return (
     <section
       className={cn(
-        "rounded-[1.25rem] bg-surface-white shadow-[var(--shadow-erander-card)]",
+        "rounded-[1.25rem] border border-[var(--erander-border-soft)] bg-surface-white shadow-[var(--shadow-erander-card)]",
         className
       )}
       {...rest}
@@ -234,7 +268,7 @@ export function ActionCard({ icon: Icon, tone = "success", title, children, acti
  * With an action it becomes the deep-teal panel with the lime call to action;
  * without one it is a calm, tone-tinted status card.
  *
- * step: { icon, tone, title, text, action?: { label, icon?, onClick, busy?, busyLabel? } }
+ * step: { icon, tone, title, text, action?: { label, icon?, onClick, busy?, busyLabel?, confirm? } }
  */
 export function NextStepCard({ step, label = "Next step" }) {
   if (!step) return null;
@@ -246,7 +280,7 @@ export function NextStepCard({ step, label = "Next step" }) {
     return (
       <section
         aria-label="Next step"
-        className="relative isolate overflow-hidden rounded-[1.5rem] bg-[var(--erander-brand)] p-5 text-content-inverse sm:p-7"
+        className="relative isolate overflow-hidden rounded-[1.5rem] bg-[var(--erander-brand)] p-5 text-content-inverse shadow-[var(--shadow-erander-pop)] sm:p-7"
       >
         <span
           aria-hidden="true"
@@ -266,7 +300,9 @@ export function NextStepCard({ step, label = "Next step" }) {
                 {step.title}
               </h2>
 
-              <p className="mt-1.5 max-w-2xl text-sm leading-6 text-[var(--erander-inverse-70)]">{step.text}</p>
+              <p className="mt-1.5 max-w-2xl text-sm leading-6 text-[var(--erander-inverse-70)]">
+                {step.text}
+              </p>
             </div>
           </div>
 
@@ -276,7 +312,8 @@ export function NextStepCard({ step, label = "Next step" }) {
             trailingIcon={ArrowRight}
             loading={action.busy}
             loadingLabel={action.busyLabel}
-            spinOnClick
+            confirm={action.confirm}
+            spinOnClick={!action.confirm}
             onClick={action.onClick}
             className="w-full sm:w-auto"
           >
@@ -292,11 +329,14 @@ export function NextStepCard({ step, label = "Next step" }) {
   return (
     <section
       aria-label="Next step"
-      className={cn("flex items-start gap-4 rounded-[1.5rem] p-5 sm:p-6", tone.panel)}
+      className={cn(
+        "flex items-start gap-4 rounded-[1.5rem] border border-[var(--erander-border-soft)] p-5 sm:p-6",
+        tone.panel
+      )}
     >
       <span
         className={cn(
-          "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-surface-white",
+          "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-surface-white shadow-sm",
           tone.fg
         )}
       >
@@ -318,11 +358,14 @@ export function NextStepCard({ step, label = "Next step" }) {
   );
 }
 
-export function SoftNotice({ children, suffix = "Some of the latest information may not be available." }) {
+export function SoftNotice({
+  children,
+  suffix = "Some of the latest information may not be available.",
+}) {
   return (
     <div
       role="alert"
-      className="flex items-start gap-3 rounded-2xl bg-[var(--erander-warning-soft)] px-4 py-3.5"
+      className="flex items-start gap-3 rounded-2xl border border-[var(--erander-warning)]/20 bg-[var(--erander-warning-soft)] px-4 py-3.5"
     >
       <AlertCircle
         size={18}
@@ -343,7 +386,7 @@ export function SoftNotice({ children, suffix = "Some of the latest information 
 
 function Stat({ label, value, progress }) {
   return (
-    <div className="min-w-0 rounded-2xl bg-surface-white p-4">
+    <div className="min-w-0 rounded-2xl border border-[var(--erander-border-soft)] bg-surface-white p-4">
       <dt className="truncate text-xs font-semibold text-[var(--erander-text-muted)]">{label}</dt>
 
       <dd className="mt-1.5 flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-base font-extrabold tabular-nums text-[var(--erander-text)]">
@@ -392,7 +435,7 @@ export function DetailsHeader({
   const RoleIcon = viewer === "erander" ? Briefcase : UserRound;
 
   return (
-    <header className="overflow-hidden border rounded-[1.5rem] bg-surface-white shadow-[var(--shadow-erander-card)]">
+    <header className="overflow-hidden rounded-[1.5rem] border border-line bg-surface-white shadow-[var(--shadow-erander-pop)]">
       <div className="p-5 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -470,7 +513,7 @@ export function DetailsHeader({
         {actions ? <div className="mt-5 flex flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
 
-      <div className="bg-[var(--erander-surface)] p-3 sm:p-4">
+      <div className="border-t border-[var(--erander-border-soft)] bg-[var(--erander-surface)] p-3 sm:p-4">
         <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {stats.map((stat) => (
             <Stat key={stat.label} {...stat} />

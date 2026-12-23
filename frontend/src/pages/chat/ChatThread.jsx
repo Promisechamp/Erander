@@ -1,3 +1,4 @@
+import { createBusinessDirectEranderAssignment } from "@/services/business/businessErrandsApi";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ProfileLink from "@/components/ProfileLink";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -262,12 +263,16 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
   const isCustomerInChat = businessMode
     ? Boolean(chat?.customer_id)
     : Boolean(chat?.customer_id && activeUser?.id && String(chat.customer_id) === String(activeUser.id));
-  const goToErrand = () => navigate(ws.routes.errand(chat.erand_id));
+  const isEranderInChat = !businessMode && !isCustomerInChat;
+  const eranderHasReplied = messages.some((m) => String(m.sender_id) === String(chat?.other_profile_id));
+  const goToErrand = () => navigate(isEranderInChat && !chat.assigned_erander_id
+    ? `/dashboard/available-errands/${chat.erand_id}/offer`
+    : ws.routes.errand(chat.erand_id));
   const assignFromChat = async () => {
     if (!isCustomerInChat || !chat?.erand_id || !chat?.other_profile_id || assigningFromChat) return;
     setAssigningFromChat(true);
     try {
-      await createDirectEranderAssignment(chat.erand_id, { erander_id: chat.other_profile_id, message: "Assignment request sent from our errand chat." });
+      await (businessMode ? createBusinessDirectEranderAssignment : createDirectEranderAssignment)(chat.erand_id, { erander_id: chat.other_profile_id, message: "Assignment request sent from our errand chat." });
       toast.success("Assignment request sent. The erander will review it before the errand is assigned.");
       await load({ silent: true });
     } catch (error) {
@@ -566,8 +571,8 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--erander-border-soft)] bg-[var(--erander-surface-muted)] px-4 py-2.5 text-xs">
         <span className="min-w-0 truncate text-[var(--erander-text-muted)]">This conversation is linked to <strong className="text-[var(--erander-text)]">{chat.errand_title}</strong> · {chat.reference_code} · {chat.assigned_erander_id ? "Erander assigned" : "Not assigned yet"}</span>
         <div className="flex shrink-0 items-center gap-2">
-          <button type="button" onClick={goToErrand} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-bold text-[var(--erander-action)] hover:bg-surface-white"><ClipboardList size={13}/> View errand</button>
-          {!businessMode && isCustomerInChat && !chat.assigned_erander_id ? <button type="button" disabled={assigningFromChat} onClick={assignFromChat} className="inline-flex items-center gap-1 rounded-full bg-[var(--erander-action)] px-2.5 py-1.5 font-bold text-content-inverse disabled:opacity-50"><UserCheck size={13}/>{assigningFromChat ? "Sending…" : "Assign erander"}</button> : null}
+          <button type="button" onClick={goToErrand} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-bold text-[var(--erander-action)] hover:bg-surface-white"><ClipboardList size={13}/> {isEranderInChat && !chat.assigned_erander_id ? "View errand & offer" : "View errand"}</button>
+          {isCustomerInChat && !chat.assigned_erander_id && eranderHasReplied ? <button type="button" disabled={assigningFromChat} onClick={assignFromChat} className="inline-flex items-center gap-1 rounded-full bg-[var(--erander-action)] px-2.5 py-1.5 font-bold text-content-inverse disabled:opacity-50"><UserCheck size={13}/>{assigningFromChat ? "Sending…" : "Assign erander"}</button> : null}
         </div>
       </div>
 
@@ -810,10 +815,6 @@ export default function ChatThread({ chatId, mode = "page", onClose, onViewFull,
                   )}
                 </button>
               </div>
-
-              <p className="chat-text-subtle mt-2 px-1 text-[10px] leading-4">
-                Messages cannot be edited or deleted. Keep payments and sensitive arrangements on ERANDER.
-              </p>
             </form>
           )}
         </>

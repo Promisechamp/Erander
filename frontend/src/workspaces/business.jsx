@@ -98,7 +98,7 @@ export const businessWorkspace = Object.freeze({
   useAccountUser: () => useBusinessAuth().user,
 
   /** Business default currency (set on the business profile). */
-  useDefaultCurrency: () => useBusinessAuth().business?.default_currency || "NGN",
+  useDefaultCurrency: () => useBusinessAuth().business?.default_currency || "USD",
 
   plugins: {
     errandsList: [useBusinessErrandsListPlugin],

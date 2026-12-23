@@ -1,3 +1,4 @@
+import { formatMoney as formatAmount } from "@/components/ui/utils";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -66,20 +67,7 @@ const cn = (...classes) => classes.filter(Boolean).join(" ");
 /*                                   HELPERS                                  */
 /* -------------------------------------------------------------------------- */
 
-function formatMoney(amount, currency = "NGN") {
-  const value = Number(amount);
-  if (!Number.isFinite(value)) return "—";
-
-  try {
-    return new Intl.NumberFormat("en-NG", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 2,
-    }).format(value);
-  } catch {
-    return `${currency} ${value.toLocaleString("en-NG")}`;
-  }
-}
+const formatMoney = (value, currency) => formatAmount(value, currency, { empty: "—" });
 
 function formatAmountForInput(rawValue, locale = "en-NG") {
   const raw = String(rawValue ?? "").replace(/,/g, "").trim();
@@ -460,7 +448,7 @@ export default function OfferSubmissionPage({ mode }) {
     () => (Array.isArray(errand?.items) ? errand.items : []),
     [errand],
   );
-  const currency = errand?.currency_code || "NGN";
+  const currency = errand?.currency_code || "USD";
 
   /* --------------------------------------------------------------------- */
   /* Edit-mode loader                                                       */
@@ -945,15 +933,19 @@ export default function OfferSubmissionPage({ mode }) {
   return (
     <PersonalShell title={pageTitle}>
       <div className="mx-auto w-full max-w-6xl space-y-5 px-0 pb-6">
-        <header className="page-hero relative isolate !px-5 !py-6 sm:!px-8 sm:!py-8">
+        <header className="dash-hero relative isolate rounded-[1.5rem] px-5 py-6 sm:px-8 sm:py-8">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-[var(--erander-brand-soft)]"
+            className="dash-hero-ring pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full"
+          />
+          <div
+            aria-hidden="true"
+            className="dash-hero-glow pointer-events-none absolute -bottom-24 right-1/4 h-60 w-60 rounded-full blur-3xl"
           />
 
           <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
             <div className="min-w-0">
-              <p className="inline-flex max-w-full items-center rounded-full bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] px-3 py-1.5 text-xs font-bold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_85%,transparent)]">
+              <p className="dash-hero-tile dash-hero-subtle inline-flex max-w-full items-center rounded-full px-3 py-1.5 text-xs font-bold">
                 <span className="truncate">
                   {CATEGORY_LABELS[errand.category] || CATEGORY_LABELS.other}
                   {errand.reference_code
@@ -967,15 +959,15 @@ export default function OfferSubmissionPage({ mode }) {
                 {errand.title}
               </h1>
 
-              <p className="mt-2 line-clamp-3 max-w-2xl whitespace-pre-wrap break-words text-sm leading-6 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_75%,transparent)]">
+              <p className="dash-hero-muted mt-2 line-clamp-3 max-w-2xl whitespace-pre-wrap break-words text-sm leading-6">
                 {errand.description ||
                   "The customer did not add a description."}
               </p>
             </div>
 
             <dl className="grid grid-cols-2 gap-3 lg:w-[420px]">
-              <div className="rounded-2xl bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] p-4">
-                <dt className="flex items-center gap-1.5 text-xs font-semibold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)]">
+              <div className="dash-hero-tile rounded-2xl p-4">
+                <dt className="dash-hero-subtle flex items-center gap-1.5 text-xs font-semibold">
                   <Wallet size={14} aria-hidden="true" />
                   Customer's budget
                 </dt>
@@ -984,8 +976,8 @@ export default function OfferSubmissionPage({ mode }) {
                 </dd>
               </div>
 
-              <div className="rounded-2xl bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] p-4">
-                <dt className="flex items-center gap-1.5 text-xs font-semibold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)]">
+              <div className="dash-hero-tile rounded-2xl p-4">
+                <dt className="dash-hero-subtle flex items-center gap-1.5 text-xs font-semibold">
                   <CalendarClock size={14} aria-hidden="true" />
                   Requested time
                 </dt>
@@ -1228,7 +1220,7 @@ export default function OfferSubmissionPage({ mode }) {
                                 [item.id]: true,
                               }))
                             }
-                            className="mt-3 inline-flex items-center gap-1 rounded-md text-xs font-bold text-[var(--erander-text-muted)] underline-offset-2 transition hover:text-[var(--erander-brand)] hover:underline"
+                            className="mt-3 inline-flex items-center gap-1 rounded-md text-xs font-bold text-[var(--erander-text-muted)] underline-offset-2 transition hover:text-[var(--erander-brand-text)] hover:underline"
                           >
                             <Plus size={13} aria-hidden="true" />
                             Add a note
@@ -1245,7 +1237,7 @@ export default function OfferSubmissionPage({ mode }) {
                   <span className="text-sm font-semibold text-[var(--erander-success-dark)]">
                     Items subtotal
                   </span>
-                  <span className="text-lg font-extrabold tabular-nums text-[var(--erander-brand)]">
+                  <span className="text-lg font-extrabold tabular-nums text-[var(--erander-brand-text)]">
                     {formatMoney(itemTotal, currency)}
                   </span>
                 </div>

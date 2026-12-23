@@ -1120,7 +1120,7 @@ export default function DashboardLayout({
 							{accountOpen ? (
 								<div
 									role="menu"
-									className="absolute right-0 top-full z-50 mt-2 w-[290px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-white)] shadow-[var(--shadow-erander-pop)]"
+									className="absolute right-0 top-full z-50 mt-2 w-[290px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-white)] shadow-erander-pop"
 								>
 									{/* Identity header */}
 									<div className="border-b border-[var(--erander-border-soft)] bg-[var(--erander-surface-muted)]/60 p-4">

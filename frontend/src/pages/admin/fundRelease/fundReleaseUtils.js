@@ -27,14 +27,15 @@ export function getFundReleaseStatusLabel(value) {
 		.replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-export function formatMoney(value, currency = "NGN") {
+export function formatMoney(value, currency = "USD") {
 	if (value === null || value === undefined || value === "") return "—";
 	const number = Number(value);
 	if (!Number.isFinite(number)) return "—";
 	try {
 		return new Intl.NumberFormat("en-NG", {
 			style: "currency",
-			currency: currency || "NGN",
+			currencyDisplay: "narrowSymbol",
+			currency: currency || "USD",
 			maximumFractionDigits: 2,
 		}).format(number);
 	} catch {
@@ -42,7 +43,7 @@ export function formatMoney(value, currency = "NGN") {
 	}
 }
 
-export function formatMinor(value, currency = "NGN") {
+export function formatMinor(value, currency = "USD") {
 	if (value === null || value === undefined) return "—";
 	return formatMoney(Number(value) / 100, currency);
 }
@@ -132,4 +133,38 @@ export function extractPagination(response, fallbackPage = 1, fallbackPageSize =
 		total: total !== null ? Number(total) : null,
 		totalPages: totalPages !== null ? Number(totalPages) : null,
 	};
+}
+
+// Resolve the normalized fields used by table filtering and sorting.
+export function getFundReleaseColumnValue(item, column) {
+	const errand = item?.errand ?? item?.errand_details ?? {};
+	const erander = getRequester(item);
+	const customer = getCustomer(item);
+
+	switch (column) {
+		case "errand":
+			return [errand.title, errand.referenceCode, item.errandId, item.id]
+				.filter(Boolean)
+				.join(" ");
+		case "erander":
+			return [erander.name, erander.email, item.eranderId]
+				.filter(Boolean)
+				.join(" ");
+		case "customer":
+			return [customer.name, customer.email]
+				.filter(Boolean)
+				.join(" ");
+		case "amount":
+			return item.errand?.total ?? item.amount ?? "";
+		case "status":
+			return getFundReleaseStatusLabel(item.status);
+		case "requested_at":
+			return formatDate(item.requestedAt ?? item.createdAt, true);
+		case "reference":
+			return item.providerReference ?? "";
+		case "id":
+			return item.id ?? "";
+		default:
+			return item?.[column] ?? "";
+	}
 }

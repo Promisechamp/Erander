@@ -1,8 +1,17 @@
+import { getDatabasePool } from "../config/database.js";
 import {
   createAuthClient,
   setSessionCookies,
   clearSessionCookies,
 } from "../modules/auth/authSession.js";
+
+const touched = new Map();
+function touchLastSeen(userId) {
+  if (Date.now() - (touched.get(userId) || 0) < 60000) return;
+  touched.set(userId, Date.now());
+  getDatabasePool().query("UPDATE public.profiles SET last_seen_at=now() WHERE id=$1", [userId])
+    .catch((error) => console.error("Last seen:", error.message));
+}
 
 export async function requireAuth(req, res, next) {
   try {
@@ -18,6 +27,7 @@ export async function requireAuth(req, res, next) {
 
       if (!error && data.user) {
         req.user = data.user;
+        touchLastSeen(data.user.id);
         req.authSession = { access_token: accessToken, refresh_token: refreshToken || null, expires_in: 3600 };
         return next();
       }
@@ -33,6 +43,7 @@ export async function requireAuth(req, res, next) {
         setSessionCookies(res, data.session, remember);
 
         req.user = data.user;
+        touchLastSeen(data.user.id);
         req.authSession = data.session;
         return next();
       }

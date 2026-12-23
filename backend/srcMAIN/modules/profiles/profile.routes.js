@@ -1,0 +1,22 @@
+import { Router } from "express";
+import { requireAuth } from "../../middleware/requireAuth.js";
+import { requireCsrf } from "../../middleware/csrfProtection.js";
+import { listMyAddresses, createMyAddress, setMyDefaultAddress, updateMyAddress, deleteMyAddress } from "./address.controller.js";
+import { updateMyProfile, getMyPreferences, updateMyPreferences, uploadProfileImage, profileImageUpload, getPublicProfile, getPublicBusinessProfile, createUserReview, getMyErrandReview } from "./profile.controller.js";
+
+const router = Router();
+router.get("/business/:id/public", getPublicBusinessProfile);
+router.get("/:id/public", getPublicProfile);
+router.use(requireAuth);
+router.patch("/me", requireCsrf, updateMyProfile);
+router.get("/me/preferences", getMyPreferences);
+router.patch("/me/preferences", requireCsrf, updateMyPreferences);
+router.post("/me/avatar", requireCsrf, profileImageUpload.single("avatar"), uploadProfileImage);
+router.get("/reviews/errand/:erandId", getMyErrandReview);
+router.post("/reviews", requireCsrf, createUserReview);
+router.get("/addresses", listMyAddresses);
+router.post("/addresses", requireCsrf, createMyAddress);
+router.patch("/addresses/:id/default", requireCsrf, setMyDefaultAddress);
+router.patch("/addresses/:id", requireCsrf, updateMyAddress);
+router.delete("/addresses/:id", requireCsrf, deleteMyAddress);
+export default router;

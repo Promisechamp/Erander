@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { Popover } from "./RecordsUi";
+import RecordsExport from "./RecordsExport";
 import ViewSwitch, { isCardLikeView } from "./ViewSwitch";
 import { INPUT } from "./recordsStyles";
 import { MAX_CARD_FIELDS, humanize } from "./recordsUtils";
@@ -103,6 +104,16 @@ export default function RecordsToolbar({
   onCardColumnsByBreakpointChange,
   searchPlaceholder = "Search records",
   statusLabel = "All statuses",
+
+  /* Export props */
+  exportSelectedRows = [],
+  exportRowsData = [],
+  exportPage = 1,
+  exportColumns = [],
+  exportSection,
+  exportDataset,
+  exportNoun = "records",
+  exportDisabled = false,
 }) {
   const isCards = isCardLikeView(view);
 
@@ -256,7 +267,6 @@ export default function RecordsToolbar({
                       }`}
                     >
                       <Checkbox
-                        
                         checked={checked}
                         disabled={locked}
                         onChange={() =>
@@ -397,7 +407,20 @@ export default function RecordsToolbar({
             </button>
           )}
 
-          {showViewSwitch ? <ViewSwitch value={view} onChange={onView} size="sm" /> : null}
+          {showViewSwitch ? (
+            <ViewSwitch value={view} onChange={onView} size="sm" />
+          ) : null}
+
+          <RecordsExport
+            selectedRows={exportSelectedRows}
+            rows={exportRowsData}
+            page={exportPage}
+            columns={exportColumns}
+            section={exportSection}
+            dataset={exportDataset}
+            noun={exportNoun}
+            disabled={exportDisabled}
+          />
         </div>
       </div>
 

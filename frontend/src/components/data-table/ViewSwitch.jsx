@@ -30,7 +30,7 @@ export default function ViewSwitch({
     <div
       role="group"
       aria-label={label}
-      className={`inline-flex rounded-full bg-surface-muted p-1 ${className}`}
+      className={`inline-flex border border-line rounded-full bg-surface-muted p-1 ${className}`}
     >
       {options.map(({ value: option, label: text, icon: Icon }) => {
         const active = option === value;
@@ -42,7 +42,7 @@ export default function ViewSwitch({
             onClick={() => onChange?.(option)}
             className={`inline-flex ${height} items-center justify-center gap-1.5 rounded-full text-xs font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               active
-                ? "bg-surface-white text-content shadow-sm"
+                ? "bg-surface-white text-content shadow-sm "
                 : "text-content-muted hover:text-content"
             }`}
           >

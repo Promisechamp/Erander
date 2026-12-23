@@ -153,7 +153,7 @@ const FUNDING_CONFIG = {
 /*                                   HELPERS                                  */
 /* -------------------------------------------------------------------------- */
 
-function formatAmount(amount, currency = "NGN") {
+function formatAmount(amount, currency = "USD") {
   if (amount === undefined || amount === null || amount === "") {
     return "Amount unavailable";
   }
@@ -167,6 +167,7 @@ function formatAmount(amount, currency = "NGN") {
   try {
     return new Intl.NumberFormat("en-NG", {
       style: "currency",
+      currencyDisplay: "narrowSymbol",
       currency,
       maximumFractionDigits: 2,
     }).format(numericAmount);
@@ -429,7 +430,7 @@ export default function PaymentStatus({
   payment,
   funding,
   fundRelease,
-  currency = "NGN",
+  currency = "USD",
   compact = false,
 }) {
   const fundingData =

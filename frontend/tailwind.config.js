@@ -153,7 +153,9 @@ export default {
 
       fontFamily: {
         sans: ['"Nunito"', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        nunito: ['"Nunito"', 'sans-serif'],
       },
+
 
       maxWidth: {
         erander: "var(--container-erander)",

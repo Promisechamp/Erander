@@ -3,7 +3,7 @@
 ------------------------------------------------------- */
 
 export const PAGE_SIZE = 8;
-export const MAX_COMPARE = 3;
+export const MAX_COMPARE = 10;
 export const HIGH_FEE_SHARE = 0.4;
 
 /* A card body taller than this collapses behind a

@@ -15,6 +15,34 @@ const CATEGORY_LABELS = {
 };
 function unwrap(result) { return result?.data ?? result ?? {}; }
 function initials(name) { return String(name || "E").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "E"; }
+function presence(value) {
+  if (!value) return "Not seen recently";
+  const minutes = (Date.now() - new Date(value)) / 60000;
+  if (minutes < 3) return "Active now";
+  if (minutes < 60) return `Last seen ${Math.round(minutes)}m ago`;
+  if (minutes < 1440) return `Last seen ${Math.round(minutes / 60)}h ago`;
+  if (minutes < 43200) return `Last seen ${Math.round(minutes / 1440)}d ago`;
+  return "Last seen a long time ago";
+}
+
+function replyTime(minutes) {
+  if (minutes == null) return null;
+  if (minutes < 60) return `Typically replies within ${Math.max(5, Math.ceil(minutes / 5) * 5)} mins`;
+  if (minutes < 1440) return `Typically replies within ${Math.ceil(minutes / 60)} hours`;
+  return "Typically replies after a day or more";
+}
+
+function EranderSignals({ person }) {
+  const base = window.location.pathname.startsWith("/business") ? "/eranders" : "/dashboard/eranders";
+  return (
+    <div className="mt-3 space-y-1 text-xs text-content-muted">
+      <p className="font-bold text-content">{person.review_count ? `★ ${person.rating.toFixed(1)} (${person.review_count})` : "No ratings yet"}</p>
+      <p>{[presence(person.last_seen_at), replyTime(person.reply_minutes)].filter(Boolean).join(" · ")}</p>
+      <Link to={`${base}/${person.erander_id}`} className="inline-block font-extrabold underline">See full profile</Link>
+    </div>
+  );
+}
+
 export default function AvailableErrandersPage() {
   const ws = useWorkspace();
   const { errandId } = useParams();
@@ -105,10 +133,6 @@ export default function AvailableErrandersPage() {
   return (
     <WorkspacePage size="wide">
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link to={ws.routes.errand(errandId || "")} className="inline-flex items-center gap-2 text-sm font-semibold text-content-muted hover:text-content"><ArrowLeft size={16}/> Back to errand</Link>
-        <button type="button" onClick={() => load({ silent: true, filters: { search, ...location } })} disabled={refreshing || loading} className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface-white px-3 py-2 text-sm font-semibold text-content-muted hover:bg-surface-muted disabled:opacity-50"><RefreshCw size={15} className={refreshing ? "animate-spin" : ""}/> Refresh</button>
-      </div>
 
       <header className="rounded-3xl border border-line bg-surface-white p-5 shadow-sm sm:p-7">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -143,6 +167,7 @@ export default function AvailableErrandersPage() {
                 <div className="min-w-0 flex-1"><h3 className="truncate text-base font-extrabold text-content">{person.name}</h3><p className="mt-1 flex items-center gap-1.5 text-xs text-content-muted"><MapPin size={13}/>{person.service_areas?.[0]?.city}, {person.service_areas?.[0]?.state}{person.service_areas?.[0]?.distance_km != null ? ` · ${person.service_areas[0].distance_km} km away` : ""}</p><p className="mt-1 text-[11px] text-content-subtle">{person.location_is_recent ? "Location recently confirmed" : "Location confirmation may be due"}</p></div>
                 {person.is_favorite && <span className="rounded-full bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-700">Favourite</span>}
               </div>
+              <EranderSignals person={person} />
               <div className="mt-4 flex flex-wrap gap-1.5">{person.categories.map((category) => <span key={category} className="rounded-full bg-surface-muted px-2.5 py-1 text-[10px] font-semibold text-content-muted">{CATEGORY_LABELS[category] || category}</span>)}</div>
               <div className="mt-4 grid grid-cols-2 gap-2"><div className="rounded-xl bg-[color-mix(in_srgb,var(--erander-surface-muted)_70%,transparent)] p-3"><p className="text-[10px] font-semibold uppercase tracking-wide text-content-subtle">Availability</p><p className="mt-1 text-xs font-bold text-content">{person.availability?.length ? "Schedule provided" : "Not set"}</p></div><div className="rounded-xl bg-[color-mix(in_srgb,var(--erander-surface-muted)_70%,transparent)] p-3"><p className="text-[10px] font-semibold uppercase tracking-wide text-content-subtle">Service areas</p><p className="mt-1 text-xs font-bold text-content">{person.service_areas?.length ? `${person.service_areas.length} area${person.service_areas.length === 1 ? "" : "s"}` : "Profile provided"}</p></div></div>
               <div className="mt-auto flex items-center gap-2 pt-5"><button type="button" onClick={() => startConversation(person.erander_id)} disabled={openingChat === person.erander_id} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-green px-3 text-sm font-extrabold text-brand hover:brightness-95 disabled:opacity-50"><MessageCircle size={16}/>{openingChat === person.erander_id ? "Opening…" : "Message erander"}</button></div>

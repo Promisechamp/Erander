@@ -117,11 +117,12 @@ const humanize = (value) =>
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 function formatMoney(value, currency) {
-  const cur = currency || "NGN";
+  const cur = currency || "USD";
 
   try {
     return new Intl.NumberFormat(cur === "NGN" ? "en-NG" : "en-US", {
       style: "currency",
+      currencyDisplay: "narrowSymbol",
       currency: cur,
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,

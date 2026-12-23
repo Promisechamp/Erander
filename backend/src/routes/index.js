@@ -27,12 +27,20 @@ import notificationRoutes, { businessNotificationRoutes } from "../modules/notif
 import adminNotificationRoutes from "../modules/notifications/notification.admin.routes.js";
 
 
+import broadcastRoutes, { maintenanceGuard } from "../modules/broadcasts/broadcasts.routes.js";
+
+import adminFeaturesRoutes from "../modules/admin/actions/adminFeatures.routes.js";
+
+import adminSettingsExtraRoutes from "../modules/admin/actions/adminSettingsExtra.routes.js";
+
 const router = Router();
 
 router.get("/", (req, res) => {
   res.status(200).json({ success: true, message: "Welcome to the ERANDER API.", version: "1.0.0" });
 });
 
+router.use(maintenanceGuard);
+router.use(broadcastRoutes);
 router.use("/auth", authRoutes);
 router.use("/auth/admin", adminAuthRoutes);
 router.use("/auth/business", businessAuthRoutes);
@@ -60,6 +68,8 @@ router.use("/admin/dashboard", adminDashboardRoutes);
 router.use("/admin/analytics", adminAnalyticsRoutes);
 router.use("/admin/records", adminRecordsRoutes);
 router.use("/admin/actions", adminActionsRoutes);
+router.use("/admin/features", adminFeaturesRoutes);
+router.use("/admin/settings-extra", adminSettingsExtraRoutes);
 router.use("/admin/configuration", adminConfigurationRoutes);
 router.use("/admin/wallets", walletAdminRoutes);
 router.use("/admin/chats", adminChatRouter);

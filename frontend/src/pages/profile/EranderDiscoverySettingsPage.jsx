@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import Checkbox from "@/components/Checkbox";
-import { Clock3, Compass, Crosshair, Plus, Save, Trash2 } from "lucide-react";
+import { ChevronRight, Clock3, Compass, Crosshair, Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import Modal from "@/components/Modal";
@@ -55,7 +55,7 @@ const DEFAULT_AVAILABILITY = [1, 2, 3, 4, 5].map((day_of_week) => ({
 const MAX_SLOTS = 21;
 
 const inputClass =
-  "h-11 w-full rounded-xl border border-line bg-surface-white px-3.5 text-sm font-semibold text-content outline-none transition-colors placeholder:font-medium placeholder:text-content-subtle hover:border-brand-green focus:border-brand-green focus:ring-2 focus:ring-brand-pale";
+  "h-11 w-full rounded-xl border border-[var(--erander-border)] bg-surface-white px-3.5 text-sm font-semibold text-[var(--erander-text)] outline-none transition-colors placeholder:font-medium placeholder:text-[var(--erander-text-subtle)] hover:border-[var(--erander-border-strong)] focus:border-[var(--erander-action)] focus:shadow-[var(--ring-action)]";
 
 /* -------------------------------------------------------------------------- */
 /*                                   HELPERS                                  */
@@ -101,11 +101,11 @@ function Section({ title, description, action, children }) {
     <section className="py-5 first:pt-1">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-[15px] font-extrabold tracking-tight text-brand-navy">
+          <h3 className="text-[15px] font-extrabold tracking-tight text-[var(--erander-text)]">
             {title}
           </h3>
           {description && (
-            <p className="mt-1 max-w-xl text-[13px] leading-5 text-content-muted">
+            <p className="mt-1 max-w-xl text-[13px] leading-5 text-[var(--erander-text-muted)]">
               {description}
             </p>
           )}
@@ -120,12 +120,12 @@ function Section({ title, description, action, children }) {
 function Field({ label, hint, className = "", children }) {
   return (
     <label className={`block min-w-0 ${className}`}>
-      <span className="mb-1.5 block text-xs font-extrabold text-brand-navy">
+      <span className="mb-1.5 block text-xs font-extrabold text-[var(--erander-text)]">
         {label}
       </span>
       {children}
       {hint && (
-        <span className="mt-1.5 block text-[11px] font-medium leading-4 text-content-muted">
+        <span className="mt-1.5 block text-[11px] font-medium leading-4 text-[var(--erander-text-muted)]">
           {hint}
         </span>
       )}
@@ -139,7 +139,7 @@ function AddButton({ onClick, disabled, children }) {
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface-white px-3.5 text-xs font-bold text-content-muted transition hover:bg-surface-muted hover:text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-40"
+      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--erander-border)] bg-surface-white px-3.5 text-xs font-bold text-[var(--erander-text-muted)] transition hover:bg-[var(--erander-surface-muted)] hover:text-[var(--erander-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] disabled:cursor-not-allowed disabled:opacity-40"
     >
       <Plus size={14} aria-hidden="true" />
       {children}
@@ -154,7 +154,7 @@ function IconDeleteButton({ onClick, disabled, label }) {
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line text-danger transition hover:bg-danger-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-40"
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--erander-border)] text-[var(--erander-danger-text)] transition hover:bg-[var(--erander-danger-soft)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] disabled:cursor-not-allowed disabled:opacity-40"
     >
       <Trash2 size={16} aria-hidden="true" />
     </button>
@@ -165,7 +165,7 @@ function LoadingBody() {
   return (
     <div className="space-y-4 py-4" aria-hidden="true">
       {[0, 1, 2].map((item) => (
-        <div key={item} className="h-28 animate-pulse rounded-2xl bg-surface-muted" />
+        <div key={item} className="h-28 animate-pulse rounded-2xl bg-[var(--erander-surface-muted)]" />
       ))}
     </div>
   );
@@ -369,7 +369,7 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
         type="button"
         onClick={onClose}
         disabled={saving}
-        className="inline-flex h-12 items-center justify-center rounded-xl border border-line bg-surface-white px-5 text-sm font-extrabold text-content-muted transition hover:bg-surface-muted hover:text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50"
+        className="inline-flex h-12 items-center justify-center rounded-xl border border-[var(--erander-border)] bg-surface-white px-5 text-sm font-extrabold text-[var(--erander-text-muted)] transition hover:bg-[var(--erander-surface-muted)] hover:text-[var(--erander-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] disabled:opacity-50"
       >
         Cancel
       </button>
@@ -377,7 +377,7 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
         type="submit"
         form={formId}
         disabled={saving || loading}
-        className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand-green px-6 text-sm font-extrabold text-brand-navy shadow-sm transition hover:bg-brand-mint focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green focus-visible:ring-offset-2 disabled:opacity-50"
+        className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[var(--erander-action)] px-6 text-sm font-extrabold text-[#062b21] shadow-sm transition hover:bg-[#2fe0aa] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] focus-visible:ring-offset-2 disabled:opacity-50"
       >
         <Save size={16} aria-hidden="true" />
         {saving ? "Saving…" : "Save discovery profile"}
@@ -410,7 +410,7 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
         <form
           id={formId}
           onSubmit={save}
-          className="divide-y divide-line-soft"
+          className="divide-y divide-[var(--erander-border-soft)]"
           noValidate
         >
           {/* SERVICES */}
@@ -451,13 +451,13 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
                 return (
                   <div
                     key={index}
-                    className="rounded-2xl border border-line bg-[color-mix(in_srgb,var(--erander-surface-muted)_40%,transparent)] p-4"
+                    className="rounded-2xl border border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-surface-muted)_40%,transparent)] p-4"
                   >
                     <div className="mb-3 flex items-center justify-between gap-3">
-                      <p className="text-sm font-extrabold text-brand-navy">
+                      <p className="text-sm font-extrabold text-[var(--erander-text)]">
                         Service area {index + 1}
                         {isPrimary && (
-                          <span className="ml-2 rounded-full bg-brand-pale px-2 py-0.5 text-[10px] font-extrabold text-success-dark">
+                          <span className="ml-2 rounded-full bg-[var(--erander-action-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--erander-success-dark)]">
                             Primary
                           </span>
                         )}
@@ -467,7 +467,7 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
                           type="button"
                           onClick={() => removeArea(index)}
                           aria-label={`Remove service area ${index + 1}`}
-                          className="flex h-9 w-9 items-center justify-center rounded-lg text-danger transition hover:bg-danger-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--erander-danger-text)] transition hover:bg-[var(--erander-danger-soft)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)]"
                         >
                           <Trash2 size={15} aria-hidden="true" />
                         </button>
@@ -518,28 +518,40 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
                           className={inputClass}
                         />
                       </Field>
-                      <Field label="Latitude (optional)">
-                        <input
-                          type="number"
-                          step="any"
-                          value={area.latitude ?? ""}
-                          onChange={(e) => updateArea(index, "latitude", e.target.value)}
-                          className={inputClass}
-                        />
-                      </Field>
-                      <Field label="Longitude (optional)">
-                        <input
-                          type="number"
-                          step="any"
-                          value={area.longitude ?? ""}
-                          onChange={(e) => updateArea(index, "longitude", e.target.value)}
-                          className={inputClass}
-                        />
-                      </Field>
+                      <details className="group rounded-xl border border-[var(--erander-border)] bg-surface-white px-3.5 py-3 sm:col-span-2">
+                        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-xs font-bold text-[var(--erander-text-muted)]">
+                          <span>Map coordinates (optional)</span>
+                          <ChevronRight
+                            size={15}
+                            className="transition-transform group-open:rotate-90"
+                            aria-hidden="true"
+                          />
+                        </summary>
+                        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                          <Field label="Latitude">
+                            <input
+                              type="number"
+                              step="any"
+                              value={area.latitude ?? ""}
+                              onChange={(e) => updateArea(index, "latitude", e.target.value)}
+                              className={inputClass}
+                            />
+                          </Field>
+                          <Field label="Longitude">
+                            <input
+                              type="number"
+                              step="any"
+                              value={area.longitude ?? ""}
+                              onChange={(e) => updateArea(index, "longitude", e.target.value)}
+                              className={inputClass}
+                            />
+                          </Field>
+                        </div>
+                      </details>
                     </div>
 
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                      <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-content">
+                      <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-[var(--erander-text)]">
                         <Checkbox
                           
                           checked={isPrimary}
@@ -550,7 +562,7 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
                       <button
                         type="button"
                         onClick={() => captureCoordinates(index)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface-white px-3.5 text-xs font-bold text-content-muted transition hover:bg-surface-muted hover:text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--erander-border)] bg-surface-white px-3.5 text-xs font-bold text-[var(--erander-text-muted)] transition hover:bg-[var(--erander-surface-muted)] hover:text-[var(--erander-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)]"
                       >
                         <Crosshair size={14} aria-hidden="true" />
                         Use my current location
@@ -600,7 +612,7 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
             {!timezoneConfirmed && (
               <div
                 role="status"
-                className="mt-4 flex gap-3 rounded-xl border border-warning-border bg-warning-soft p-3.5 text-xs leading-5 text-warning-text"
+                className="mt-4 flex gap-3 rounded-xl border border-[var(--erander-warning-border)] bg-[var(--erander-warning-soft)] p-3.5 text-xs leading-5 text-[var(--erander-warning-text)]"
               >
                 <Clock3 size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <p>
@@ -614,7 +626,7 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
               {availability.map((slot, index) => (
                 <div
                   key={index}
-                  className="grid grid-cols-2 items-end gap-3 rounded-2xl border border-line bg-[color-mix(in_srgb,var(--erander-surface-muted)_40%,transparent)] p-3 sm:grid-cols-[1.4fr_1fr_1fr_auto]"
+                  className="grid grid-cols-2 items-end gap-3 rounded-2xl border border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-surface-muted)_40%,transparent)] p-3 sm:grid-cols-[1.4fr_1fr_1fr_auto]"
                 >
                   <div className="col-span-2 sm:col-span-1">
                     <Select
@@ -653,23 +665,31 @@ export default function EranderDiscoveryModal({ isOpen, onClose, onSaved }) {
               ))}
             </div>
 
-            <div className="mt-5 rounded-2xl border border-action-ring bg-[color-mix(in_srgb,var(--erander-success-soft)_70%,transparent)] p-4">
-              <h4 className="text-sm font-extrabold text-success-dark">
-                Response expectations
-              </h4>
-              <p className="mt-1 text-[13px] leading-6 text-success-dark">
+            <details className="group mt-5 rounded-2xl border border-[var(--erander-action-ring)] bg-[color-mix(in_srgb,var(--erander-success-soft)_70%,transparent)] p-4">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-extrabold text-[var(--erander-success-dark)]">
+                <span className="inline-flex items-center gap-2">
+                  <Clock3 size={16} aria-hidden="true" />
+                  Response expectations
+                </span>
+                <ChevronRight
+                  size={16}
+                  className="transition-transform group-open:rotate-90"
+                  aria-hidden="true"
+                />
+              </summary>
+              <p className="mt-3 text-[13px] leading-6 text-[var(--erander-success-dark)]">
                 When a customer starts a chat during your declared hours, you have{" "}
                 <strong>30 minutes of active availability</strong> to respond. Time
                 outside your schedule doesn't count, and the clock resumes in your next
                 working period. Chats started outside your hours don't affect response
                 reliability.
               </p>
-              <p className="mt-2 text-xs leading-5 text-success-dark">
+              <p className="mt-2 text-xs leading-5 text-[var(--erander-success-dark)]">
                 Repeated missed responses can gradually reduce your visibility and may
                 cause a temporary discovery pause. This private measure is separate from
                 customer ratings and is never shown as a public score.
               </p>
-            </div>
+            </details>
           </Section>
 								
         </form>

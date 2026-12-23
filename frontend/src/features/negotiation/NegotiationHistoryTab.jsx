@@ -23,7 +23,7 @@ function statusTone(status) {
  *   offers     one offer (erander view) or all offers on an errand (customer / business view)
  *   viewerRole "customer" | "erander"
  */
-export default function NegotiationHistoryTab({ offers, currency = "NGN", viewerRole = "customer" }) {
+export default function NegotiationHistoryTab({ offers, currency = "USD", viewerRole = "customer" }) {
   const candidates = useMemo(() => pickNegotiationOffers(Array.isArray(offers) ? offers : [offers].filter(Boolean)), [offers]);
   const [selectedId, setSelectedId] = useState(null);
 

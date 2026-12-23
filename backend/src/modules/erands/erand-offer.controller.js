@@ -2084,7 +2084,10 @@ export async function acceptOffer(req, res) {
       throw new RequestError("You are not a party to this negotiation.", 403);
     }
     const currentProposerRole = getLatestNegotiationProposerRole(offer);
-    if (currentProposerRole === (isCustomer ? "customer" : "erander")) {
+    if (currentProposerRole === "customer" && !(isCustomer && offer.erander_accepted_at)) {
+      throw new RequestError("The erander must accept this counter before the customer can assign the errand.", 409);
+    }
+    if (currentProposerRole === "erander" && !isCustomer) {
       throw new RequestError("Your side sent the latest proposal. The other party must accept or revise it.", 409);
     }
 

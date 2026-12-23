@@ -31,7 +31,7 @@ export function BackLink({ onClick, children, inverse = false }) {
       onClick={onClick}
       className={cn(
         "inline-flex items-center gap-1.5 rounded-md text-xs font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-action",
-        inverse ? "text-[var(--erander-inverse-70)] hover:text-content-inverse" : "text-content-muted hover:text-content"
+        inverse ? "dash-hero-muted hover:opacity-80" : "text-content-muted hover:text-content"
       )}
     >
       <ArrowLeft size={14} aria-hidden="true" />
@@ -77,8 +77,8 @@ export function PageHeader({
         <div className="min-w-0">
           {back ? <div className="mb-3">{typeof back === "function" ? back({ inverse: true }) : back}</div> : null}
           {eyebrow ? <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-action">{eyebrow}</p> : null}
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-content-inverse sm:text-[30px] sm:leading-10">{title}</h1>
-          {description ? <p className="mt-1.5 max-w-2xl text-sm leading-6 text-[var(--erander-inverse-70)]">{description}</p> : null}
+          <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-[30px] sm:leading-10">{title}</h1>
+          {description ? <p className="dash-hero-muted mt-1.5 max-w-2xl text-sm leading-6">{description}</p> : null}
           {meta ? <div className="mt-3 flex flex-wrap items-center gap-2">{meta}</div> : null}
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2 sm:justify-end">{actions}</div> : null}
@@ -91,10 +91,10 @@ export function PageHeader({
 /** Small translucent figure for the hero's `stats` slot. */
 export function HeroStat({ label, value, hint }) {
   return (
-    <div className="min-w-0 rounded-2xl border border-[var(--erander-inverse-16)] bg-[var(--erander-inverse-10)] px-4 py-3 backdrop-blur-sm">
-      <p className="truncate text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--erander-inverse-70)]">{label}</p>
-      <p className="mt-1 truncate text-xl font-extrabold tabular-nums text-content-inverse">{value}</p>
-      {hint ? <p className="truncate text-[11px] text-[var(--erander-inverse-70)]">{hint}</p> : null}
+    <div className="dash-hero-tile min-w-0 rounded-2xl px-4 py-3">
+      <p className="dash-hero-subtle truncate text-[11px] font-bold uppercase tracking-[0.12em]">{label}</p>
+      <p className="mt-1 truncate text-xl font-extrabold tabular-nums">{value}</p>
+      {hint ? <p className="dash-hero-subtle truncate text-[11px]">{hint}</p> : null}
     </div>
   );
 }

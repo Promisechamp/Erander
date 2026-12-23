@@ -241,7 +241,8 @@ export async function listAvailableErrands(req, res) {
                 'kind', 'business',
                 'id', poster_business.id,
                 'name', poster_business.name,
-                'avatar_url', poster_business.logo_url
+                'avatar_url', poster_business.logo_url,
+                'verified', (poster_business.verification_status = 'verified')
               )
               ELSE JSONB_BUILD_OBJECT(
                 'kind', 'customer',

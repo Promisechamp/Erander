@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { getUserEmail, sendUserEmail } from "./adminEmail.controller.js";
 import { requireAdminAuth } from "../../../middleware/requireAdminAuth.js";
 import { requireCsrf } from "../../../middleware/csrfProtection.js";
 import {
@@ -24,6 +25,8 @@ import {
 
 const router = Router();
 router.use(requireAdminAuth);
+router.get("/users/:profileId/email", getUserEmail);
+router.post("/users/:profileId/email", requireCsrf, sendUserEmail);
 
 router.get("/audit-logs", listAdminActionAuditLogs);
 router.get("/fund-releases", listAdminFundReleaseRequests);

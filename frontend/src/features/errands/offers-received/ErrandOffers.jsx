@@ -49,7 +49,7 @@ function OffersPageLayout({ children }) {
 
 export default function ErandOffers({
 	erandId: providedErandId,
-	currency: currencyProp = "NGN",
+	currency: currencyProp = "USD",
 	onAccepted,
 	onGoBack,
 	originalItems: providedItems = [],
@@ -367,29 +367,34 @@ ACTIONS
 	}, [onGoBack, navigate]);
 
 	const toggleCompare = useCallback(
-		(id) => {
-			setCompareIds((current) => {
-				const alreadySelected = current.some((item) => String(item) === String(id));
+  (id) => {
+    const alreadySelected = compareIds.some(
+      (item) => String(item) === String(id),
+    );
 
-				if (alreadySelected) {
-					return current.filter((item) => String(item) !== String(id));
-				}
+    if (alreadySelected) {
+      setCompareIds((current) =>
+        current.filter((item) => String(item) !== String(id)),
+      );
+      return;
+    }
 
-				if (current.length >= MAX_COMPARE) {
-					return current;
-				}
+    if (compareIds.length >= MAX_COMPARE) {
+      toast.warning(`You can only compare ${MAX_COMPARE} offers at once`);
+      return;
+    }
 
-				const isPending = availableOffers.some(
-					(offer) => String(offer.id) === String(id),
-				);
+    const isPending = availableOffers.some(
+      (offer) => String(offer.id) === String(id),
+    );
 
-				if (!isPending) return current;
+    if (!isPending) return;
 
-				return [...current, id];
-			});
-		},
-		[availableOffers],
-	);
+    setCompareIds((current) => [...current, id]);
+  },
+  [availableOffers, compareIds],
+);
+
 
 	/* -----------------------------------------------------
 ACCEPT OFFER

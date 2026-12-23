@@ -42,6 +42,7 @@ import {
   getAddressDescription,
   sanitizeMaxOffers,
 } from "../errandFormUtils";
+import Toggle from "@/components/Toggle";
 
 /* -------------------------------------------------------------------------- */
 /*                                  CONSTANTS                                 */
@@ -162,7 +163,7 @@ const labelClass = "mb-1.5 block text-sm font-bold text-content";
 const primaryButtonClass = [
   "inline-flex min-h-12 items-center justify-center gap-2",
   "rounded-full bg-brand-green px-7 py-3 text-sm font-extrabold",
-  "text-brand-navy transition hover:brightness-95",
+  "text-[#062b21] transition hover:brightness-95",
   "focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy focus-visible:ring-offset-2",
   "disabled:cursor-not-allowed disabled:opacity-60",
 ].join(" ");
@@ -428,7 +429,7 @@ function FormSection({
   if (hasError) {
     status = {
       label: "Needs attention",
-      className: "bg-rose-50 text-rose-700",
+      className: "bg-[var(--erander-danger-soft)] text-[var(--erander-danger-text)]",
     };
   } else if (done) {
     status = { label: "Ready", className: "bg-brand-pale text-success-dark" };
@@ -448,8 +449,8 @@ function FormSection({
       <div className="flex items-start gap-4">
         <span
           aria-hidden="true"
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-brand-navy transition ${
-            done ? "bg-brand-green" : "bg-brand-pale"
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition ${
+            done ? "bg-brand-green text-[#062b21]" : "bg-brand-pale text-brand-navy"
           }`}
         >
           {done ? <Check size={20} strokeWidth={3} /> : <Icon size={20} />}
@@ -487,7 +488,7 @@ function FormSection({
 function Callout({ icon: Icon = Info, tone = "brand", children }) {
   const tones = {
     brand: "border-brand-green bg-brand-pale text-success-dark",
-    amber: "border-amber-400 bg-amber-50 text-amber-900",
+    amber: "border-[var(--erander-warning)] bg-[var(--erander-warning-soft)] text-[var(--erander-warning-text)]",
   };
 
   return (
@@ -539,7 +540,7 @@ function Switch({ checked, onChange, label, description, className = "" }) {
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-surface-white shadow transition-transform peer-checked:translate-x-5"
+          className="pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-[var(--erander-knob)] shadow transition-transform peer-checked:translate-x-5"
         />
       </span>
     </label>
@@ -749,7 +750,7 @@ function FileInput({
                 type="button"
                 onClick={() => remove(i)}
                 aria-label={`Remove ${file.name}`}
-                className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-[var(--erander-inverse-70)] text-[color:var(--erander-danger-text)] shadow ring-1 ring-[color:var(--erander-danger-border)] transition hover:bg-[var(--erander-danger-soft)]"
+                className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-[var(--erander-white)] text-[color:var(--erander-danger-text)] shadow ring-1 ring-[color:var(--erander-danger-border)] transition hover:bg-[var(--erander-danger-soft)]"
               >
                 <Trash2 size={14} />
               </button>
@@ -1638,49 +1639,60 @@ export default function ErrandForm({
       {isEdit ? (
         <>
 
-          <header className="rounded-3xl bg-[var(--erander-brand)] p-6 text-content-inverse sm:p-8">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-[var(--erander-inverse-10)] px-3 py-1 text-xs font-bold text-content-inverse">
-                {errandMeta?.reference_code
-                  ? `Ref ${errandMeta.reference_code}`
-                  : "Editing errand"}
-              </span>
+          <header className="dash-hero relative isolate rounded-3xl p-6 sm:p-8">
+            <div
+              aria-hidden="true"
+              className="dash-hero-ring pointer-events-none absolute -right-14 -top-20 h-64 w-64 rounded-full"
+            />
+            <div
+              aria-hidden="true"
+              className="dash-hero-glow pointer-events-none absolute -bottom-24 right-1/4 h-56 w-56 rounded-full blur-3xl"
+            />
 
-              {errandMeta?.statusLabel ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--erander-inverse-10)] px-3 py-1 text-xs font-bold text-content-inverse">
-                  <Clock3 size={13} aria-hidden="true" />
-                  {errandMeta.statusLabel}
+            <div className="relative">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="dash-hero-tile inline-flex rounded-full px-3 py-1 text-xs font-bold">
+                  {errandMeta?.reference_code
+                    ? `Ref ${errandMeta.reference_code}`
+                    : "Editing errand"}
                 </span>
-              ) : null}
-            </div>
 
-            <h1 className="mt-4 text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">
-              Edit your errand
-            </h1>
-
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--erander-inverse-70)]">
-              {config.label}. Update the request, then review your changes
-              before saving.
-            </p>
-
-            <div className="mt-6 flex items-center gap-4">
-              <div
-                className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--erander-inverse-16)]"
-                role="progressbar"
-                aria-label="Request completion"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={checklist.percent}
-              >
-                <div
-                  className="h-full rounded-full bg-[var(--erander-action)] transition-[width] duration-500"
-                  style={{ width: `${checklist.percent}%` }}
-                />
+                {errandMeta?.statusLabel ? (
+                  <span className="dash-hero-tile inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold">
+                    <Clock3 size={13} aria-hidden="true" />
+                    {errandMeta.statusLabel}
+                  </span>
+                ) : null}
               </div>
 
-              <p className="shrink-0 text-sm font-bold tabular-nums text-[var(--erander-inverse-70)]">
-                {checklist.completed} of {checklist.entries.length} ready
+              <h1 className="mt-4 text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">
+                Edit your errand
+              </h1>
+
+              <p className="dash-hero-muted mt-2 max-w-2xl text-sm leading-6">
+                {config.label}. Update the request, then review your changes
+                before saving.
               </p>
+
+              <div className="mt-6 flex items-center gap-4">
+                <div
+                  className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--hero-ghost-hover)]"
+                  role="progressbar"
+                  aria-label="Request completion"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={checklist.percent}
+                >
+                  <div
+                    className="h-full rounded-full bg-[var(--erander-action)] transition-[width] duration-500"
+                    style={{ width: `${checklist.percent}%` }}
+                  />
+                </div>
+
+                <p className="dash-hero-muted shrink-0 text-sm font-bold tabular-nums">
+                  {checklist.completed} of {checklist.entries.length} ready
+                </p>
+              </div>
             </div>
           </header>
         </>
@@ -1689,19 +1701,19 @@ export default function ErrandForm({
       {!editable ? (
         <div
           role="status"
-          className="flex items-start gap-3 rounded-r-2xl border-l-4 border-amber-400 bg-amber-50 p-4 sm:p-5"
+          className="flex items-start gap-3 rounded-r-2xl border-l-4 border-[var(--erander-warning)] bg-[var(--erander-warning-soft)] p-4 sm:p-5"
         >
           <AlertCircle
             size={20}
-            className="mt-0.5 shrink-0 text-amber-700"
+            className="mt-0.5 shrink-0 text-[var(--erander-warning)]"
             aria-hidden="true"
           />
 
           <div>
-            <h2 className="font-extrabold text-amber-950">
+            <h2 className="font-extrabold text-[var(--erander-warning-text)]">
               This errand can no longer be edited
             </h2>
-            <p className="mt-1 text-sm leading-6 text-amber-900">
+            <p className="mt-1 text-sm leading-6 text-[var(--erander-warning-text)]">
               {lockedMessage ||
                 "Requests can only be edited before they are funded. The details below are shown for reference."}
             </p>
@@ -1823,19 +1835,18 @@ export default function ErrandForm({
                           const fieldId = `category-detail-${field.name}`;
                           const fieldError = errors[`category_${field.name}`];
 
-                          if (field.type === "checkbox") {
-                            return (
-                              <Switch
-                                key={field.name}
-                                className="sm:col-span-2"
-                                label={field.label}
-                                checked={categoryDetails[field.name] === true}
-                                onChange={(checked) =>
-                                  updateCategoryDetail(field.name, checked)
-                                }
-                              />
-                            );
-                          }
+                          // category detail checkbox field
+if (field.type === "checkbox") {
+  return (
+    <Toggle
+      key={field.name}
+      className="sm:col-span-2"
+      label={field.label}
+      checked={categoryDetails[field.name] === true}
+      onChange={(checked) => updateCategoryDetail(field.name, checked)}
+    />
+  );
+}
 
                           if (field.multiline) {
                             return (
@@ -2154,27 +2165,27 @@ export default function ErrandForm({
 
                       {!businessMode ? (
                         <div className="mt-6 space-y-3 border-t border-line pt-5">
-                          <Switch
-                            label="Save this address to my profile"
-                            description="Reuse it for future errands."
-                            checked={saveAddress}
-                            onChange={(checked) => {
-                              setSaveAddress(checked);
-                              if (!checked) setMakeDefaultAddress(false);
-                              clearErrorsFor("destination", "form");
-                            }}
-                          />
+<Toggle
+  label="Save this address to my profile"
+  description="Reuse it for future errands."
+  checked={saveAddress}
+  onChange={(checked) => {
+    setSaveAddress(checked);
+    if (!checked) setMakeDefaultAddress(false);
+    clearErrorsFor("destination", "form");
+  }}
+/>
 
                           <Reveal show={saveAddress}>
-                            <Switch
-                              label="Make this my default address"
-                              description="Preselect it for future requests."
-                              checked={makeDefaultAddress}
-                              onChange={(checked) => {
-                                setMakeDefaultAddress(checked);
-                                clearErrorsFor("destination", "form");
-                              }}
-                            />
+<Toggle
+  label="Make this my default address"
+  description="Preselect it for future requests."
+  checked={makeDefaultAddress}
+  onChange={(checked) => {
+    setMakeDefaultAddress(checked);
+    clearErrorsFor("destination", "form");
+  }}
+/>
                           </Reveal>
                         </div>
                       ) : null}
@@ -2270,7 +2281,7 @@ export default function ErrandForm({
                                   type="button"
                                   onClick={() => removeItem(index)}
                                   aria-label={`Remove item ${index + 1}`}
-                                  className="flex h-9 w-9 items-center justify-center rounded-full text-rose-600 transition hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                                  className="flex h-9 w-9 items-center justify-center rounded-full text-rose-600 transition hover:bg-[var(--erander-danger-soft)] focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                                 >
                                   <Trash2 size={16} aria-hidden="true" />
                                 </button>
@@ -2601,20 +2612,14 @@ export default function ErrandForm({
                 </FormField>
               </div>
 
-              <div className="mt-6 rounded-2xl border border-line bg-surface-white p-4">
-                <label className="flex cursor-pointer items-start gap-3">
-                  <input
-                    type="checkbox"
-                    checked={form.listed_publicly !== false}
-                    onChange={(event) => updateField("listed_publicly", event.target.checked)}
-                    className="mt-1 h-4 w-4 rounded border-line text-brand-green focus:ring-brand-green"
-                  />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-bold text-content">List this errand publicly</span>
-                    <span className="mt-1 block text-xs leading-5 text-content-muted">When enabled, eligible eranders can discover this errand in public listings. Turn it off to keep it private and use invitations instead.</span>
-                  </span>
-                </label>
-              </div>
+<div className="mt-6">
+  <Toggle
+    label="List this errand publicly"
+    description="When enabled, eligible eranders can discover this errand in public listings. Turn it off to keep it private and use invitations instead."
+    checked={form.listed_publicly !== false}
+    onChange={(checked) => updateField("listed_publicly", checked)}
+  />
+</div>
 
               <div className="mt-6">
                 <FormField
@@ -2641,7 +2646,7 @@ export default function ErrandForm({
                       </button>
                     ))}
 
-                    <input
+                       <input
                       id="max-offers"
                       type="text"
                       inputMode="numeric"
@@ -2767,7 +2772,7 @@ export default function ErrandForm({
           {errors.form ? (
             <div
               role="alert"
-              className="mt-5 rounded-r-2xl border-l-4 border-rose-500 bg-rose-50 p-4 text-sm font-medium text-rose-900"
+              className="mt-5 rounded-r-2xl border-l-4 border-[var(--erander-danger)] bg-[var(--erander-danger-soft)] p-4 text-sm font-medium text-[var(--erander-danger-text)]"
             >
               {errors.form}
             </div>
@@ -2861,14 +2866,14 @@ export default function ErrandForm({
         }
       >
         <div className="space-y-5 pb-1">
-          <div className="rounded-3xl bg-[var(--erander-brand)] p-5 text-content-inverse sm:p-6">
-            <p className="text-xs font-semibold text-[var(--erander-inverse-70)]">
+          <div className="dash-hero rounded-3xl p-5 sm:p-6">
+            <p className="dash-hero-muted text-xs font-semibold">
               Estimated total budget
             </p>
             <p className="mt-1 break-words text-3xl font-extrabold tracking-tight tabular-nums sm:text-4xl">
               {formatCurrency(estimatedTotal, currency)}
             </p>
-            <p className="mt-2 text-xs leading-5 text-[var(--erander-inverse-70)]">
+            <p className="dash-hero-muted mt-2 text-xs leading-5">
               An estimate only. It does not authorise payment.
             </p>
           </div>
@@ -3007,7 +3012,7 @@ export default function ErrandForm({
           {errors.form ? (
             <p
               role="alert"
-              className="rounded-r-2xl border-l-4 border-rose-500 bg-rose-50 p-4 text-sm font-medium text-rose-900"
+              className="rounded-r-2xl border-l-4 border-[var(--erander-danger)] bg-[var(--erander-danger-soft)] p-4 text-sm font-medium text-[var(--erander-danger-text)]"
             >
               {errors.form}
             </p>

@@ -815,7 +815,7 @@ export async function respondToNegotiation(req, res) {
     }
 
     // action === "accept"
-    if (isSameNegotiatingParty(offer, viewerRole)) {
+    if (isSameNegotiatingParty(offer, viewerRole) && !(viewerRole === "customer" && offer.erander_accepted_at)) {
       throw new NegotiationError(
         "Your side sent the latest proposal. The other party must accept or revise it.",
         409
@@ -838,6 +838,23 @@ export async function respondToNegotiation(req, res) {
         "This errand is no longer available for agreement confirmation.",
         409
       );
+    }
+
+    // An erander accepting a counter only confirms the terms; the customer assigns.
+    if (viewerRole === "erander") {
+      await client.query(`UPDATE public.erand_offers SET erander_accepted_at=NOW(), updated_at=NOW() WHERE id=$1`, [offerId]);
+      await client.query("COMMIT");
+      notifyOtherNegotiatingParty(offer, viewerRole, {
+        type: "offer_updated",
+        title: "Your counter was accepted",
+        body: "The erander agreed to your terms. You can now assign the errand.",
+        actionUrl: "/dashboard/erands",
+        entityType: "erand",
+        entityId: errand.id,
+        data: { offerId },
+        dedupeKey: `counter_accepted:${offerId}:${Date.now()}`,
+      });
+      return res.json({ success: true, message: "Accepted. The customer can now assign the errand to you.", data: { offerId, errandId: errand.id, status: "pending" } });
     }
 
     superseded = await finalizeAgreement(client, offer, errand);

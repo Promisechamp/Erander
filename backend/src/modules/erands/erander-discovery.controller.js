@@ -132,7 +132,17 @@ export async function listAvailableErrandersForCustomer(req, res) {
     const result = await db.query(
       `SELECT
          p.id AS erander_id, p.first_name, p.last_name, p.other_names,
-         p.display_name, p.avatar_url, p.created_at AS member_since,
+         p.display_name, p.avatar_url, p.created_at AS member_since, p.last_seen_at,
+         (SELECT ROUND(AVG(r.rating)::numeric, 1) FROM public.user_reviews r WHERE r.reviewee_id = p.id AND r.reviewee_role = 'erander') AS rating,
+         (SELECT COUNT(*)::int FROM public.user_reviews r WHERE r.reviewee_id = p.id AND r.reviewee_role = 'erander') AS review_count,
+         (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (t.created_at - t.prev_at)) / 60)
+            FROM (SELECT sender_id, created_at,
+                         LAG(sender_id) OVER w AS prev_sender, LAG(created_at) OVER w AS prev_at
+                    FROM public.erand_chat_messages
+                   WHERE created_at > now() - interval '90 days'
+                     AND chat_id IN (SELECT chat_id FROM public.erand_chat_messages WHERE sender_id = p.id)
+                  WINDOW w AS (PARTITION BY chat_id ORDER BY created_at)) t
+           WHERE t.sender_id = p.id AND t.prev_sender <> p.id) AS reply_minutes,
          dp.timezone, dp.timezone_confirmed, dp.location_last_confirmed_at, dp.response_reliability_score,
          dp.discovery_suspended_until,
          COALESCE((SELECT jsonb_agg(jsonb_build_object('category', sc.category) ORDER BY sc.category)
@@ -198,6 +208,10 @@ export async function listAvailableErrandersForCustomer(req, res) {
         location_last_confirmed_at: row.location_last_confirmed_at,
         location_is_recent: Boolean(locationFresh),
         is_favorite: row.is_favorite,
+        rating: row.rating === null ? null : Number(row.rating),
+        review_count: row.review_count,
+        reply_minutes: row.reply_minutes === null ? null : Math.round(row.reply_minutes),
+        last_seen_at: row.last_seen_at,
         _rank: rankScore,
       };
     }).sort((a, b) => b._rank - a._rank || String(a.name).localeCompare(String(b.name)));

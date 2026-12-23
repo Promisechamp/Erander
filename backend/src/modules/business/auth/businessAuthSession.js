@@ -3,7 +3,7 @@ import { env } from "../../../config/env.js";
 const cookieOptions = {
   httpOnly: true,
   secure: env.nodeEnv === "production",
-  sameSite: "strict",
+  sameSite: env.nodeEnv === "production" ? "none" : "lax",
   path: "/api/v1",
 };
 

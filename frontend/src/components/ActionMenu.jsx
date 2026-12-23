@@ -369,43 +369,38 @@ export default function ActionMenu({
     }
     return cleaned;
   }, [items]);
-		
-		
-		const hasBusyItems = normalizedItems.some(
-     (item) => !item.divider && isItemLoading(item)
+
+  const hasBusyItems = normalizedItems.some(
+    (item) => !item.divider && isItemLoading(item)
   );
 
   const busyRef = useRef(false);
-    busyRef.current = hasBusyItems;
-		
-		
+  busyRef.current = hasBusyItems;
 
   const hasActionableItems = useMemo(
     () =>
       normalizedItems.some(
-        (item) => !item.divider && (isItemLoading(item) || !isItemDisabled(item))
+        (item) =>
+          !item.divider &&
+          (Boolean(item.render) || isItemLoading(item) || !isItemDisabled(item))
       ),
     [normalizedItems]
   );
 
-		
-		
   const setMenuOpen = useCallback(
-  (nextOpen, { force = false } = {}) => {
-    if (!nextOpen && busyRef.current && !force) return;
+    (nextOpen, { force = false } = {}) => {
+      if (!nextOpen && busyRef.current && !force) return;
 
-    if (!isControlled) setInternalOpen(nextOpen);
-    onOpenChange?.(nextOpen);
+      if (!isControlled) setInternalOpen(nextOpen);
+      onOpenChange?.(nextOpen);
 
-    if (!nextOpen) {
-      setPositionReady(false);
-      setPosition(null);
-    }
-  },
-  [isControlled, onOpenChange]
-);
-
-
+      if (!nextOpen) {
+        setPositionReady(false);
+        setPosition(null);
+      }
+    },
+    [isControlled, onOpenChange]
+  );
 
   useEffect(() => {
     if (open && (hidden || disabled || !hasActionableItems)) {
@@ -630,23 +625,20 @@ export default function ActionMenu({
   // -------------------------------------------------------
 
   const handleItemSelect = async (item, event) => {
-  if (isItemDisabled(item)) return;
+    if (isItemDisabled(item)) return;
 
-  const shouldClose = item.closeOnSelect ?? closeOnSelect;
+    const shouldClose = item.closeOnSelect ?? closeOnSelect;
 
-  try {
-    await item.onClick?.(event);
+    try {
+      await item.onClick?.(event);
 
-    if (shouldClose) {
-      setMenuOpen(false, { force: true });
+      if (shouldClose) {
+        setMenuOpen(false, { force: true });
+      }
+    } catch (error) {
+      console.error("Action menu item failed:", error);
     }
-  } catch (error) {
-    console.error("Action menu item failed:", error);
-  }
-};
-
-
-
+  };
 
   // -------------------------------------------------------
   // Animation variants
@@ -691,6 +683,20 @@ export default function ActionMenu({
           role="separator"
           className={cn("mx-2 my-1 border-t border-line-soft", item.className)}
         />
+      );
+    }
+
+    const CustomRender = item.render;
+    if (typeof CustomRender === "function" || React.isValidElement(CustomRender)) {
+      return (
+        <div
+          key={item.id ?? item.key ?? `custom-${index}`}
+          role="none"
+          className={cn("px-1.5 py-1", item.className)}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          {typeof CustomRender === "function" ? CustomRender() : CustomRender}
+        </div>
       );
     }
 
@@ -893,8 +899,6 @@ export default function ActionMenu({
   // Menu
   // -------------------------------------------------------
 
-  // Compute the resolved height values in one place so the wrapper and the
-  // scrolling inner region always agree.
   const resolvedMaxHeight =
     typeof maxHeight === "number" && maxHeight > 0
       ? Math.min(maxHeight, position?.maxHeight ?? maxHeight)
@@ -936,22 +940,19 @@ export default function ActionMenu({
             transformOrigin: "center center",
           }}
           className={cn(
-            // Outer shell is a flex column so the scroll region can
-            // fill any remaining space when minHeight is used.
             "flex flex-col",
             "rounded-2xl border border-line bg-surface-white p-1.5",
-            "shadow-[var(--shadow-erander-pop)]",
+            "shadow-erander-pop",
             menuClassName
           )}
         >
           <div
-            className={cn(
-              // Scrollable region. The flex parent lets this grow to
-              // fill the min-height, and shrink when max-height is hit.
-              "min-h-0 flex-1 overflow-y-auto overscroll-contain",
-              "[scrollbar-width:thin]"
-            )}
-          >
+  className={cn(
+    "min-h-0 flex-1 overflow-y-auto overscroll-contain",
+    "[scrollbar-width:none]",
+    "[&::-webkit-scrollbar]:hidden"
+  )}
+>
             {normalizedItems.length > 0 ? (
               normalizedItems.map(renderMenuItem)
             ) : (

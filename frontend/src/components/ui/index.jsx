@@ -1,3 +1,4 @@
+import Checkbox from "@/components/Checkbox";
 import { Children, forwardRef } from "react";
 import Select from "@/components/Select";
 import {
@@ -393,37 +394,13 @@ export function CheckRow({ checked, onChange, disabled, children, description, c
         className
       )}
     >
-      <input
-        type="checkbox"
+      <Checkbox
         checked={!!checked}
         disabled={disabled}
         onChange={(event) => onChange?.(event.target.checked)}
-        className="peer sr-only"
+        className="mt-px"
       />
 
-      <span
-        aria-hidden="true"
-        className={cn(
-          "mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border-[1.5px] bg-surface-white transition-all duration-150",
-          "border-line-strong group-hover:border-action",
-          "peer-checked:border-action peer-checked:bg-action",
-          "peer-focus-visible:[box-shadow:var(--ring-action)]",
-          "[&>svg]:scale-50 [&>svg]:opacity-0 peer-checked:[&>svg]:scale-100 peer-checked:[&>svg]:opacity-100",
-          disabled && "group-hover:border-line-strong"
-        )}
-      >
-        <svg
-          viewBox="0 0 16 16"
-          className="h-3 w-3 text-content-inverse transition-all duration-150"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M3.5 8.5l3 3 6-6.5" />
-        </svg>
-      </span>
 
       <span className="min-w-0 select-none leading-5">
         <span className="block">{children}</span>

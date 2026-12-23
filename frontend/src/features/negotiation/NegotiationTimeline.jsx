@@ -139,7 +139,7 @@ function Entry({ entry, index, previous, isAccepted, isLatest, currency, offer, 
  *   viewerRole        "customer" | "erander" — the side reading the page (shown as "You")
  *   counterpartName   display name of the other side
  */
-export default function NegotiationTimeline({ offer, currency = "NGN", viewerRole = "customer", counterpartName }) {
+export default function NegotiationTimeline({ offer, currency = "USD", viewerRole = "customer", counterpartName }) {
   const entries = getNegotiationEntries(offer);
   const accepted = offerStatusOf(offer) === "accepted";
 

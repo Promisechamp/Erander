@@ -9,7 +9,6 @@ import ErrandStats from "@/components/data-table/ErrandStats";
 import RecordsTable from "@/components/data-table/RecordsTable";
 import RecordsCards from "@/components/data-table/RecordsCards";
 import RecordsToolbar, { DEFAULT_CARD_COLUMNS } from "@/components/data-table/RecordsToolbar";
-import RecordsExport from "@/components/data-table/RecordsExport";
 import RecordsPagination from "@/components/data-table/RecordsPagination";
 import TextDialog from "@/components/data-table/TextDialog";
 import { SkeletonCards, SkeletonRows } from "@/components/data-table/RecordsUi";
@@ -40,11 +39,6 @@ function needsAction(row) {
   );
 }
 
-/**
- * Power-user view of the errands list: sortable columns, column picker, saved
- * view preferences, per-column filters, bulk selection and CSV/Excel export.
- * Used by every workspace; the page passes data and actions in.
- */
 export default function ErrandsTableView({
   errands,
   loading,
@@ -60,10 +54,7 @@ export default function ErrandsTableView({
 
   const prefs = useViewPrefs(scope, "errands");
   const { dense, hiddenColumns, cardFields: savedCardFields, cardColumns } = prefs;
-  // The page-level Cards | List | Table switch owns the layout. This component
-  // is only ever the Table, so it must not fall back to a saved "cards" view.
   const view = "table";
-
 
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -182,144 +173,144 @@ export default function ErrandsTableView({
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        <RecordsExport
-          selectedRows={selectedRows}
-          columns={ERRAND_COLUMNS}
-          toRow={toExportRow}
-          section={scope}
-          dataset="errands"
-          noun="errands"
-          disabled={loading}
-        />
-      </div>
-
-    <ErrandStats
-      rows={errands}
-      visibleRows={filtered}
-      loading={loading}
-      status={status}
-      hasFilters={hasFilters}
-      onFilterStatus={pickStatus}
-    />
-
-    <section className="overflow-hidden rounded-2xl border border-line bg-surface-white" aria-labelledby="requests-title">
-      <RecordsToolbar
-        title={<span id="requests-title">Your requests</span>}
-        subtitle={loading ? "Loading your errands" : `${filtered.length} of ${errands.length} errand${errands.length === 1 ? "" : "s"}${selectedIds.length ? ` · ${selectedIds.length} selected` : ""}`}
-        searchInput={searchInput}
-        onSearchInput={setSearchInput}
-        searchRef={searchRef}
-        searchPlaceholder="Search title, reference, item or location"
-        statusLabel="All statuses"
-        statusOptions={statusOptions}
+      <ErrandStats
+        rows={errands}
+        visibleRows={filtered}
+        loading={loading}
         status={status}
-        onStatus={pickStatus}
-        search={search}
         hasFilters={hasFilters}
-        onClearFilters={clearFilters}
-        showViewSwitch={showViewSwitch}
-        view={view}
-        onView={(next) => { if (next === "cards") onSwitchToCards?.(); }}
-        dense={dense}
-        onDense={prefs.setDense}
-        columns={ERRAND_COLUMNS}
-        hiddenColumns={hiddenColumns}
-        onToggleColumn={toggleColumn}
-        onShowAllColumns={() => prefs.setHiddenColumns([])}
-        cardFields={cardFields}
-        onToggleCardField={toggleCardField}
-        onResetCardFields={() => prefs.setCardFields(null)}
-        sortKey={sortKey}
-        sortDir={sortDir}
-        onSort={handleSort}
-        onClearSort={() => { setSortKey(""); setSortDir("desc"); }}
-        onResetView={resetView}
-        cardColumnsByBreakpoint={cardColumns || DEFAULT_CARD_COLUMNS}
-        onCardColumnsByBreakpointChange={prefs.setCardColumns}
+        onFilterStatus={pickStatus}
       />
 
-      {loading ? (
-        view === "cards" ? <SkeletonCards /> : <SkeletonRows />
-      ) : !visible.length ? (
-        <div className="px-6 py-16 text-center">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-muted text-content-muted"><ClipboardList size={20} /></span>
-          <h3 className="mt-4 text-sm font-extrabold text-content">{hasFilters ? "No errands match" : "No errands yet"}</h3>
-          <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-content-muted">{hasFilters ? "Clear the search or pick a different status." : "Post your first request and eranders will send offers."}</p>
-          {hasFilters
-            ? <button type="button" onClick={clearFilters} className={`${BTN_GHOST} mt-4`}>Clear filters</button>
-            : canCreate && <button type="button" onClick={onCreate} className={`${BTN_NAVY} mt-4`}><Plus size={14} aria-hidden="true" />Create errand</button>}
-        </div>
-      ) : view === "cards" ? (
-        <RecordsCards
-          rows={visible}
-          fields={cardFields}
-          section="errands"
-          selectedIds={selectedIds}
-          onToggleRow={toggleRow}
-          onOpen={onOpen}
-          cardColumnsByBreakpoint={cardColumns || DEFAULT_CARD_COLUMNS}
-          renderCell={renderCell}
-          getTitle={titleOf}
-          getSubtitle={(row) => [row.reference_code, humanize(row.category || "other")].filter(Boolean).join(" · ")}
-          getPerson={() => null}
-          renderBadge={(row) => renderCell(row, "status")}
-          renderActions={(row) => (
-            <ActionMenu
-              items={getMenuItems(row)}
-              ariaLabel={`Actions for ${titleOf(row)}`}
-              align="top-right"
-              placement="top"
-              menuWidth={250}
-																		minHeight={180} maxHeight={360} 
-            />
-          )}
-          openLabel="Open errand"
-        />
-      ) : (
-        <RecordsTable
-          rows={visible}
-          columns={columns}
-          section="errands"
+      <section className="overflow-hidden rounded-2xl border border-line bg-surface-white" aria-labelledby="requests-title">
+        <RecordsToolbar
+          title={<span id="requests-title">Your requests</span>}
+          subtitle={loading ? "Loading your errands" : `${filtered.length} of ${errands.length} errand${errands.length === 1 ? "" : "s"}${selectedIds.length ? ` · ${selectedIds.length} selected` : ""}`}
+          searchInput={searchInput}
+          onSearchInput={setSearchInput}
+          searchRef={searchRef}
+          searchPlaceholder="Search title, reference, item or location"
+          statusLabel="All statuses"
+          statusOptions={statusOptions}
+          status={status}
+          onStatus={pickStatus}
+          search={search}
+          hasFilters={hasFilters}
+          onClearFilters={clearFilters}
+          showViewSwitch={showViewSwitch}
+          view={view}
+          onView={(next) => { if (next === "cards") onSwitchToCards?.(); }}
           dense={dense}
-          selectedIds={selectedIds}
-          allSelected={allSelected}
-          onToggleRow={toggleRow}
-          onToggleAll={toggleAll}
+          onDense={prefs.setDense}
+          columns={ERRAND_COLUMNS}
+          hiddenColumns={hiddenColumns}
+          onToggleColumn={toggleColumn}
+          onShowAllColumns={() => prefs.setHiddenColumns([])}
+          cardFields={cardFields}
+          onToggleCardField={toggleCardField}
+          onResetCardFields={() => prefs.setCardFields(null)}
           sortKey={sortKey}
           sortDir={sortDir}
           onSort={handleSort}
-          onOpen={onOpen}
-          columnFilters={columnFilters}
-          renderCell={renderCell}
-          getRowTitleText={titleOf}
-          renderRowEnd={(row) => (
-            <ActionMenu
-              items={getMenuItems(row)}
-              ariaLabel={`Actions for ${titleOf(row)}`}
-              align="top-right"
-              placement="top"
-              menuWidth={250}
-																		minHeight={180} maxHeight={360} 
-            />
-          )}
-          rowEndLabel="Actions"
-        />
-      )}
+          onClearSort={() => { setSortKey(""); setSortDir("desc"); }}
+          onResetView={resetView}
+          cardColumnsByBreakpoint={cardColumns || DEFAULT_CARD_COLUMNS}
+          onCardColumnsByBreakpointChange={prefs.setCardColumns}
 
-      {!loading && (
-        <RecordsPagination
-          page={currentPage}
-          pageSize={pageSize}
-          total={filtered.length}
-          count={visible.length}
-          noun="errands"
-          emptyLabel="No errands"
-          onPageChange={setPage}
-          onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+          /* Export — forwarded to RecordsToolbar's internal RecordsExport */
+          exportSelectedRows={selectedRows}
+          exportRowsData={visible}
+          exportPage={currentPage}
+          exportColumns={ERRAND_COLUMNS}
+          exportSection={scope}
+          exportDataset="errands"
+          exportNoun="errands"
+          exportDisabled={loading}
         />
-      )}
-    </section>
+
+        {loading ? (
+          view === "cards" ? <SkeletonCards /> : <SkeletonRows />
+        ) : !visible.length ? (
+          <div className="px-6 py-16 text-center">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-muted text-content-muted"><ClipboardList size={20} /></span>
+            <h3 className="mt-4 text-sm font-extrabold text-content">{hasFilters ? "No errands match" : "No errands yet"}</h3>
+            <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-content-muted">{hasFilters ? "Clear the search or pick a different status." : "Post your first request and eranders will send offers."}</p>
+            {hasFilters
+              ? <button type="button" onClick={clearFilters} className={`${BTN_GHOST} mt-4`}>Clear filters</button>
+              : canCreate && <button type="button" onClick={onCreate} className={`${BTN_NAVY} mt-4`}><Plus size={14} aria-hidden="true" />Create errand</button>}
+          </div>
+        ) : view === "cards" ? (
+          <RecordsCards
+            rows={visible}
+            fields={cardFields}
+            section="errands"
+            selectedIds={selectedIds}
+            onToggleRow={toggleRow}
+            onOpen={onOpen}
+            cardColumnsByBreakpoint={cardColumns || DEFAULT_CARD_COLUMNS}
+            renderCell={renderCell}
+            getTitle={titleOf}
+            getSubtitle={(row) => [row.reference_code, humanize(row.category || "other")].filter(Boolean).join(" · ")}
+            getPerson={() => null}
+            renderBadge={(row) => renderCell(row, "status")}
+            renderActions={(row) => (
+              <ActionMenu
+                items={getMenuItems(row)}
+                ariaLabel={`Actions for ${titleOf(row)}`}
+                align="top-right"
+                placement="top"
+                menuWidth={250}
+                minHeight={180}
+                maxHeight={360}
+              />
+            )}
+            openLabel="Open errand"
+          />
+        ) : (
+          <RecordsTable
+            rows={visible}
+            columns={columns}
+            section="errands"
+            dense={dense}
+            selectedIds={selectedIds}
+            allSelected={allSelected}
+            onToggleRow={toggleRow}
+            onToggleAll={toggleAll}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onSort={handleSort}
+            onOpen={onOpen}
+            columnFilters={columnFilters}
+            renderCell={renderCell}
+            getRowTitleText={titleOf}
+            renderRowEnd={(row) => (
+              <ActionMenu
+                items={getMenuItems(row)}
+                ariaLabel={`Actions for ${titleOf(row)}`}
+                align="top-right"
+                placement="top"
+                menuWidth={250}
+                minHeight={180}
+                maxHeight={360}
+              />
+            )}
+            rowEndLabel="Actions"
+          />
+        )}
+
+        {!loading && (
+          <RecordsPagination
+            page={currentPage}
+            pageSize={pageSize}
+            total={filtered.length}
+            count={visible.length}
+            noun="errands"
+            emptyLabel="No errands"
+            onPageChange={setPage}
+            onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+          />
+        )}
+      </section>
 
       <TextDialog data={textDialog} onClose={() => setTextDialog(null)} />
     </div>

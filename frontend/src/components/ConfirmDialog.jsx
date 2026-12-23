@@ -30,7 +30,7 @@ export function ConfirmDialog({
       resizable={false}
       showEscHint={false}
       footer={
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className="flex flex-1 gap-2 sm:flex-row sm:justify-end">
           <Btn variant="secondary" disabled={loading} onClick={onClose}>{cancelLabel}</Btn>
           <Btn variant={danger ? "danger" : "primary"} loading={loading} onClick={onConfirm}>{confirmLabel}</Btn>
         </div>

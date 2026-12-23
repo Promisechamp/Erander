@@ -6,10 +6,12 @@ import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   Clock3,
   Hourglass,
   MessageCircle,
+  Pencil,
   RefreshCw,
   Send,
   ShieldCheck,
@@ -20,13 +22,23 @@ import {
 
 import { useChat } from "@/contexts/ChatContext";
 import Modal from "@/components/Modal";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import SecurityDepositFundingModal from "@/components/SecurityDepositFundingModal";
 
 import { getErrandById } from "@/services/errands/errandsApi";
-import { getMyErandOffers, acceptErandOffer, respondToOfferNegotiation } from "@/services/offers/offersApi";
+import {
+  getMyErandOffers,
+  respondToOfferNegotiation,
+} from "@/services/offers/offersApi";
 import { getLatestNegotiationProposerRole } from "@/features/offers/negotiationUtils";
-import { NegotiationHistoryTab, getNegotiationRoundCount } from "@/features/negotiation";
-import { submitUserReview, getMyErrandReview } from "@/services/profiles/profilesApi";
+import {
+  NegotiationHistoryTab,
+  getNegotiationRoundCount,
+} from "@/features/negotiation";
+import {
+  submitUserReview,
+  getMyErrandReview,
+} from "@/services/profiles/profilesApi";
 import {
   getErrandFundingSummary,
   getFundReleaseRequest,
@@ -100,7 +112,7 @@ function HowItWorks() {
   ];
 
   return (
-    <Card className="p-5">
+    <Card className="p-5 shadow-erander-pop">
       <h2 className="flex items-center gap-2.5 text-sm font-extrabold text-[var(--erander-text)]">
         <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--erander-action-soft)] text-[var(--erander-success-dark)]">
           <ShieldCheck size={17} aria-hidden="true" />
@@ -126,6 +138,182 @@ function HowItWorks() {
 }
 
 /* -------------------------------------------------------------------------- */
+/*                            NEGOTIATION SUMMARY                             */
+/* -------------------------------------------------------------------------- */
+
+function NegotiationSummary({ offer, currency, formatter }) {
+  if (!Array.isArray(offer?.negotiation_history) || offer.negotiation_history.length === 0) {
+    return null;
+  }
+
+  const items = Array.isArray(offer?.items) ? offer.items : [];
+  const feeRows = [
+    ["Service fee", offer.proposed_service_fee],
+    ["Delivery fee", offer.proposed_delivery_fee],
+    ["Other fees", offer.proposed_other_fees],
+    ["Item total", offer.proposed_item_total],
+    ["Agreed total", offer.proposed_total],
+  ];
+
+  return (
+    <motion.section
+      {...reveal(3)}
+      className="rounded-2xl border border-[var(--erander-info-border)] bg-[var(--erander-info-soft)] p-5 shadow-erander-pop"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--erander-info-text)]">
+          Negotiation · Version{" "}
+          {offer.negotiation_version || offer.negotiation_history.length}
+        </p>
+        <span className="rounded-full border border-[var(--erander-info-border)] bg-[var(--erander-surface)] px-2.5 py-0.5 text-[10px] font-bold text-[var(--erander-info-text)]">
+          {getLatestNegotiationProposerRole(offer) === "customer"
+            ? "Customer counter"
+            : "Awaiting customer"}
+        </span>
+      </div>
+
+      <h2 className="mt-1.5 text-base font-extrabold text-[var(--erander-text)]">
+        Latest proposed terms
+      </h2>
+
+      <p className="mt-1 text-xs leading-5 text-[var(--erander-text-muted)]">
+        {getLatestNegotiationProposerRole(offer) === "customer"
+          ? "The customer sent the latest proposal. Accept it or revise it and send it back."
+          : "Your latest proposal is with the customer for review."}
+      </p>
+
+      <div className="mt-4 space-y-2">
+        {items.map((item) => (
+          <div
+            key={item.erand_item_id || item.id}
+            className="flex justify-between gap-3 rounded-xl border border-[var(--erander-border-soft)] bg-[var(--erander-surface)] p-3 text-xs text-[var(--erander-text)]"
+          >
+            <span className="font-medium">
+              {item.item_name || "Errand item"} · Qty {item.proposed_quantity}
+            </span>
+            <strong className="tabular-nums">
+              {formatter(
+                Number(item.proposed_unit_price),
+                offer.currency_code || currency
+              )}
+            </strong>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+        {feeRows.map(([label, value], idx) => (
+          <div
+            key={label}
+            className={`rounded-xl border border-[var(--erander-border-soft)] bg-[var(--erander-surface)] p-3 ${
+              idx === feeRows.length - 1 ? "col-span-2 sm:col-span-1 border-[var(--erander-info-border)]" : ""
+            }`}
+          >
+            <p className="text-[10px] font-semibold text-[var(--erander-text-muted)]">
+              {label}
+            </p>
+            <p className="mt-1 font-extrabold tabular-nums text-[var(--erander-text)]">
+              {formatter(Number(value || 0), offer.currency_code || currency)}
+            </p>
+          </div>
+        ))}
+      </div>
+    </motion.section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                          CUSTOMER FEEDBACK PANEL                           */
+/* -------------------------------------------------------------------------- */
+
+function CustomerFeedbackPanel({
+  rating,
+  onRating,
+  feedback,
+  onFeedback,
+  saving,
+  submitted,
+  onSubmit,
+}) {
+  return (
+    <motion.section
+      {...reveal(5)}
+      className="rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-surface)] p-5 shadow-erander-pop"
+    >
+      <div className="flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-action-soft)] text-[var(--erander-success-dark)]">
+          <Star size={18} aria-hidden="true" />
+        </span>
+
+        <div>
+          <h2 className="text-base font-extrabold text-[var(--erander-text)]">
+            How was your experience with the customer?
+          </h2>
+
+          <p className="mt-1 text-xs leading-5 text-[var(--erander-text-muted)]">
+            Share a fair rating and feedback to help build trust across
+            ERANDER.
+          </p>
+        </div>
+      </div>
+
+      {submitted ? (
+        <p className="mt-4 rounded-xl bg-[var(--erander-success-soft)] p-3 text-sm font-bold text-[var(--erander-success-dark)]">
+          Your customer feedback has been submitted.
+        </p>
+      ) : (
+        <div className="mt-4 space-y-3">
+          <div className="flex items-center gap-1">
+            {[1, 2, 3, 4, 5].map((value) => {
+              const active = value <= rating;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => onRating(value)}
+                  aria-label={`${value} stars`}
+                  aria-pressed={active}
+                  className="rounded-lg p-1 transition hover:bg-[var(--erander-surface-muted)]"
+                  style={{
+                    color: active
+                      ? "var(--erander-warning)"
+                      : "var(--erander-text-subtle)",
+                  }}
+                >
+                  <Star size={24} fill={active ? "currentColor" : "none"} />
+                </button>
+              );
+            })}
+            <span className="ml-2 text-xs font-bold text-[var(--erander-text-muted)]">
+              {rating} / 5
+            </span>
+          </div>
+
+          <textarea
+            rows={3}
+            maxLength={2000}
+            value={feedback}
+            onChange={(event) => onFeedback(event.target.value)}
+            placeholder="Describe your experience with the customer (optional)"
+            className="w-full rounded-xl border border-[var(--erander-border)] bg-[var(--erander-surface-muted)] p-3 text-sm text-[var(--erander-text)] outline-none transition focus:border-[var(--erander-action)] focus:shadow-[var(--ring-action)]"
+          />
+
+          <div className="flex justify-end">
+            <ActionButton
+              variant="green"
+              loading={saving}
+              onClick={onSubmit}
+            >
+              Submit customer feedback
+            </ActionButton>
+          </div>
+        </div>
+      )}
+    </motion.section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /*                                    PAGE                                    */
 /* -------------------------------------------------------------------------- */
 
@@ -144,24 +332,30 @@ export default function OfferDetails({ onRaiseTicket }) {
   const [releaseLoading, setReleaseLoading] = useState(false);
   const [submittingRelease, setSubmittingRelease] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [acceptConfirmOpen, setAcceptConfirmOpen] = useState(false);
   const [securityDepositOpen, setSecurityDepositOpen] = useState(false);
   const verifiedSecurityReferences = useRef(new Set());
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
 
   const [tab, setTab] = useState("overview");
-		
-		const [supportOpen, setSupportOpen] = useState(false);
-  const [supportErrand, setSupportErrand] = useState(null);
-  const [reviewRating,setReviewRating]=useState(5);
-  const [reviewFeedback,setReviewFeedback]=useState("");
-  const [reviewSaving,setReviewSaving]=useState(false);
-  const [reviewSubmitted,setReviewSubmitted]=useState(false);
-  const [negotiationSaving,setNegotiationSaving]=useState(false);
-  const [revisionOpen,setRevisionOpen]=useState(false);
-  const [revisionItems,setRevisionItems]=useState([]);
-  const [revisionFees,setRevisionFees]=useState({service:"0",delivery:"0",other:"0",message:""});
 
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [supportErrand, setSupportErrand] = useState(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewFeedback, setReviewFeedback] = useState("");
+  const [reviewSaving, setReviewSaving] = useState(false);
+  const [reviewSubmitted, setReviewSubmitted] = useState(false);
+  const [negotiationSaving, setNegotiationSaving] = useState(false);
+  const [revisionOpen, setRevisionOpen] = useState(false);
+  const [revisionItems, setRevisionItems] = useState([]);
+  const [revisionFees, setRevisionFees] = useState({
+    service: "0",
+    delivery: "0",
+    other: "0",
+    message: "",
+  });
+  const [editLatestOpen, setEditLatestOpen] = useState(false);
 
   const loadErrand = useCallback(
     async ({ silent = false } = {}) => {
@@ -191,8 +385,7 @@ export default function OfferDetails({ onRaiseTicket }) {
           throw new Error("Your offer could not be found.");
         }
 
-        const errandId =
-          selectedOffer.erand_id || selectedOffer.errand?.id;
+        const errandId = selectedOffer.erand_id || selectedOffer.errand?.id;
 
         if (!errandId) {
           throw new Error(
@@ -210,12 +403,17 @@ export default function OfferDetails({ onRaiseTicket }) {
         setErrand(loadedErrand);
         setMyOffer(selectedOffer);
 
-        const isOfferAccepted = String(selectedOffer?.status || "").toLowerCase() === "accepted";
-        const [fundingResult, releaseResult, depositResult] = await Promise.allSettled([
-          getErrandFundingSummary(errandId),
-          getFundReleaseRequest(errandId),
-          isOfferAccepted ? getSecurityDepositFundingSummary(errandId) : Promise.resolve(null),
-        ]);
+        const isOfferAccepted =
+          String(selectedOffer?.status || "").toLowerCase() === "accepted";
+
+        const [fundingResult, releaseResult, depositResult] =
+          await Promise.allSettled([
+            getErrandFundingSummary(errandId),
+            getFundReleaseRequest(errandId),
+            isOfferAccepted
+              ? getSecurityDepositFundingSummary(errandId)
+              : Promise.resolve(null),
+          ]);
 
         setFunding(
           fundingResult.status === "fulfilled"
@@ -258,8 +456,7 @@ export default function OfferDetails({ onRaiseTicket }) {
       setRelease(unwrapReleaseResponse(result));
     } catch (refreshError) {
       toast.error(
-        refreshError?.message ||
-          "Unable to refresh the fund-release status."
+        refreshError?.message || "Unable to refresh the fund-release status."
       );
     } finally {
       setReleaseLoading(false);
@@ -270,23 +467,48 @@ export default function OfferDetails({ onRaiseTicket }) {
     loadErrand();
   }, [loadErrand]);
 
-  useEffect(()=>{
-    let active=true;
-    if(!errand?.id||String(errand.status||"").toLowerCase()!=="completed"){setReviewSubmitted(false);return undefined;}
-    getMyErrandReview(errand.id).then((result)=>{const review=result?.data?.review??null;if(active&&review){setReviewSubmitted(true);setReviewRating(Number(review.rating)||5);setReviewFeedback(review.feedback||"");}}).catch(()=>{});
-    return()=>{active=false;};
-  },[errand?.id,errand?.status]);
+  useEffect(() => {
+    let active = true;
+    if (
+      !errand?.id ||
+      String(errand.status || "").toLowerCase() !== "completed"
+    ) {
+      setReviewSubmitted(false);
+      return undefined;
+    }
+    getMyErrandReview(errand.id)
+      .then((result) => {
+        const review = result?.data?.review ?? null;
+        if (active && review) {
+          setReviewSubmitted(true);
+          setReviewRating(Number(review.rating) || 5);
+          setReviewFeedback(review.feedback || "");
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [errand?.id, errand?.status]);
 
   useEffect(() => {
     if (!myOffer) return;
-    const currentItems = Array.isArray(myOffer.items) ? myOffer.items : (Array.isArray(myOffer.offer_items) ? myOffer.offer_items : []);
-    setRevisionItems(currentItems.map((item) => ({
-      erand_item_id: item.erand_item_id || item.id,
-      item_name: item.item_name || "Errand item",
-      proposed_quantity: String(item.proposed_quantity ?? item.quantity ?? 1),
-      proposed_unit_price: String(item.proposed_unit_price ?? 0),
-      notes: item.notes || "",
-    })));
+    const currentItems = Array.isArray(myOffer.items)
+      ? myOffer.items
+      : Array.isArray(myOffer.offer_items)
+        ? myOffer.offer_items
+        : [];
+    setRevisionItems(
+      currentItems.map((item) => ({
+        erand_item_id: item.erand_item_id || item.id,
+        item_name: item.item_name || "Errand item",
+        proposed_quantity: String(
+          item.proposed_quantity ?? item.quantity ?? 1
+        ),
+        proposed_unit_price: String(item.proposed_unit_price ?? 0),
+        notes: item.notes || "",
+      }))
+    );
     setRevisionFees({
       service: String(myOffer.proposed_service_fee ?? 0),
       delivery: String(myOffer.proposed_delivery_fee ?? 0),
@@ -299,16 +521,19 @@ export default function OfferDetails({ onRaiseTicket }) {
     if (!myOffer?.id || negotiationSaving) return;
     setNegotiationSaving(true);
     try {
-      await acceptErandOffer(myOffer.id);
-      toast.success("You accepted the customer's latest proposal. The agreement is confirmed.");
+      await respondToOfferNegotiation(myOffer.id, { action: "accept" });
+      toast.success(
+        "Counter accepted. The customer can now assign the errand to you."
+      );
+      setAcceptConfirmOpen(false);
       await loadErrand({ silent: true });
-    } catch (e) { toast.error(e?.message || "Unable to accept the customer's proposal."); }
-    finally { setNegotiationSaving(false); }
+    } catch (e) {
+      toast.error(e?.message || "Unable to accept the customer's proposal.");
+    } finally {
+      setNegotiationSaving(false);
+    }
   };
 
-  const [editLatestOpen, setEditLatestOpen] = useState(false);
-
-  // Sends a new counter proposal (when the customer sent the latest one).
   const submitRevision = async (terms) => {
     if (!myOffer?.id || negotiationSaving) return;
     setNegotiationSaving(true);
@@ -317,11 +542,13 @@ export default function OfferDetails({ onRaiseTicket }) {
       toast.success("Your revised proposal has been sent to the customer.");
       setRevisionOpen(false);
       await loadErrand({ silent: true });
-    } catch (e) { toast.error(e?.message || "Unable to send your revised proposal."); }
-    finally { setNegotiationSaving(false); }
+    } catch (e) {
+      toast.error(e?.message || "Unable to send your revised proposal.");
+    } finally {
+      setNegotiationSaving(false);
+    }
   };
 
-  // Edits your own latest counter before the customer has replied.
   const submitLatestEdit = async (terms) => {
     if (!myOffer?.id || negotiationSaving) return;
     setNegotiationSaving(true);
@@ -330,35 +557,56 @@ export default function OfferDetails({ onRaiseTicket }) {
       toast.success("Your latest proposal was updated.");
       setEditLatestOpen(false);
       await loadErrand({ silent: true });
-    } catch (e) { toast.error(e?.message || "Unable to update your proposal."); }
-    finally { setNegotiationSaving(false); }
+    } catch (e) {
+      toast.error(e?.message || "Unable to update your proposal.");
+    } finally {
+      setNegotiationSaving(false);
+    }
   };
 
   const latestNegotiationProposerRole =
     getLatestNegotiationProposerRole(myOffer);
+
   const customerProposalAwaitingResponse = Boolean(
     myOffer?.status === "pending" && latestNegotiationProposerRole === "customer"
   );
 
   const canEditLatest = Boolean(
     myOffer?.status === "pending" &&
-    latestNegotiationProposerRole === "erander" &&
-    Array.isArray(myOffer?.negotiation_history) &&
-    myOffer.negotiation_history.length >= 2
+      latestNegotiationProposerRole === "erander" &&
+      Array.isArray(myOffer?.negotiation_history) &&
+      myOffer.negotiation_history.length >= 2
   );
 
-  const submitCustomerReview=async()=>{
-    if(!errand?.id||reviewSaving||reviewSubmitted)return;
+  const submitCustomerReview = async () => {
+    if (!errand?.id || reviewSaving || reviewSubmitted) return;
     setReviewSaving(true);
-    try{await submitUserReview({erand_id:errand.id,rating:reviewRating,feedback:reviewFeedback.trim()});setReviewSubmitted(true);toast.success("Thank you for sharing your experience with the customer.");}
-    catch(error){toast.error(error?.message||"Unable to submit your feedback.");}
-    finally{setReviewSaving(false);}
+    try {
+      await submitUserReview({
+        erand_id: errand.id,
+        rating: reviewRating,
+        feedback: reviewFeedback.trim(),
+      });
+      setReviewSubmitted(true);
+      toast.success(
+        "Thank you for sharing your experience with the customer."
+      );
+    } catch (error) {
+      toast.error(error?.message || "Unable to submit your feedback.");
+    } finally {
+      setReviewSaving(false);
+    }
   };
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const reference = params.get("security_deposit_reference");
-    if (!reference || !errand?.id || verifiedSecurityReferences.current.has(reference)) return;
+    if (
+      !reference ||
+      !errand?.id ||
+      verifiedSecurityReferences.current.has(reference)
+    )
+      return;
 
     verifiedSecurityReferences.current.add(reference);
     let active = true;
@@ -366,29 +614,53 @@ export default function OfferDetails({ onRaiseTicket }) {
     (async () => {
       try {
         toast.message("Verifying your security-deposit payment…");
-        const result = await verifySecurityDepositFunding({ erandId: errand.id, reference });
+        const result = await verifySecurityDepositFunding({
+          erandId: errand.id,
+          reference,
+        });
         if (!active) return;
         if (result?.secured) {
-          toast.success(result.message || "Your security deposit is secured.");
-          setSecurityDeposit((previous) => ({ ...(previous || {}), secured: true, securityDepositStatus: "secured" }));
+          toast.success(
+            result.message || "Your security deposit is secured."
+          );
+          setSecurityDeposit((previous) => ({
+            ...(previous || {}),
+            secured: true,
+            securityDepositStatus: "secured",
+          }));
           await loadErrand({ silent: true });
         } else {
-          toast.message(result.message || "Paystack has not confirmed the security-deposit payment yet.");
+          toast.message(
+            result.message ||
+              "Paystack has not confirmed the security-deposit payment yet."
+          );
         }
       } catch (verificationError) {
-        if (active) toast.error(verificationError?.message || "Unable to verify the security-deposit payment. You can retry from this errand.");
+        if (active)
+          toast.error(
+            verificationError?.message ||
+              "Unable to verify the security-deposit payment. You can retry from this errand."
+          );
       } finally {
         if (active) {
           params.delete("security_deposit_reference");
           params.delete("reference");
           params.delete("trxref");
           const query = params.toString();
-          window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+          window.history.replaceState(
+            {},
+            "",
+            `${window.location.pathname}${query ? `?${query}` : ""}${
+              window.location.hash
+            }`
+          );
         }
       }
     })();
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [errand?.id, loadErrand]);
 
   const submitRelease = async () => {
@@ -414,42 +686,33 @@ export default function OfferDetails({ onRaiseTicket }) {
       await refreshRelease();
     } catch (requestError) {
       toast.error(
-        requestError?.message ||
-          "Unable to submit the fund-release request."
+        requestError?.message || "Unable to submit the fund-release request."
       );
     } finally {
       setSubmittingRelease(false);
     }
   };
 
-  
-		
-		const handleRaiseTicket = useCallback(() => {
-  if (!errand?.id) {
-    toast.error("Errand details are still loading. Please try again.");
-    return;
-  }
+  const handleRaiseTicket = useCallback(() => {
+    if (!errand?.id) {
+      toast.error("Errand details are still loading. Please try again.");
+      return;
+    }
 
-  const ticketContext = {
-    errandId: errand.id,
-    errand,
-    //offer: acceptedOffer,
-				offer: myOffer,
-  };
+    const ticketContext = {
+      errandId: errand.id,
+      errand,
+      offer: myOffer,
+    };
 
-  if (typeof onRaiseTicket === "function") {
-    onRaiseTicket(ticketContext);
-    return;
-  }
+    if (typeof onRaiseTicket === "function") {
+      onRaiseTicket(ticketContext);
+      return;
+    }
 
-  setSupportErrand(errand);
-  setSupportOpen(true);
-}, [onRaiseTicket, errand, myOffer]);
-		
-		
-		
-		
-		
+    setSupportErrand(errand);
+    setSupportOpen(true);
+  }, [onRaiseTicket, errand, myOffer]);
 
   const handleCopy = async () => {
     await copyErrandId(errand);
@@ -462,7 +725,7 @@ export default function OfferDetails({ onRaiseTicket }) {
     errand?.currency_code ||
     myOffer?.currency_code ||
     funding?.currency ||
-    "NGN";
+    "USD";
 
   const originalItems = useMemo(
     () => (Array.isArray(errand?.items) ? errand.items : []),
@@ -479,16 +742,13 @@ export default function OfferDetails({ onRaiseTicket }) {
       originalItems.reduce(
         (total, item) =>
           total +
-          Number(item.quantity ?? 1) *
-            Number(item.estimated_unit_price ?? 0),
+          Number(item.quantity ?? 1) * Number(item.estimated_unit_price ?? 0),
         0
       ),
     [originalItems]
   );
 
   const customer = useMemo(() => {
-    // Business errands show the business; its public profile is more useful
-    // than the individual who created the errand.
     const business = errand?.business;
 
     if (business?.id && business?.name) {
@@ -532,10 +792,6 @@ export default function OfferDetails({ onRaiseTicket }) {
     [errand, release]
   );
 
-  /* ---------------------------------------------------------------------- */
-  /*                                LOADING                                 */
-  /* ---------------------------------------------------------------------- */
-
   if (loading) {
     return (
       <ErrandPage>
@@ -544,18 +800,11 @@ export default function OfferDetails({ onRaiseTicket }) {
     );
   }
 
-  /* ---------------------------------------------------------------------- */
-  /*                                  ERROR                                 */
-  /* ---------------------------------------------------------------------- */
-
   if (error && !errand) {
     return (
       <ErrandPage>
         <motion.div {...reveal(0)}>
-          <ErrandError
-            message={error}
-            onRetry={() => loadErrand()}
-          />
+          <ErrandError message={error} onRetry={() => loadErrand()} />
         </motion.div>
       </ErrandPage>
     );
@@ -563,29 +812,22 @@ export default function OfferDetails({ onRaiseTicket }) {
 
   if (!errand) return null;
 
-  /* ---------------------------------------------------------------------- */
-  /*                             DERIVED VALUES                             */
-  /* ---------------------------------------------------------------------- */
-
   const offerStatus = String(myOffer?.status || "").toLowerCase();
   const isAccepted = offerStatus === "accepted";
-
   const errandStatus = String(errand.status || "").toLowerCase();
 
   const releaseRequest = release?.request ?? null;
-  const releaseStatus = String(
-    releaseRequest?.status || ""
-  ).toLowerCase();
+  const releaseStatus = String(releaseRequest?.status || "").toLowerCase();
 
-  const securityDepositSecured = securityDeposit?.secured === true ||
+  const securityDepositSecured =
+    securityDeposit?.secured === true ||
     securityDeposit?.securityDepositStatus === "secured";
 
-  const canSecureErrand = isAccepted && !securityDepositSecured &&
+  const canSecureErrand =
+    isAccepted &&
+    !securityDepositSecured &&
     ["offer_selected", "awaiting_funding", "funded"].includes(errandStatus);
 
-  // A rejected request or failed transfer is terminal for that request, not
-  // for the errand. The erander may submit a fresh request while the errand
-  // remains funded and the required security deposit is still reserved.
   const retryableReleaseStatuses = ["rejected", "failed"];
   const canRetryRelease = retryableReleaseStatuses.includes(releaseStatus);
   const canRequestRelease =
@@ -629,10 +871,6 @@ export default function OfferDetails({ onRaiseTicket }) {
                   : isAccepted
                     ? "The customer accepted your offer. Secure your errand, then wait for customer funding."
                     : "Waiting for the customer to respond to your offer.";
-
-  /* ---------------------------------------------------------------------- */
-  /*                              NEXT STEP                                 */
-  /* ---------------------------------------------------------------------- */
 
   let nextStep = null;
 
@@ -690,29 +928,42 @@ export default function OfferDetails({ onRaiseTicket }) {
     const previousTransferFailed = releaseStatus === "failed";
 
     nextStep = {
-      icon: previousRequestWasRejected || previousTransferFailed ? RefreshCw : Wallet,
-      tone: previousRequestWasRejected || previousTransferFailed ? "attention" : "success",
+      icon:
+        previousRequestWasRejected || previousTransferFailed
+          ? RefreshCw
+          : Wallet,
+      tone:
+        previousRequestWasRejected || previousTransferFailed
+          ? "attention"
+          : "success",
       title: previousRequestWasRejected
         ? "Your release request was rejected"
         : previousTransferFailed
           ? "Your fund transfer failed"
           : "Request your execution funds",
       text: previousRequestWasRejected
-        ? releaseRequest?.decisionReason || releaseRequest?.decision_reason ||
+        ? releaseRequest?.decisionReason ||
+          releaseRequest?.decision_reason ||
           "Your previous request was not approved. Review the request history in the Payments tab, then submit a new request."
         : previousTransferFailed
-          ? releaseRequest?.failureReason || releaseRequest?.failure_reason ||
+          ? releaseRequest?.failureReason ||
+            releaseRequest?.failure_reason ||
             "The previous transfer did not complete. Review the request history in the Payments tab, then retry."
           : "This errand is funded and your security deposit is secured. Request release of the execution funds before starting the work. The request is reviewed before any transfer starts.",
       action: {
-        label: canRetryRelease ? "Retry fund release" : "Request fund release",
+        label: canRetryRelease
+          ? "Retry fund release"
+          : "Request fund release",
         icon: Send,
         busyLabel: "Submitting request",
         busy: submittingRelease,
         onClick: () => setConfirmOpen(true),
       },
     };
-  } else if (releaseRequest && ["pending", "approved", "processing"].includes(releaseStatus)) {
+  } else if (
+    releaseRequest &&
+    ["pending", "approved", "processing"].includes(releaseStatus)
+  ) {
     nextStep = {
       icon: Hourglass,
       tone: "attention",
@@ -745,7 +996,9 @@ export default function OfferDetails({ onRaiseTicket }) {
       title: "Waiting for the customer",
       text: "The customer hasn't responded to your offer yet.",
     };
-  } else if (["rejected", "withdrawn", "expired", "superseded"].includes(offerStatus)) {
+  } else if (
+    ["rejected", "withdrawn", "expired", "superseded"].includes(offerStatus)
+  ) {
     nextStep = {
       icon: XCircle,
       tone: "neutral",
@@ -756,35 +1009,25 @@ export default function OfferDetails({ onRaiseTicket }) {
       text: "It stays in your history. You can browse available errands to send a new offer.",
     };
   }
-  /* ---------------------------------------------------------------------- */
-  /*                              PAGE SUMMARY                              */
-  /* ---------------------------------------------------------------------- */
 
   const stats = [
     {
       label: isAccepted ? "Agreed total" : "Your offer",
       value:
         (isAccepted ? agreedTotal : proposedTotal) > 0
-          ? formatCurrency(
-              isAccepted ? agreedTotal : proposedTotal,
-              currency
-            )
+          ? formatCurrency(isAccepted ? agreedTotal : proposedTotal, currency)
           : "Not found",
     },
     {
       label: "Funded",
-      value: funding
-        ? formatCurrency(amountFunded, currency)
-        : "Unavailable",
+      value: funding ? formatCurrency(amountFunded, currency) : "Unavailable",
       progress: funding
         ? getFundedPercent(amountFunded, agreedTotal)
         : undefined,
     },
     {
       label: "Still to fund",
-      value: funding
-        ? formatCurrency(amountDue, currency)
-        : "Unavailable",
+      value: funding ? formatCurrency(amountDue, currency) : "Unavailable",
     },
     {
       label: "Fund release",
@@ -796,22 +1039,19 @@ export default function OfferDetails({ onRaiseTicket }) {
     },
   ];
 
-  const categoryWorkspaceTabLabel = ({
-    shopping: "Shopping details",
-    delivery: "Delivery details",
-    confidential: "Confidential details",
-    home_help: "Task details",
-    business_support: "Business details",
-  })[String(errand?.category || "").toLowerCase()] || "Errand details";
+  const categoryWorkspaceTabLabel =
+    {
+      shopping: "Shopping details",
+      delivery: "Delivery details",
+      confidential: "Confidential details",
+      home_help: "Task details",
+      business_support: "Business details",
+    }[String(errand?.category || "").toLowerCase()] || "Errand details";
 
   const tabs = [
     { value: "overview", label: "Overview" },
     { value: "task", label: categoryWorkspaceTabLabel },
-    {
-      value: "items",
-      label: "Items",
-      count: originalItems.length,
-    },
+    { value: "items", label: "Items", count: originalItems.length },
     { value: "proposal", label: "Your offer" },
     {
       value: "negotiation",
@@ -819,16 +1059,8 @@ export default function OfferDetails({ onRaiseTicket }) {
       count: myOffer ? getNegotiationRoundCount(myOffer) || undefined : undefined,
     },
     { value: "payments", label: "Payments" },
-    {
-      value: "activity",
-      label: "Activity",
-      count: activity.length,
-    },
+    { value: "activity", label: "Activity", count: activity.length },
   ];
-
-  /* ---------------------------------------------------------------------- */
-  /*                                 SIDEBAR                                */
-  /* ---------------------------------------------------------------------- */
 
   const sidebar = (
     <>
@@ -853,23 +1085,15 @@ export default function OfferDetails({ onRaiseTicket }) {
         due={funding ? amountDue : undefined}
       />
 
-      <SupportCard
-        role={ROLE}
-        onRaiseTicket={handleRaiseTicket}
-      />
+      <SupportCard role={ROLE} onRaiseTicket={handleRaiseTicket} />
 
       <HowItWorks />
     </>
   );
 
-  /* ---------------------------------------------------------------------- */
-  /*                                  RENDER                                */
-  /* ---------------------------------------------------------------------- */
-
   return (
     <ErrandPage>
       <div className="space-y-5 p-0">
-						
         {/* Header */}
         <motion.div {...reveal(0)}>
           <DetailsHeader
@@ -901,35 +1125,97 @@ export default function OfferDetails({ onRaiseTicket }) {
           </motion.div>
         )}
 
-        {Array.isArray(myOffer?.negotiation_history) && myOffer.negotiation_history.length > 0 ? (
-          <motion.section {...reveal(3)} className="rounded-2xl border border-[var(--erander-info-border)] bg-[var(--erander-info-soft)] p-5">
-            <p className="text-[10px] font-extrabold uppercase tracking-wide text-[var(--erander-info-text)]">Negotiation · Version {myOffer.negotiation_version || myOffer.negotiation_history.length}</p>
-            <h2 className="mt-1 text-base font-extrabold text-[var(--erander-text)]">Latest proposed terms</h2>
-            <p className="mt-1 text-xs leading-5 text-[var(--erander-text-muted)]">{latestNegotiationProposerRole === "customer" ? "The customer sent the latest proposal. Accept it or revise it and send it back." : "Your latest proposal is with the customer for review."}</p>
-            <div className="mt-4 space-y-2">{(myOffer.items || []).map((item)=><div key={item.erand_item_id || item.id} className="flex justify-between gap-3 rounded-xl bg-[var(--erander-inverse-70)] p-3 text-xs"><span>{item.item_name || "Errand item"} · Qty {item.proposed_quantity}</span><strong>{formatCurrency(Number(item.proposed_unit_price),myOffer.currency_code||currency)}</strong></div>)}</div>
-            <div className="mt-3 grid grid-cols-2 gap-2 text-xs">{[["Service fee",myOffer.proposed_service_fee],["Delivery fee",myOffer.proposed_delivery_fee],["Other fees",myOffer.proposed_other_fees],["Item total",myOffer.proposed_item_total],["Agreed total",myOffer.proposed_total]].map(([label,value])=><div key={label} className="rounded-xl bg-[var(--erander-inverse-70)] p-3"><p className="text-[10px] text-[var(--erander-text-muted)]">{label}</p><p className="mt-1 font-extrabold">{formatCurrency(Number(value||0),myOffer.currency_code||currency)}</p></div>)}</div>
-          </motion.section>
-        ) : null}
+        <NegotiationSummary
+          offer={myOffer}
+          currency={currency}
+          formatter={formatCurrency}
+        />
 
         {customerProposalAwaitingResponse ? (
-          <motion.section {...reveal(3)} className="rounded-2xl border border-[var(--erander-info-border)] bg-[var(--erander-surface)] p-5">
-            <h2 className="text-base font-extrabold text-[var(--erander-text)]">Respond to the customer's latest proposal</h2>
-            <p className="mt-1 text-xs leading-5 text-[var(--erander-text-muted)]">Accept these exact terms to confirm the agreement, or revise the prices and fees and send your proposal back. Only one party needs to accept the latest proposal.</p>
-            <div className="mt-4 flex flex-wrap gap-2"><ActionButton variant="green" loading={negotiationSaving} onClick={acceptCustomerProposal}>Accept customer's proposal</ActionButton><ActionButton variant="secondary" onClick={()=>setRevisionOpen(true)}>Revise proposal</ActionButton></div>
+          <motion.section
+            {...reveal(3)}
+            className="rounded-2xl border border-[var(--erander-info-border)] bg-[var(--erander-surface)] p-5 shadow-erander-pop"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-extrabold text-[var(--erander-text)]">
+                Respond to the customer&apos;s latest proposal
+              </h2>
+              {myOffer?.erander_accepted_at ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--erander-success-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--erander-success-dark)]">
+                  <Check size={12} aria-hidden="true" />
+                  Accepted
+                </span>
+              ) : null}
+            </div>
+
+            <p className="mt-1 text-xs leading-5 text-[var(--erander-text-muted)]">
+              Accept these exact terms to confirm the agreement, or revise the
+              prices and fees and send your proposal back. Only one party needs
+              to accept the latest proposal.
+            </p>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              <ActionButton
+                variant="green"
+                icon={Check}
+                loading={negotiationSaving}
+                loadingLabel="Accepting counter"
+                disabled={Boolean(myOffer?.erander_accepted_at)}
+                onClick={() => setAcceptConfirmOpen(true)}
+              >
+                {myOffer?.erander_accepted_at
+                  ? "Accepted"
+                  : "Accept counter"}
+              </ActionButton>
+														
+														{myOffer?.erander_accepted_at &&
+													  <p className="sm"> You are waiting for the customer to assign </p>
+												  }
+
+              { !myOffer?.erander_accepted_at &&
+															<ActionButton
+                variant="secondary"
+                icon={Pencil}
+                disabled={negotiationSaving || myOffer?.erander_accepted_at }
+                onClick={() => setRevisionOpen(true)}
+              >
+                Revise proposal
+              </ActionButton> }
+														
+            </div>
           </motion.section>
         ) : null}
 
         {canEditLatest ? (
-          <motion.section {...reveal(3)} className="rounded-2xl border border-[var(--erander-border-soft)] bg-[var(--erander-surface)] p-5">
-            <h2 className="text-base font-extrabold text-[var(--erander-text)]">Change your latest proposal</h2>
-            <p className="mt-1 text-xs leading-5 text-[var(--erander-text-muted)]">The customer hasn't replied yet, so you can still edit your last counter proposal. Once they respond it is locked.</p>
-            <div className="mt-4"><ActionButton variant="secondary" onClick={()=>setEditLatestOpen(true)}>Edit my latest proposal</ActionButton></div>
+          <motion.section
+            {...reveal(3)}
+            className="rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-surface)] p-5 shadow-erander-pop"
+          >
+            <h2 className="text-base font-extrabold text-[var(--erander-text)]">
+              Change your latest proposal
+            </h2>
+
+            <p className="mt-1 text-xs leading-5 text-[var(--erander-text-muted)]">
+              The customer hasn&apos;t replied yet, so you can still edit your last
+              counter proposal. Once they respond it is locked.
+            </p>
+
+            <div className="mt-4">
+              <ActionButton
+                variant="secondary"
+                icon={Pencil}
+                disabled={negotiationSaving}
+                onClick={() => setEditLatestOpen(true)}
+              >
+                Edit my latest proposal
+              </ActionButton>
+            </div>
           </motion.section>
         ) : null}
 
         <CounterProposalModal
           open={revisionOpen}
-          onClose={()=>setRevisionOpen(false)}
+          onClose={() => setRevisionOpen(false)}
           onSubmit={submitRevision}
           saving={negotiationSaving}
           currency={myOffer?.currency_code || currency}
@@ -938,9 +1224,10 @@ export default function OfferDetails({ onRaiseTicket }) {
           fees={revisionFees}
           recipientLabel="the customer"
         />
+
         <CounterProposalModal
           open={editLatestOpen}
-          onClose={()=>setEditLatestOpen(false)}
+          onClose={() => setEditLatestOpen(false)}
           onSubmit={submitLatestEdit}
           saving={negotiationSaving}
           currency={myOffer?.currency_code || currency}
@@ -976,7 +1263,8 @@ export default function OfferDetails({ onRaiseTicket }) {
                 </ActionButton>
               }
             >
-              Keep questions, updates and errand communication in one conversation.
+              Keep questions, updates and errand communication in one
+              conversation.
             </ActionCard>
           </motion.div>
         )}
@@ -993,19 +1281,27 @@ export default function OfferDetails({ onRaiseTicket }) {
           />
         </motion.div>
 
-        {String(errand?.status||"").toLowerCase()==="completed" && errand?.assigned_erander_id===myOffer?.offered_by ? (
-          <motion.section {...reveal(5)} className="rounded-2xl border border-[var(--erander-border-soft)] bg-[var(--erander-surface)] p-5">
-            <div className="flex items-start gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--erander-action-soft)] text-[var(--erander-success-dark)]"><Star size={18}/></span><div><h2 className="text-base font-extrabold text-[var(--erander-text)]">How was your experience with the customer?</h2><p className="mt-1 text-xs leading-5 text-[var(--erander-text-muted)]">Share a fair rating and feedback to help build trust across ERANDER.</p></div></div>
-            {reviewSubmitted?<p className="mt-4 rounded-xl bg-[var(--erander-success-soft)] p-3 text-sm font-bold text-[var(--erander-success-dark)]">Your customer feedback has been submitted.</p>:<div className="mt-4 space-y-3"><div className="flex gap-1">{[1,2,3,4,5].map((value)=><button key={value} type="button" onClick={()=>setReviewRating(value)} aria-label={`${value} stars`} className={`p-1 ${value<=reviewRating?"text-amber-500":"text-[var(--erander-text-subtle)]"}`}><Star size={24} fill={value<=reviewRating?"currentColor":"none"}/></button>)}</div><textarea rows={3} maxLength={2000} value={reviewFeedback} onChange={(e)=>setReviewFeedback(e.target.value)} placeholder="Describe your experience with the customer (optional)" className="w-full rounded-xl border border-[var(--erander-border-soft)] bg-surface-white p-3 text-sm outline-none focus:border-[var(--erander-action)]"/><div className="flex justify-end"><ActionButton variant="green" loading={reviewSaving} onClick={submitCustomerReview}>Submit customer feedback</ActionButton></div></div>}
-          </motion.section>
-        ) : null}
+        {String(errand?.status || "").toLowerCase() === "completed" &&
+          errand?.assigned_erander_id === myOffer?.offered_by && (
+            <CustomerFeedbackPanel
+              rating={reviewRating}
+              onRating={setReviewRating}
+              feedback={reviewFeedback}
+              onFeedback={setReviewFeedback}
+              saving={reviewSaving}
+              submitted={reviewSubmitted}
+              onSubmit={submitCustomerReview}
+            />
+          )}
 
         {errand?.assigned_erander_id === myOffer?.offered_by ? (
           <motion.div {...reveal(5)}>
             <ProcurementExecutionPanel
               errand={errand}
               role="erander"
-              currency={errand?.currency_code || myOffer?.currency_code || "NGN"}
+              currency={
+                errand?.currency_code || myOffer?.currency_code || "USD"
+              }
               onUpdated={() => loadErrand({ silent: true })}
             />
           </motion.div>
@@ -1018,7 +1314,12 @@ export default function OfferDetails({ onRaiseTicket }) {
               role="erander"
               releaseStatus={releaseStatus}
               securityDepositSecured={securityDepositSecured}
-              onOpenChat={() => openChat({ errandId: errand.id, eranderId: myOffer.offered_by })}
+              onOpenChat={() =>
+                openChat({
+                  errandId: errand.id,
+                  eranderId: myOffer.offered_by,
+                })
+              }
               onUpdated={() => loadErrand({ silent: true })}
             />
           </motion.div>
@@ -1041,18 +1342,9 @@ export default function OfferDetails({ onRaiseTicket }) {
 
         {/* Main content and sidebar */}
         <motion.div {...reveal(5)}>
-          <ErrandLayout
-            tabs={tabs}
-            tab={tab}
-            onTab={setTab}
-            sidebar={sidebar}
-          >
+          <ErrandLayout tabs={tabs} tab={tab} onTab={setTab} sidebar={sidebar}>
             <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={tab}
-                {...tabMotion}
-                className="min-w-0 space-y-5"
-              >
+              <motion.div key={tab} {...tabMotion} className="min-w-0 space-y-5">
                 {tab === "overview" && (
                   <>
                     <OverviewSection
@@ -1061,15 +1353,15 @@ export default function OfferDetails({ onRaiseTicket }) {
                       role={ROLE}
                     />
 
-                    <InformationSection
-                      errand={errand}
-                      role={ROLE}
-                    />
+                    <InformationSection errand={errand} role={ROLE} />
                   </>
                 )}
 
                 {tab === "task" && (
-                  <EranderCategoryWorkspace errand={errand} sensitiveAccessAllowed={isAccepted} />
+                  <EranderCategoryWorkspace
+                    errand={errand}
+                    sensitiveAccessAllowed={isAccepted}
+                  />
                 )}
 
                 {tab === "items" && (
@@ -1108,11 +1400,15 @@ export default function OfferDetails({ onRaiseTicket }) {
                       status={
                         securityDepositSecured
                           ? "secured"
-                          : securityDeposit?.securityDepositStatus || "not_secured"
+                          : securityDeposit?.securityDepositStatus ||
+                            "not_secured"
                       }
                       requiredLabel={
                         securityDeposit?.requiredAmount
-                          ? formatCurrency(Number(securityDeposit.requiredAmount), currency)
+                          ? formatCurrency(
+                              Number(securityDeposit.requiredAmount),
+                              currency
+                            )
                           : null
                       }
                       onSecure={
@@ -1141,14 +1437,29 @@ export default function OfferDetails({ onRaiseTicket }) {
                   </>
                 )}
 
-                {tab === "activity" && (
-                  <ActivitySection activity={activity} />
-                )}
+                {tab === "activity" && <ActivitySection activity={activity} />}
               </motion.div>
             </AnimatePresence>
           </ErrandLayout>
         </motion.div>
       </div>
+
+      {/* Accept counter confirmation */}
+      <ConfirmDialog
+        open={acceptConfirmOpen}
+        title="Accept counter proposal?"
+        description={`Confirm the agreed total of ${formatCurrency(
+          Number(myOffer?.proposed_total ?? proposedTotal),
+          myOffer?.currency_code || currency
+        )} for "${errand.title || "this errand"}".`}
+        confirmLabel="Accept counter"
+        loading={negotiationSaving}
+        onConfirm={acceptCustomerProposal}
+        onClose={() => !negotiationSaving && setAcceptConfirmOpen(false)}
+      >
+        Once accepted, the customer can assign the errand to you under these
+        terms.
+      </ConfirmDialog>
 
       {/* Fund release confirmation */}
       <Modal
@@ -1187,16 +1498,17 @@ export default function OfferDetails({ onRaiseTicket }) {
       >
         <div className="space-y-4 pb-1">
           <p className="text-sm leading-6 text-[var(--erander-text-muted)]">
-            You're asking for the release of funds for{" "}
+            You&apos;re asking for the release of funds for{" "}
             <b className="font-extrabold text-[var(--erander-text)]">
               {errand.title || "this errand"}
-            </b>.
+            </b>
+            .
           </p>
 
-          <div className="rounded-2xl bg-[var(--erander-surface-muted)] p-4 text-sm leading-6 text-[var(--erander-text-muted)]">
-            Nothing is paid out straight away. Your request is reviewed
-            first, and funds only show as released after the payment
-            provider confirms the transfer.
+          <div className="rounded-2xl border border-[var(--erander-border-soft)] bg-[var(--erander-surface-muted)] p-4 text-sm leading-6 text-[var(--erander-text-muted)]">
+            Nothing is paid out straight away. Your request is reviewed first,
+            and funds only show as released after the payment provider confirms
+            the transfer.
           </div>
         </div>
       </Modal>
@@ -1207,7 +1519,11 @@ export default function OfferDetails({ onRaiseTicket }) {
         errandId={errand.id}
         errandTitle={errand.title}
         onSecured={async () => {
-          setSecurityDeposit((previous) => ({ ...(previous || {}), secured: true, securityDepositStatus: "secured" }));
+          setSecurityDeposit((previous) => ({
+            ...(previous || {}),
+            secured: true,
+            securityDepositStatus: "secured",
+          }));
           await loadErrand({ silent: true });
         }}
       />

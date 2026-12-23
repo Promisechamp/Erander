@@ -74,7 +74,7 @@ export async function updateMyPreferences(req, res) {
     !Array.isArray(incoming) &&
     Object.keys(incoming).length > 0 &&
     Object.entries(incoming).every(([key, value]) =>
-      key === "theme" ? themeValues.has(value) : booleanKeys.has(key) && typeof value === "boolean");
+      key === "priority_types" ? Array.isArray(value) && value.length <= 60 && value.every((v) => /^[a-z_]{1,60}$/.test(v)) : key === "theme" ? themeValues.has(value) : booleanKeys.has(key) && typeof value === "boolean");
   if (!valid) return fail(res, 400, "Invalid preferences payload.");
   try {
     const result = await getDatabasePool().query(`UPDATE public.profiles SET preferences = COALESCE(preferences, '{}'::jsonb) || $2::jsonb, updated_at=now() WHERE id=$1 RETURNING preferences`, [req.user.id, JSON.stringify(incoming)]);

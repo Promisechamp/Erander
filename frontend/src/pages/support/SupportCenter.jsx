@@ -80,7 +80,7 @@ function Pulse({ className = "", rounded = "rounded-lg", dark = false }) {
       aria-hidden="true"
       className={cn(
         "animate-pulse",
-        dark ? "bg-[color-mix(in_srgb,var(--erander-white)_15%,transparent)]" : "bg-[var(--erander-surface-muted)]",
+        dark ? "bg-[var(--hero-ghost-hover)]" : "bg-[var(--erander-surface-muted)]",
         rounded,
         className
       )}
@@ -105,7 +105,7 @@ function PageSkeleton() {
       {/* Hero */}
       <section
         aria-hidden="true"
-        className="relative overflow-hidden rounded-[1.5rem] bg-[var(--erander-brand)] p-5 sm:p-7 lg:p-8"
+        className="dash-hero rounded-[1.5rem] p-5 sm:p-7 lg:p-8"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Pulse className="h-3 w-32" dark />
@@ -121,7 +121,7 @@ function PageSkeleton() {
         </div>
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="rounded-2xl border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] bg-surface-white/[0.06] p-3">
+            <div key={i} className="dash-hero-tile rounded-2xl p-3">
               <Pulse className="h-2.5 w-14" dark />
               <Pulse className="mt-2 h-5 w-10" dark />
             </div>
@@ -178,13 +178,13 @@ function Stat({ label, value, index = 0 }) {
   const icons = [Inbox, MessageCircle, Hourglass, CheckCircle2];
   const Icon = icons[index] || Inbox;
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] bg-surface-white/[0.06] p-3.5 sm:p-4">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] text-[var(--erander-action)]">
+    <div className="dash-hero-tile flex min-w-0 items-center gap-3 rounded-2xl p-3.5 sm:p-4">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--hero-ghost-hover)] text-[var(--erander-action)]">
         <Icon size={17} aria-hidden="true" />
       </span>
       <div className="min-w-0">
-        <dt className="truncate text-[11px] font-semibold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_65%,transparent)]">{label}</dt>
-        <dd className="mt-0.5 truncate text-xl font-extrabold tabular-nums text-content-inverse sm:text-2xl">
+        <dt className="dash-hero-subtle truncate text-[11px] font-semibold">{label}</dt>
+        <dd className="mt-0.5 truncate text-xl font-extrabold tabular-nums sm:text-2xl">
           {value}
         </dd>
       </div>
@@ -375,7 +375,7 @@ function StatusTabs({ value, onChange, tabs }) {
               className={cn(
                 "rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums",
                 active
-                  ? "bg-[color-mix(in_srgb,var(--erander-surface-white)_22%,transparent)]"
+                  ? "bg-[rgb(255_255_255/0.22)]"
                   : "bg-[var(--erander-surface-muted)]"
               )}
             >
@@ -494,17 +494,17 @@ export default function SupportCenter() {
         {/* HERO */}
         <motion.header
           {...sectionReveal(0)}
-          className="page-hero relative isolate border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] shadow-[var(--shadow-erander-card)]"
+          className="dash-hero relative isolate rounded-[1.5rem] px-6 py-8 sm:px-8 sm:py-10"
         >
-          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border border-surface-white/[0.08]" />
-          <div aria-hidden="true" className="pointer-events-none absolute -right-4 -top-12 h-52 w-52 rounded-full border border-surface-white/[0.08]" />
-          <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-64 w-64 rounded-full bg-[var(--erander-action)]/[0.06] blur-3xl" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full dash-hero-ring" />
+          <div aria-hidden="true" className="pointer-events-none absolute -right-4 -top-12 h-52 w-52 rounded-full dash-hero-ring" />
+          <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-64 w-64 rounded-full dash-hero-glow blur-3xl" />
 
           <div className="relative">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-[var(--erander-action)] shadow-erander-card" />
-                <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[color:color-mix(in_srgb,var(--erander-text-inverse)_65%,transparent)]">
+                <span className="dash-hero-dot h-2 w-2 rounded-full" />
+                <p className="dash-hero-subtle text-[11px] font-extrabold uppercase tracking-[0.16em]">
                   ERANDER support
                 </p>
               </div>
@@ -515,7 +515,7 @@ export default function SupportCenter() {
                   onClick={() => loadTickets({ silent: true })}
                   disabled={refreshing}
                   aria-busy={refreshing}
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-[color:color-mix(in_srgb,var(--erander-white)_15%,transparent)] bg-surface-white/[0.07] px-4 py-2.5 text-sm font-bold text-content-inverse transition hover:bg-surface-white/[0.13] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="dash-hero-ghost inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {refreshing ? (
                     <Loader2 size={16} className="animate-spin" aria-hidden="true" />
@@ -528,7 +528,7 @@ export default function SupportCenter() {
                 <button
                   type="button"
                   onClick={createTicket}
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[var(--erander-action)] px-4 py-2.5 text-sm font-extrabold text-[var(--erander-brand)] shadow-sm transition hover:bg-[var(--erander-action-hover)] active:scale-[0.98]"
+                  className="dash-hero-primary inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-extrabold shadow-sm active:scale-[0.98]"
                 >
                   <Plus size={16} aria-hidden="true" />
                   <span className="hidden sm:inline">Create a ticket</span>
@@ -538,13 +538,13 @@ export default function SupportCenter() {
             </div>
 
             <div className="mt-7 max-w-2xl">
-              <p className="mb-2 text-xs font-extrabold uppercase tracking-[0.16em] text-[var(--erander-action)]">
+              <p className="mb-2 text-xs font-extrabold uppercase tracking-[0.16em]" style={{ color: "var(--erander-action)" }}>
                 We're here to help
               </p>
-              <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-content-inverse sm:text-4xl">
+              <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">
                 How can we help you?
               </h1>
-              <p className="mt-3 max-w-xl text-sm leading-6 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)] sm:text-[15px]">
+              <p className="dash-hero-muted mt-3 max-w-xl text-sm leading-6 sm:text-[15px]">
                 Get help with your account, payments and errands, and follow every
                 conversation with our team.
               </p>

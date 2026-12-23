@@ -348,7 +348,7 @@ export default function ErandDetails({
 		funding?.currency ||
 		acceptedOffer?.currency_code ||
 		errand?.currency_code ||
-		"NGN";
+		"USD";
 
 	// Business-only extras (team discussion, procurement evidence …) arrive as plugins.
 	const plugins = useWorkspacePlugins("errandDetails", {

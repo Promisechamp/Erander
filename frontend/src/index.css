@@ -1,4 +1,3 @@
-
 @import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap");
 @import url("https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,200..1000;1,200..1000&display=swap");
 
@@ -12,23 +11,16 @@
      Deep Forest Green + Warm Amber
   ========================================= */
 
-  /* Primary brand */
   --erander-brand: #0b3d2e;
   --erander-brand-deep: #072a1f;
   --erander-brand-soft: #12513d;
 
-  /* Action — green */
   --erander-action: #00c48c;
   --erander-action-hover: #00a878;
   --erander-action-soft: #e6faf3;
   --erander-action-ring: #b8eedb;
 
-
-
-  /* =========================================
-     SURFACES
-  ========================================= */
-
+  /* SURFACES */
   --erander-white: #ffffff;
   --erander-off-white: #f8faf9;
   --erander-surface: #f8faf9;
@@ -36,28 +28,19 @@
   --erander-surface-dark: #0b3d2e;
   --erander-dark: #072a1f;
 
-  /* =========================================
-     TEXT
-  ========================================= */
-
+  /* TEXT */
   --erander-text: #0b1f17;
   --erander-text-muted: #5a6b63;
   --erander-text-subtle: #94a39b;
   --erander-text-inverse: #ffffff;
 
-  /* =========================================
-     BORDERS
-  ========================================= */
-
+  /* BORDERS */
   --erander-border: #e4eae7;
   --erander-border-soft: #eef2f0;
   --erander-border-strong: #cfd8d3;
   --erander-border-surface: #dde5dd;
 
-  /* =========================================
-     SEMANTIC COLORS
-  ========================================= */
-
+  /* SEMANTIC COLORS */
   --erander-success: #00c48c;
   --erander-success-dark: #0b6e52;
   --erander-success-soft: #e6faf3;
@@ -77,45 +60,29 @@
   --erander-info-soft: #eaf4ff;
   --erander-info-border: #c7defb;
 
-  /* =========================================
-     TYPOGRAPHY
-  ========================================= */
-
+  /* TYPOGRAPHY */
   --font-erander: "Nunito", sans-serif;
 
-  /* =========================================
-     LAYOUT
-  ========================================= */
-
+  /* LAYOUT */
   --container-erander: 1440px;
 
-  /* =========================================
-     RADIUS
-  ========================================= */
-
+  /* RADIUS */
   --radius-card: 1rem;
   --radius-block: 0.75rem;
   --radius-pill: 999px;
 
-  /* =========================================
-     SHADOWS
-  ========================================= */
-
+  /* LIGHT MODE SHADOWS */
   --shadow-erander-card: 0 12px 32px rgb(11 61 46 / 7%);
   --shadow-erander-card-hover: 0 18px 42px rgb(11 61 46 / 11%);
-  --shadow-erander-pop: 0 8px 24px rgb(11 61 46 / 10%);
+  --shadow-erander-pop: 0 0 5px #0002;
 
-  /* Focus rings */
+  /* FOCUS RINGS */
   --ring-action: 0 0 0 4px rgb(0 196 140 / 0.18);
   --ring-brand: 0 0 0 4px rgb(11 61 46 / 0.1);
 
-  /* =========================================
-     UNIFIED WORKSPACE TOKENS
-  ========================================= */
-
+  /* UNIFIED WORKSPACE TOKENS */
   --erander-page: var(--erander-off-white);
 
-  /* Hero band */
   --erander-gradient-hero: linear-gradient(
     135deg,
     var(--erander-brand-deep) 0%,
@@ -124,18 +91,11 @@
   );
 
   --erander-glow-action: radial-gradient(
-    55% 90% at 100% 0%,
-    color-mix(in srgb, var(--erander-action) 24%, transparent),
-    transparent 72%
-  );
-
-  --erander-glow-action: radial-gradient(
     50% 80% at 0% 100%,
     color-mix(in srgb, var(--erander-action) 22%, transparent),
     transparent 70%
   );
 
-  /* Translucent helpers */
   --erander-inverse-4: color-mix(in srgb, var(--erander-text-inverse) 4%, transparent);
   --erander-inverse-10: color-mix(in srgb, var(--erander-text-inverse) 10%, transparent);
   --erander-inverse-16: color-mix(in srgb, var(--erander-text-inverse) 16%, transparent);
@@ -145,13 +105,7 @@
 
   --radius-hero: 1.75rem;
 
-  /* =========================================
-     SCALE SHADES (were hard-coded in tailwind.config.js)
-     Light values are identical to the previous hex codes, so
-     light mode is visually unchanged. Dark values live in the
-     [data-theme="dark"] block below.
-  ========================================= */
-
+  /* SCALE SHADES */
   --erander-slate-50: #f8faf9;
   --erander-slate-100: #f1f5f3;
   --erander-slate-600: #4a5b53;
@@ -189,7 +143,7 @@
   --erander-sky-900: #122f52;
   --erander-sky-950: #0a1c33;
 
-  /* Text/links that sit on a page surface and must flip in dark mode */
+  /* TEXT / LINKS */
   --erander-brand-text: #0b3d2e;
   --erander-navy: #14213d;
   --erander-navy-hover: #1d3158;
@@ -200,7 +154,7 @@
   --erander-overlay: rgb(15 23 42 / 0.4);
   --erander-knob: #ffffff;
 
-  /* Charts */
+  /* CHARTS */
   --erander-chart-1: #0b3d2e;
   --erander-chart-2: #00c48c;
   --erander-chart-3: #64748b;
@@ -218,7 +172,7 @@
   html {
     scroll-behavior: smooth;
     scroll-padding-top: 6rem;
-			/*	font-size: calc(100% - 1.5px); */
+    background-color: var(--erander-surface);
   }
 
   * {
@@ -288,7 +242,7 @@
     box-shadow: var(--shadow-erander-card-hover);
   }
 
-  /* --- LOCKED DESIGN PATTERN --- */
+  /* LOCKED DESIGN PATTERN */
 
   .btn-primary {
     @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-bold text-white transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
@@ -303,19 +257,16 @@
     @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-bold text-white transition active:scale-[0.98] disabled:opacity-50;
     background-color: var(--erander-action);
   }
-		
-		
-		.btn-action {
+
+  .btn-action {
     @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-bold text-white transition active:scale-[0.98] disabled:opacity-50;
     background-color: var(--erander-action);
   }
-
 
   .btn-green:hover {
     background-color: var(--erander-action-hover);
   }
 
-  
   .btn-secondary {
     @apply inline-flex items-center justify-center gap-2 rounded-full border bg-white px-4 py-2.5 text-sm font-bold transition disabled:opacity-50;
     border-color: var(--erander-border);
@@ -397,6 +348,7 @@
   }
 }
 
+/* REDUCED MOTION */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -408,7 +360,7 @@
   }
 }
 
-/* Business workspace */
+/* BUSINESS WORKSPACE */
 .business-workspace-main {
   min-height: 100vh;
   margin-left: 0;
@@ -432,7 +384,7 @@
 }
 
 /* =========================================================================
-   UNIFIED WORKSPACE DESIGN LANGUAGE (ui-*)
+   UNIFIED WORKSPACE DESIGN LANGUAGE
    Customer · Erander · Business
    ========================================================================= */
 
@@ -501,16 +453,13 @@
 
 /* =========================================================================
    DARK THEME
-   Blue-black (not midnight black): deep navy surfaces with soft blue
-   borders. Everything below is driven by the same variables Tailwind
-   already reads, so components need no changes.
-   Selected with <html data-theme="dark"> (see ThemeContext.jsx).
+   Blue-black surfaces with highly visible layered shadows.
    ========================================================================= */
 
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  /* Brand — slightly lifted so filled buttons read on navy surfaces */
+  /* BRAND */
   --erander-brand: #1a6b52;
   --erander-brand-deep: #10503d;
   --erander-brand-soft: #218564;
@@ -521,7 +470,7 @@
   --erander-action-soft: rgb(0 196 140 / 0.14);
   --erander-action-ring: rgb(0 196 140 / 0.38);
 
-  /* Surfaces */
+  /* SURFACES */
   --erander-white: #151f38;
   --erander-off-white: #0f1729;
   --erander-surface: #0f1729;
@@ -530,19 +479,19 @@
   --erander-dark: #070d1c;
   --erander-page: #0f1729;
 
-  /* Text */
+  /* TEXT */
   --erander-text: #e7edfb;
   --erander-text-muted: #a3b2d1;
   --erander-text-subtle: #7587ad;
   --erander-text-inverse: #ffffff;
 
-  /* Borders */
+  /* BORDERS */
   --erander-border: #26345a;
   --erander-border-soft: #1d2a4a;
   --erander-border-strong: #35477a;
   --erander-border-surface: #2a3a63;
 
-  /* Semantic */
+  /* SEMANTIC COLORS */
   --erander-success: #2dd4a0;
   --erander-success-dark: #6ee7b7;
   --erander-success-soft: rgb(45 212 160 / 0.14);
@@ -562,14 +511,31 @@
   --erander-info-soft: rgb(96 165 250 / 0.14);
   --erander-info-border: rgb(96 165 250 / 0.36);
 
-  /* Shadows & rings */
-  --shadow-erander-card: 0 12px 32px rgb(2 6 18 / 45%);
-  --shadow-erander-card-hover: 0 18px 42px rgb(2 6 18 / 55%);
-  --shadow-erander-pop: 0 8px 24px rgb(2 6 18 / 50%);
+  /* =====================================================
+     VERY VISIBLE DARK MODE SHADOWS
+     Multiple layers create stronger depth and elevation.
+     ===================================================== */
+
+  --shadow-erander-card:
+    0 4px 10px rgb(0 0 0 / 35%),
+    0 12px 28px rgb(0 0 0 / 55%),
+    0 24px 55px rgb(0 0 0 / 35%);
+
+  --shadow-erander-card-hover:
+    0 6px 14px rgb(0 0 0 / 45%),
+    0 18px 38px rgb(0 0 0 / 65%),
+    0 30px 65px rgb(0 0 0 / 45%);
+
+  --shadow-erander-pop:
+    0 8px 18px rgb(0 0 0 / 50%),
+    0 18px 42px rgb(0 0 0 / 65%),
+    0 0 1px rgb(148 163 200 / 25%);
+
+  /* FOCUS RINGS */
   --ring-action: 0 0 0 4px rgb(0 196 140 / 0.25);
   --ring-brand: 0 0 0 4px rgb(95 227 181 / 0.18);
 
-  /* Scale shades */
+  /* SCALE SHADES */
   --erander-slate-50: #121b32;
   --erander-slate-100: #18233f;
   --erander-slate-600: #aab9d8;
@@ -607,6 +573,7 @@
   --erander-sky-900: #dbeafe;
   --erander-sky-950: #eff6ff;
 
+  /* NAVY / SOLID COLORS */
   --erander-navy: #1b2a4e;
   --erander-navy-hover: #243764;
   --erander-solid-danger: #e11d48;
@@ -616,7 +583,7 @@
   --erander-overlay: rgb(3 7 18 / 0.66);
   --erander-knob: #e7edfb;
 
-  /* Charts */
+  /* CHARTS */
   --erander-chart-1: #5fe3b5;
   --erander-chart-2: #60a5fa;
   --erander-chart-3: #94a3c8;
@@ -628,67 +595,184 @@
   --erander-chart-tooltip-border: #35477a;
 }
 
-/* ---- Utilities whose meaning cannot be expressed as a token ----------- */
-/* A card/panel is `bg-white` in light mode and the surface token in dark. */
-[data-theme="dark"] .bg-white { background-color: var(--erander-white); }
-[data-theme="dark"] .hover\:bg-white:hover { background-color: var(--erander-white); }
-[data-theme="dark"] .bg-white\/95 { background-color: color-mix(in srgb, var(--erander-white) 95%, transparent); }
-[data-theme="dark"] .bg-white\/45 { background-color: color-mix(in srgb, var(--erander-white) 45%, transparent); }
-[data-theme="dark"] .bg-white\/40 { background-color: color-mix(in srgb, var(--erander-white) 40%, transparent); }
+/* DARK MODE HERO */
+:root[data-theme="dark"] {
+  --erander-gradient-hero: linear-gradient(
+    135deg,
+    #182a4f 0%,
+    #121f3b 100%
+  );
 
-/* Toggle knobs stay light so they remain visible on the track. */
+  --erander-glow-action: radial-gradient(
+    120% 140% at 100% 0%,
+    rgb(0 196 140 / 0.14) 0%,
+    transparent 55%
+  );
+}
+
+:root[data-theme="dark"] .ui-hero {
+  background-image:
+    var(--erander-glow-action),
+    var(--erander-gradient-hero);
+  border: 1px solid #2a3b66;
+  color: #e7edfb;
+  box-shadow: var(--shadow-erander-pop);
+}
+
+:root[data-theme="dark"] .ui-hero::after {
+  border-color: rgb(160 180 230 / 0.1);
+  box-shadow: 0 0 0 2.5rem rgb(160 180 230 / 0.04);
+}
+
+:root[data-theme="dark"] .page-hero {
+  background-color: #121f3b;
+  background-image: linear-gradient(
+    135deg,
+    #182a4f 0%,
+    #121f3b 100%
+  );
+  border: 1px solid #2a3b66;
+}
+
+/* =====================================================
+   DARK MODE CARD AND PANEL SHADOW ENFORCEMENT
+   Ensures shared surfaces consistently use the new shadows.
+   ===================================================== */
+
+:root[data-theme="dark"] .erander-card,
+:root[data-theme="dark"] .ui-surface,
+:root[data-theme="dark"] .stat-card {
+  box-shadow: var(--shadow-erander-card);
+}
+
+:root[data-theme="dark"] .erander-card:hover,
+:root[data-theme="dark"] .ui-surface-interactive:hover,
+:root[data-theme="dark"] .stat-card:hover {
+  box-shadow: var(--shadow-erander-card-hover);
+}
+
+/* UTILITIES */
+[data-theme="dark"] .bg-white {
+  background-color: var(--erander-white);
+}
+
+[data-theme="dark"] .hover\:bg-white:hover {
+  background-color: var(--erander-white);
+}
+
+[data-theme="dark"] .bg-white\/95 {
+  background-color: color-mix(in srgb, var(--erander-white) 95%, transparent);
+}
+
+[data-theme="dark"] .bg-white\/45 {
+  background-color: color-mix(in srgb, var(--erander-white) 45%, transparent);
+}
+
+[data-theme="dark"] .bg-white\/40 {
+  background-color: color-mix(in srgb, var(--erander-white) 40%, transparent);
+}
+
+/* TOGGLE KNOBS */
 [data-theme="dark"] .rounded-full.bg-white.shadow,
-[data-theme="dark"] .rounded-full.bg-white.shadow-sm { background-color: var(--erander-knob); }
+[data-theme="dark"] .rounded-full.bg-white.shadow-sm {
+  background-color: var(--erander-knob);
+}
 
-/* Brand-coloured text must lighten to be readable on dark surfaces. */
+/* BRAND TEXT */
 [data-theme="dark"] .text-brand,
 [data-theme="dark"] .text-brand-navy,
-[data-theme="dark"] .hover\:text-brand:hover { color: var(--erander-brand-text); }
+[data-theme="dark"] .hover\:text-brand:hover {
+  color: var(--erander-brand-text);
+}
 
-/* Navy used as text / fills in the admin screens. */
+/* NAVY */
 [data-theme="dark"] .text-\[\#14213D\],
-[data-theme="dark"] .hover\:text-\[\#14213D\]:hover { color: var(--erander-text); }
-[data-theme="dark"] .bg-\[\#14213D\] { background-color: var(--erander-navy); }
-[data-theme="dark"] .border-\[\#14213D\] { border-color: var(--erander-border-strong); }
+[data-theme="dark"] .hover\:text-\[\#14213D\]:hover {
+  color: var(--erander-text);
+}
+
+[data-theme="dark"] .bg-\[\#14213D\] {
+  background-color: var(--erander-navy);
+}
+
+[data-theme="dark"] .border-\[\#14213D\] {
+  border-color: var(--erander-border-strong);
+}
+
 [data-theme="dark"] .hover\:bg-\[\#1d3158\]:hover,
-[data-theme="dark"] .hover\:bg-\[\#20375f\]:hover { background-color: var(--erander-navy-hover); }
+[data-theme="dark"] .hover\:bg-\[\#20375f\]:hover {
+  background-color: var(--erander-navy-hover);
+}
 
-/* Modal / drawer scrims. */
+/* MODAL / DRAWER SCRIMS */
 [data-theme="dark"] .bg-slate-900\/40,
-[data-theme="dark"] .bg-slate-950\/40 { background-color: var(--erander-overlay); }
-[data-theme="dark"] .shadow-slate-900\/10 { --tw-shadow-color: rgb(0 0 0 / 0.4); }
+[data-theme="dark"] .bg-slate-950\/40 {
+  background-color: var(--erander-overlay);
+}
 
-/* Solid action colours that carry white text. */
-[data-theme="dark"] .bg-rose-600 { background-color: var(--erander-solid-danger); }
-[data-theme="dark"] .hover\:bg-rose-700:hover { background-color: var(--erander-solid-danger-hover); }
-[data-theme="dark"] .hover\:bg-emerald-700:hover { background-color: var(--erander-solid-success-hover); }
-[data-theme="dark"] .hover\:bg-amber-600:hover { background-color: var(--erander-solid-warning-hover); }
+[data-theme="dark"] .shadow-slate-900\/10 {
+  --tw-shadow-color: rgb(0 0 0 / 0.4);
+}
 
-/* The few raw Tailwind colours that are not part of the token scales. */
+/* SOLID ACTION COLORS */
+[data-theme="dark"] .bg-rose-600 {
+  background-color: var(--erander-solid-danger);
+}
+
+[data-theme="dark"] .hover\:bg-rose-700:hover {
+  background-color: var(--erander-solid-danger-hover);
+}
+
+[data-theme="dark"] .hover\:bg-emerald-700:hover {
+  background-color: var(--erander-solid-success-hover);
+}
+
+[data-theme="dark"] .hover\:bg-amber-600:hover {
+  background-color: var(--erander-solid-warning-hover);
+}
+
+/* RAW TAILWIND COLORS */
 [data-theme="dark"] .bg-blue-50,
 [data-theme="dark"] .bg-violet-50,
 [data-theme="dark"] .bg-orange-50,
 [data-theme="dark"] .bg-red-50,
 [data-theme="dark"] .hover\:bg-red-50:hover,
-[data-theme="dark"] .group:hover .group-hover\:bg-red-100 { background-color: var(--erander-surface-muted); }
-[data-theme="dark"] .text-red-600,
-[data-theme="dark"] .hover\:text-red-600:hover { color: var(--erander-danger); }
-[data-theme="dark"] .text-blue-700,
-[data-theme="dark"] .text-blue-800 { color: var(--erander-info-text); }
-[data-theme="dark"] .text-violet-700,
-[data-theme="dark"] .text-violet-800 { color: #c4b5fd; }
-[data-theme="dark"] .text-orange-700 { color: #fdba74; }
+[data-theme="dark"] .group:hover .group-hover\:bg-red-100 {
+  background-color: var(--erander-surface-muted);
+}
 
-/* Native form controls, autofill and the date picker icon. */
+[data-theme="dark"] .text-red-600,
+[data-theme="dark"] .hover\:text-red-600:hover {
+  color: var(--erander-danger);
+}
+
+[data-theme="dark"] .text-blue-700,
+[data-theme="dark"] .text-blue-800 {
+  color: var(--erander-info-text);
+}
+
+[data-theme="dark"] .text-violet-700,
+[data-theme="dark"] .text-violet-800 {
+  color: #c4b5fd;
+}
+
+[data-theme="dark"] .text-orange-700 {
+  color: #fdba74;
+}
+
+/* NATIVE FORM CONTROLS */
 [data-theme="dark"] input,
 [data-theme="dark"] textarea,
-[data-theme="dark"] select { color-scheme: dark; }
+[data-theme="dark"] select {
+  color-scheme: dark;
+}
+
 [data-theme="dark"] input:-webkit-autofill {
   -webkit-text-fill-color: var(--erander-text);
   -webkit-box-shadow: 0 0 0 1000px var(--erander-surface-muted) inset;
 }
 
-/* Smooth cross-fade when the user switches theme (never on first paint). */
+/* SMOOTH THEME TRANSITION */
 html.theme-transition,
 html.theme-transition *,
 html.theme-transition *::before,
@@ -701,39 +785,171 @@ html.theme-transition *::after {
     stroke 220ms ease !important;
 }
 
-/* Printing an analytics report: hide the app chrome. */
+/* PRINTING */
 @media print {
-  .admin-shell-main { margin-left: 0 !important; }
-  .analytics-no-print { display: none !important; }
-  body { background: #fff !important; color: #000 !important; }
+  .admin-shell-main {
+    margin-left: 0 !important;
+  }
+
+  .analytics-no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
 }
 
-/* Opacity-modified token colours.
-   Tailwind cannot apply `/NN` to colours defined as CSS variables, so these
-   classes (used across the admin screens) were silently not generated. */
-.bg-surface-muted\/60 { background-color: color-mix(in srgb, var(--erander-surface-muted) 60%, transparent); }
-.bg-surface-muted\/50 { background-color: color-mix(in srgb, var(--erander-surface-muted) 50%, transparent); }
-.bg-surface-muted\/40 { background-color: color-mix(in srgb, var(--erander-surface-muted) 40%, transparent); }
-.hover\:bg-surface-muted\/60:hover { background-color: color-mix(in srgb, var(--erander-surface-muted) 60%, transparent); }
-.hover\:bg-surface-muted\/50:hover { background-color: color-mix(in srgb, var(--erander-surface-muted) 50%, transparent); }
-.bg-surface-white\/85 { background-color: color-mix(in srgb, var(--erander-white) 85%, transparent); }
-.bg-brand\/90 { background-color: color-mix(in srgb, var(--erander-brand) 90%, transparent); }
+/* OPACITY-MODIFIED TOKEN COLORS */
+.bg-surface-muted\/60 {
+  background-color: color-mix(in srgb, var(--erander-surface-muted) 60%, transparent);
+}
 
+.bg-surface-muted\/50 {
+  background-color: color-mix(in srgb, var(--erander-surface-muted) 50%, transparent);
+}
 
-/* Theme switch: the selected segment is always high contrast, in both themes. */
+.bg-surface-muted\/40 {
+  background-color: color-mix(in srgb, var(--erander-surface-muted) 40%, transparent);
+}
+
+.hover\:bg-surface-muted\/60:hover {
+  background-color: color-mix(in srgb, var(--erander-surface-muted) 60%, transparent);
+}
+
+.hover\:bg-surface-muted\/50:hover {
+  background-color: color-mix(in srgb, var(--erander-surface-muted) 50%, transparent);
+}
+
+.bg-surface-white\/85 {
+  background-color: color-mix(in srgb, var(--erander-white) 85%, transparent);
+}
+
+.bg-brand\/90 {
+  background-color: color-mix(in srgb, var(--erander-brand) 90%, transparent);
+}
+
+/* THEME SWITCH */
 .theme-switch-active {
   background-color: var(--erander-action);
   color: #04211a;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
 }
+
 .theme-card-active {
   border-color: var(--erander-action);
   background-color: var(--erander-action-soft);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--erander-action) 28%, transparent);
 }
+
 .theme-card-check {
   background-color: var(--erander-action);
   color: #04211a;
 }
-/* Toggle knob does not depend on the bg-white utility (which is themed). */
-.toggle-knob { background-color: var(--erander-knob); }
+
+/* TOGGLE KNOB */
+.toggle-knob {
+  background-color: var(--erander-knob);
+}
+
+/* =====================================================
+   DASHBOARD HERO
+   ===================================================== */
+
+:root {
+  --hero-bg: linear-gradient(
+    135deg,
+    var(--erander-brand-deep) 0%,
+    var(--erander-brand) 55%,
+    var(--erander-brand-soft) 100%
+  );
+
+  --hero-border: transparent;
+  --hero-fg: #ffffff;
+  --hero-muted: rgb(255 255 255 / 0.74);
+  --hero-subtle: rgb(255 255 255 / 0.58);
+  --hero-line: rgb(255 255 255 / 0.14);
+  --hero-ring: rgb(255 255 255 / 0.09);
+  --hero-glow: rgb(0 196 140 / 0.16);
+  --hero-ghost-bg: rgb(255 255 255 / 0.08);
+  --hero-ghost-hover: rgb(255 255 255 / 0.16);
+  --hero-ghost-border: rgb(255 255 255 / 0.2);
+  --hero-shadow: 0 18px 40px -24px rgb(7 42 31 / 0.6);
+}
+
+:root[data-theme="dark"] {
+  --hero-bg:
+    radial-gradient(
+      120% 140% at 100% 0%,
+      rgb(0 196 140 / 0.14) 0%,
+      transparent 55%
+    ),
+    linear-gradient(135deg, #182a4f 0%, #121f3b 100%);
+
+  --hero-border: #2a3b66;
+  --hero-fg: #e7edfb;
+  --hero-muted: #a9b6d6;
+  --hero-subtle: #8494bb;
+  --hero-line: #2a3b66;
+  --hero-ring: rgb(160 180 230 / 0.08);
+  --hero-glow: rgb(0 196 140 / 0.1);
+  --hero-ghost-bg: rgb(160 180 230 / 0.08);
+  --hero-ghost-hover: rgb(160 180 230 / 0.16);
+  --hero-ghost-border: #34477a;
+  --hero-shadow: 0 18px 40px -24px rgb(0 0 0 / 0.6);
+}
+
+.dash-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--hero-border);
+  background: var(--hero-bg);
+  color: var(--hero-fg);
+  box-shadow: var(--hero-shadow);
+}
+
+.dash-hero-ring {
+  border: 1px solid var(--hero-ring);
+}
+
+.dash-hero-glow {
+  background-color: var(--hero-glow);
+}
+
+.dash-hero-muted {
+  color: var(--hero-muted);
+}
+
+.dash-hero-subtle {
+  color: var(--hero-subtle);
+}
+
+.dash-hero-divider {
+  border-color: var(--hero-line);
+}
+
+.dash-hero-dot {
+  background-color: var(--erander-action);
+}
+
+.dash-hero-ghost {
+  color: var(--hero-fg);
+  background-color: var(--hero-ghost-bg);
+  border: 1px solid var(--hero-ghost-border);
+  transition: background-color 150ms;
+}
+
+.dash-hero-ghost:hover:not(:disabled) {
+  background-color: var(--hero-ghost-hover);
+}
+
+.dash-hero-primary {
+  color: #062b21;
+  background-color: var(--erander-action);
+  transition: background-color 150ms;
+}
+
+.dash-hero-primary:hover {
+  background-color: #2fe0aa;
+}

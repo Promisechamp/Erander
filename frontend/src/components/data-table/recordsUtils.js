@@ -241,7 +241,8 @@ export function currencyValue(value, currencyCode, minor = false) {
   try {
     return new Intl.NumberFormat(undefined, {
       style: "currency",
-      currency: currencyCode || "NGN",
+      currencyDisplay: "narrowSymbol",
+      currency: currencyCode || "USD",
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(amount);
@@ -347,7 +348,7 @@ export function getPageTotals(rows, columns) {
     const number = Number(row[key]);
     if (!Number.isFinite(number)) return;
 
-    const currency = row.currency_code || "NGN";
+    const currency = row.currency_code || "USD";
     map.set(currency, (map.get(currency) || 0) + (minor ? number / 100 : number));
   });
 

@@ -22,7 +22,7 @@ export function initials(value, fallback = "B") {
 }
 
 /** Formats a major-unit amount. Pass `minor: true` for amounts stored in kobo/cents. */
-export function formatMoney(value, currency = "NGN", { minor = false, whole = false, empty = "—" } = {}) {
+export function formatMoney(value, currency = "USD", { minor = false, whole = false, empty = "—" } = {}) {
   if (value === null || value === undefined || value === "") return empty;
   const number = Number(value);
   if (!Number.isFinite(number)) return empty;
@@ -30,7 +30,8 @@ export function formatMoney(value, currency = "NGN", { minor = false, whole = fa
   try {
     return new Intl.NumberFormat("en-NG", {
       style: "currency",
-      currency: currency || "NGN",
+      currencyDisplay: "narrowSymbol",
+      currency: currency || "USD",
       minimumFractionDigits: whole ? 0 : 2,
       maximumFractionDigits: whole ? 0 : 2,
     }).format(amount);

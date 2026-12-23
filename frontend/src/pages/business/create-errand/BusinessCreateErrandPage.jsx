@@ -1,3 +1,4 @@
+import Toggle from "@/components/Toggle";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -92,37 +93,8 @@ function Panel({ icon: Icon, title, description, children, index = 0 }) {
   );
 }
 
-function Switch({ checked, onChange, label, hint }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className={`group flex min-h-[56px] w-full items-center justify-between gap-4 rounded-xl border px-4 py-3 text-left transition active:scale-[0.99] ${
-        checked
-          ? "border-[color:var(--erander-action)] bg-[var(--erander-action-soft)]"
-          : "border-[color:var(--erander-border)] bg-[var(--erander-surface-muted)] hover:border-[color:var(--erander-border-strong)] hover:bg-surface-white"
-      }`}
-    >
-      <span className="min-w-0">
-        <span className="block text-sm font-bold text-[color:var(--erander-text)]">{label}</span>
-        {hint ? <span className="mt-0.5 block text-xs text-[color:var(--erander-text-muted)]">{hint}</span> : null}
-      </span>
-      <span
-        aria-hidden="true"
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-          checked ? "bg-[var(--erander-action)]" : "bg-[var(--erander-border-strong)]"
-        }`}
-      >
-        <span
-          className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-surface-white shadow transition-transform ${
-            checked ? "translate-x-5" : "translate-x-0"
-          }`}
-        />
-      </span>
-    </button>
-  );
+function Switch({ hint, ...props }) {
+  return <Toggle description={hint} showState={false} {...props} />;
 }
 
 function Pill({ children, tone = "brand" }) {

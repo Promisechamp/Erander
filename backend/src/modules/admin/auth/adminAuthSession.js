@@ -3,7 +3,7 @@ import { env } from "../../../config/env.js";
 const cookieOptions = {
   httpOnly: true,
   secure: env.nodeEnv === "production",
-  sameSite: "strict",
+  sameSite: env.nodeEnv === "production" ? "none" : "lax",
   path: "/api/v1",
 };
 const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;

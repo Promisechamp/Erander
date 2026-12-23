@@ -1,13 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import useSlashSearchShortcut from "./hooks/useSlashSearchShortcut";
+import { useRef, useState } from "react";
 import {
 	AlertCircle,
-	ArrowDownToLine,
 	ChevronLeft,
 	ChevronRight,
 	Copy,
-	FileJson,
-	FileSpreadsheet,
-	FileText,
 	Play,
 	RefreshCw,
 	LoaderCircle,
@@ -29,7 +26,6 @@ import WithdrawalConfirmModal from "../../wallet/WithdrawalConfirmModal";
 import {
 	Banner,
 	LastUpdated,
-	Popover,
 	SkeletonCards,
 	SkeletonRows,
 } from "@/components/data-table/RecordsUi";
@@ -38,70 +34,14 @@ import useAdminRecords from "./useAdminRecords";
 import { getAdminTransactionDetails } from "@/services/admin/adminRecordsApi";
 import useEntityDetails from "./useEntityDetails";
 import useRecordActions from "./useRecordActions";
+import useAdminRecordsView from "./useAdminRecordsView";
 import useViewPrefs from "@/components/data-table/useViewPrefs";
 import {
-	EXCLUDED_USER_COLUMNS,
-	MAX_CARD_FIELDS,
 	PAGE_SIZES,
 	can,
-	compareValues,
 	copyText,
-	exportRows,
-	getDefaultCardColumns,
 	humanize,
 } from "@/components/data-table/recordsUtils";
-
-/* ------------------------ Responsive card columns ------------------------ */
-
-const DEFAULT_CARD_COLUMNS = {
-	phone: 1,
-	tablet: 3,
-	pc: 6,
-	desktop: 8,
-};
-
-const CARD_COLUMN_LIMITS = {
-	phone: { min: 1, max: 8 },
-	tablet: { min: 1, max: 8 },
-	pc: { min: 1, max: 8 },
-	desktop: { min: 1, max: 8 },
-};
-
-function normalizeCardColumns(values = {}) {
-	return Object.fromEntries(
-		Object.entries(DEFAULT_CARD_COLUMNS).map(([screen, defaultValue]) => {
-			const limits = CARD_COLUMN_LIMITS[screen];
-			const value = Number(values[screen] ?? defaultValue);
-
-			return [
-				screen,
-				Math.min(
-					limits.max,
-					Math.max(
-						limits.min,
-						Number.isFinite(value)
-							? Math.floor(value)
-							: defaultValue,
-					),
-				),
-			];
-		}),
-	);
-}
-
-function getSavedCardColumns(key) {
-	try {
-		const saved = localStorage.getItem(key);
-
-		if (!saved) {
-			return { ...DEFAULT_CARD_COLUMNS };
-		}
-
-		return normalizeCardColumns(JSON.parse(saved));
-	} catch {
-		return { ...DEFAULT_CARD_COLUMNS };
-	}
-}
 
 /* ----------------------------- Main component ----------------------------- */
 
@@ -144,12 +84,35 @@ export default function AdminRecordsPage({
 
 	const prefs = useViewPrefs(section, dataset);
 	const entities = useEntityDetails();
+	const viewState = useAdminRecordsView({
+		section,
+		dataset,
+		rows,
+		columns,
+		records,
+		prefs,
+	});
+	const {
+		baseColumns,
+		tableColumns,
+		cardFields,
+		sortedRows,
+		selectedIds,
+		selectedRows,
+		allSelected,
+		sortKey,
+		sortDir,
+		cardColumnsByBreakpoint,
+		toggleColumn,
+		toggleCardField,
+		toggleSort,
+		toggleRow,
+		toggleAll,
+		updateCardColumnsByBreakpoint,
+		setSelectedIds,
+	} = viewState;
 
 	const [selectedRow, setSelectedRow] = useState(null);
-	const [selectedIds, setSelectedIds] = useState([]);
-	const [sortKey, setSortKey] = useState("");
-	const [sortDir, setSortDir] = useState("asc");
-
 	const [textDialog, setTextDialog] = useState(null);
 
 	const [transactionModal, setTransactionModal] = useState({
@@ -169,35 +132,6 @@ export default function AdminRecordsPage({
 		reopenErrand: entities.openErrand,
 	});
 
-	/* ---------------------- Responsive card column state ---------------------- */
-
-	const cardColumnsStorageKey =
-		`erander-admin-card-columns:${section}:${dataset}`;
-
-	const [cardColumnsPreferences, setCardColumnsPreferences] = useState({});
-
-	const cardColumnsByBreakpoint =
-		cardColumnsPreferences[cardColumnsStorageKey] ??
-		getSavedCardColumns(cardColumnsStorageKey);
-
-	function updateCardColumnsByBreakpoint(nextColumns) {
-		const normalized = normalizeCardColumns(nextColumns);
-
-		try {
-			localStorage.setItem(
-				cardColumnsStorageKey,
-				JSON.stringify(normalized),
-			);
-		} catch {
-			// The setting still works for the current session.
-		}
-
-		setCardColumnsPreferences((previous) => ({
-			...previous,
-			[cardColumnsStorageKey]: normalized,
-		}));
-	}
-
 	/* ------------------------------ Permissions ------------------------------ */
 
 	const perms = {
@@ -211,156 +145,7 @@ export default function AdminRecordsPage({
 		reconciliation: can(permissions, "reconciliation:manage"),
 	};
 
-	/* -------------------------------- Columns -------------------------------- */
-
-	const baseColumns = useMemo(
-		() =>
-			columns.filter(
-				(column) =>
-					!(
-						section === "users" &&
-						EXCLUDED_USER_COLUMNS.includes(column)
-					),
-			),
-		[columns, section],
-	);
-
-	const tableColumns = useMemo(
-		() =>
-			baseColumns.filter(
-				(column) => !prefs.hiddenColumns.includes(column),
-			),
-		[baseColumns, prefs.hiddenColumns],
-	);
-
-	const defaultCardFields = useMemo(
-		() => getDefaultCardColumns(baseColumns, section, rows[0]),
-		[baseColumns, section, rows],
-	);
-
-	const cardFields = useMemo(
-		() =>
-			prefs.cardFields
-				? prefs.cardFields.filter((column) =>
-						baseColumns.includes(column),
-					)
-				: defaultCardFields,
-		[prefs.cardFields, baseColumns, defaultCardFields],
-	);
-
-	function toggleColumn(column) {
-		const hidden = prefs.hiddenColumns;
-
-		if (hidden.includes(column)) {
-			prefs.setHiddenColumns(
-				hidden.filter((item) => item !== column),
-			);
-		} else if (tableColumns.length > 1) {
-			prefs.setHiddenColumns([...hidden, column]);
-		}
-	}
-
-	function toggleCardField(column) {
-		const next = cardFields.includes(column)
-			? cardFields.filter((item) => item !== column)
-			: cardFields.length < MAX_CARD_FIELDS
-				? [...cardFields, column]
-				: cardFields;
-
-		prefs.setCardFields(
-			baseColumns.filter((item) => next.includes(item)),
-		);
-	}
-
-	/* --------------------------------- Sorting -------------------------------- */
-
-	const sortedRows = useMemo(() => {
-		if (!sortKey) return rows;
-
-		const direction = sortDir === "asc" ? 1 : -1;
-
-		return [...rows].sort(
-			(first, second) =>
-				direction *
-				compareValues(
-					sortKey,
-					first[sortKey],
-					second[sortKey],
-				),
-		);
-	}, [rows, sortKey, sortDir]);
-
-	function toggleSort(column) {
-		if (sortKey !== column) {
-			setSortKey(column);
-			setSortDir("asc");
-		} else if (sortDir === "asc") {
-			setSortDir("desc");
-		} else {
-			setSortKey("");
-			setSortDir("asc");
-		}
-	}
-
-	/* -------------------------------- Selection ------------------------------- */
-
-	useEffect(() => {
-		setSelectedIds([]);
-	}, [dataset, page, pageSize, records.search, records.status]);
-
-	useEffect(() => {
-		setSortKey("");
-	}, [dataset]);
-
-	const allSelected =
-		rows.length > 0 &&
-		rows.every((row) => selectedIds.includes(row.id));
-
-	const toggleRow = (id) =>
-		setSelectedIds((previous) =>
-			previous.includes(id)
-				? previous.filter((item) => item !== id)
-				: [...previous, id],
-		);
-
-	const toggleAll = () =>
-		setSelectedIds(
-			allSelected ? [] : rows.map((row) => row.id),
-		);
-
-	const selectedRows = sortedRows.filter((row) =>
-		selectedIds.includes(row.id),
-	);
-
-	/* ------------------------------- Shortcuts -------------------------------- */
-
-	useEffect(() => {
-		const onKeyDown = (event) => {
-			if (
-				event.key !== "/" ||
-				event.metaKey ||
-				event.ctrlKey
-			) {
-				return;
-			}
-
-			const tag = event.target?.tagName;
-
-			if (["INPUT", "TEXTAREA", "SELECT"].includes(tag)) {
-				return;
-			}
-
-			if (event.target?.isContentEditable) return;
-
-			event.preventDefault();
-			searchRef.current?.focus();
-		};
-
-		document.addEventListener("keydown", onKeyDown);
-
-		return () =>
-			document.removeEventListener("keydown", onKeyDown);
-	}, []);
+	useSlashSearchShortcut(searchRef);
 
 	/* --------------------------------- Handlers ------------------------------- */
 
@@ -439,22 +224,6 @@ export default function AdminRecordsPage({
 		expandText: setTextDialog,
 	};
 
-	function handleExport(format) {
-		exportRows(format, {
-			section,
-			dataset,
-			columns: tableColumns.length
-				? tableColumns
-				: baseColumns,
-			rows: selectedRows.length
-				? selectedRows
-				: sortedRows,
-			scope: selectedRows.length
-				? "selected"
-				: `page-${page}`,
-		});
-	}
-
 	const selectedDataset = datasets?.find(
 		(item) => item.value === dataset,
 	);
@@ -463,6 +232,10 @@ export default function AdminRecordsPage({
 		selectedDataset?.label || humanize(dataset);
 
 	const view = prefs.view;
+
+	const exportColumns = tableColumns.length
+		? tableColumns
+		: baseColumns;
 
 	const from =
 		payload && rows.length
@@ -495,7 +268,7 @@ export default function AdminRecordsPage({
 					</p>
 				</div>
 
-				<div className="flex flex-col gap-2 lg:items-end">
+				<div className="flex flex-1 gap-2 lg:items-end">
 					<div className="flex flex-wrap items-center gap-2">
 						{section === "reconciliation" &&
 						perms.reconciliation ? (
@@ -516,7 +289,6 @@ export default function AdminRecordsPage({
 								Run reconciliation
 							</button>
 						) : null}
-
 
 						<button
 							type="button"
@@ -541,69 +313,6 @@ export default function AdminRecordsPage({
 								Refresh
 							</span>
 						</button>
-
-						<Popover
-							icon={ArrowDownToLine}
-							label={
-								selectedRows.length
-									? `Export ${selectedRows.length}`
-									: "Export"
-							}
-							disabled={!rows.length || loading}
-							width="w-60"
-						>
-							{(close) => (
-								<div>
-									<p className="px-2 pb-1.5 pt-1 text-xs text-content-muted">
-										{selectedRows.length
-											? `${selectedRows.length} selected rows`
-											: "This page"}
-										, visible columns
-									</p>
-
-									{[
-										{
-											value: "csv",
-											label: "CSV",
-											icon: FileSpreadsheet,
-										},
-										{
-											value: "json",
-											label: "JSON",
-											icon: FileJson,
-										},
-										{
-											value: "tsv",
-											label: "TSV",
-											icon: FileText,
-										},
-									].map(
-										({
-											value,
-											label,
-											icon: Icon,
-										}) => (
-											<button
-												key={value}
-												type="button"
-												onClick={() => {
-													handleExport(value);
-													close();
-												}}
-												className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left text-sm font-semibold text-content transition hover:bg-surface-muted"
-											>
-												<Icon
-													size={16}
-													className="text-content-muted"
-													aria-hidden="true"
-												/>
-												Export as {label}
-											</button>
-										),
-									)}
-								</div>
-							)}
-						</Popover>
 					</div>
 
 					<LastUpdated date={records.lastUpdated} />
@@ -713,6 +422,15 @@ export default function AdminRecordsPage({
 					onCardColumnsByBreakpointChange={
 						updateCardColumnsByBreakpoint
 					}
+					/* Export */
+					exportSelectedRows={selectedRows}
+					exportRowsData={sortedRows}
+					exportPage={page}
+					exportColumns={exportColumns}
+					exportSection={section}
+					exportDataset={dataset}
+					exportNoun="records"
+					exportDisabled={!rows.length || loading}
 				/>
 
 				{selectedIds.length > 0 ? (
@@ -752,14 +470,6 @@ export default function AdminRecordsPage({
 								className="underline underline-offset-2"
 							>
 								Copy JSON
-							</button>
-
-							<button
-								type="button"
-								onClick={() => handleExport("csv")}
-								className="underline underline-offset-2"
-							>
-								Export CSV
 							</button>
 
 							<button

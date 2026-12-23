@@ -321,7 +321,7 @@ export default function AppToaster() {
 
         classNames: {
           toast: [
-            "font-manrope",
+            "font-nunito",
             "relative",
             "flex",
             "w-full",

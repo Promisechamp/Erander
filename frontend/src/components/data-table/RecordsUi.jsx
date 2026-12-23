@@ -500,7 +500,7 @@ export function LastUpdated({ date }) {
   if (!date) return null;
 
   return (
-    <span className="text-xs text-content-muted">
+    <span className="text-xs text-content-muted my-auto">
       Updated {formatRelative(date)}
     </span>
   );

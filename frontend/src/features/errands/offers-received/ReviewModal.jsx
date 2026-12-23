@@ -478,10 +478,10 @@ function CounterModal({
           </p>
         </Block>
 
-        <div className="rounded-2xl bg-[var(--erander-brand)] p-4 text-content-inverse sm:p-5">
+        <div className="dash-hero rounded-2xl p-4 sm:p-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold text-[var(--erander-inverse-70)]">Your proposed total</p>
+              <p className="text-xs font-semibold dash-hero-muted">Your proposed total</p>
               <p className="mt-0.5 break-words text-3xl font-black tabular-nums tracking-tight text-[var(--erander-action)]">
                 {formatMoney(newTotal, currency)}
               </p>
@@ -495,7 +495,7 @@ function CounterModal({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   transition={{ duration: 0.2, ease: EASE }}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--erander-inverse-10)] px-3 py-1.5 text-xs font-bold tabular-nums"
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold tabular-nums dash-hero-tile"
                 >
                   {delta > 0 ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
                   {formatMoney(Math.abs(delta), currency)} {delta > 0 ? "more" : "less"} than their offer
@@ -506,7 +506,7 @@ function CounterModal({
                   initial={reduce ? false : { opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  className="text-xs font-semibold text-[var(--erander-inverse-70)]"
+                  className="text-xs font-semibold dash-hero-muted"
                 >
                   Same as their current offer
                 </motion.p>
@@ -515,7 +515,7 @@ function CounterModal({
           </div>
 
           {estimate > 0 ? (
-            <p className="mt-2 text-xs font-semibold text-[var(--erander-inverse-70)]">
+            <p className="mt-2 text-xs font-semibold dash-hero-muted">
               {overBudget
                 ? `${formatMoney(newTotal - estimate, currency)} over the customer's budget of ${formatMoney(estimate, currency)}`
                 : `${formatMoney(estimate - newTotal, currency)} under the customer's budget of ${formatMoney(estimate, currency)}`}
@@ -549,6 +549,7 @@ export default function ReviewModal({
   const name = getName(offer);
   const status = getOfferStatus(offer);
   const isWaitingForErander =
+    !offer?.erander_accepted_at &&
     getLatestNegotiationProposerRole(offer) === "customer";
   const canAccept = status === "pending" && !accepting && !isWaitingForErander;
   const canCounter = canAccept;
@@ -636,23 +637,23 @@ export default function ReviewModal({
         }
       >
         <div className="space-y-6 pb-1">
-          <div className="rounded-2xl bg-[var(--erander-brand)] p-5 text-content-inverse sm:p-6">
+          <div className="dash-hero rounded-2xl p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold text-[var(--erander-inverse-70)]">Proposed total</p>
+                <p className="text-xs font-semibold dash-hero-muted">Proposed total</p>
                 <p className="mt-1 break-words text-3xl font-black tabular-nums tracking-tight text-[var(--erander-action)] sm:text-4xl">
                   {formatMoney(proposedTotal, currency)}
                 </p>
               </div>
 
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--erander-inverse-10)] px-3 py-1.5 text-xs font-bold">
+              <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold dash-hero-tile">
                 <Clock3 size={13} aria-hidden="true" />
                 {statusLabel}
               </span>
             </div>
 
             {hasEstimate && proposedTotal !== null ? (
-              <p className="mt-3 text-xs font-semibold text-[var(--erander-inverse-70)]">
+              <p className="mt-3 text-xs font-semibold dash-hero-muted">
                 {diff < 0.005
                   ? "Exactly on your budget"
                   : overBudget

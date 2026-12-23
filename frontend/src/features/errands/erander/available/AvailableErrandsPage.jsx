@@ -1,11 +1,15 @@
-import ProfileLink from "@/components/ProfileLink";
+import { formatMoney as formatAmount } from "@/components/ui/utils";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import {
   AlertCircle,
   ArrowLeft,
+  BadgeCheck,
+  Building2,
+  CircleArrowOutUpRight,
+  User,
   ArrowRight,
   CalendarClock,
   CheckCircle2,
@@ -76,21 +80,7 @@ const cn = (...classes) => classes.filter(Boolean).join(" ");
 /*                                   HELPERS                                  */
 /* -------------------------------------------------------------------------- */
 
-function formatMoney(amount, currency = "NGN") {
-  const value = Number(amount);
-
-  if (!Number.isFinite(value)) return "Not specified";
-
-  try {
-    return new Intl.NumberFormat("en-NG", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 2,
-    }).format(value);
-  } catch {
-    return `${currency} ${value.toLocaleString("en-NG")}`;
-  }
-}
+const formatMoney = (value, currency) => formatAmount(value, currency, { empty: "Not specified" });
 
 function formatDate(value, options = {}) {
   if (!value) return "Not specified";
@@ -222,12 +212,15 @@ async function downloadErrandImage(attachment, index = 0) {
 /*                                  SKELETON                                  */
 /* -------------------------------------------------------------------------- */
 
-function Pulse({ className = "", rounded = "rounded-lg" }) {
+function Pulse({ className = "", rounded = "rounded-lg", onHero = false }) {
   return (
     <div
       aria-hidden="true"
       className={cn(
-        "animate-pulse rounded-lg bg-[var(--erander-surface-muted)]",
+        "animate-pulse",
+        onHero
+          ? "bg-[var(--hero-ghost-hover)]"
+          : "bg-[var(--erander-surface-muted)]",
         rounded,
         className
       )}
@@ -292,11 +285,15 @@ function PageSkeleton() {
         />
       </div>
 
-      <section className="rounded-[1.5rem] bg-[var(--erander-brand)] p-6 sm:p-9">
-        <Pulse className="h-3 w-32" />
-        <Pulse className="mt-6 h-9 w-64" />
-        <Pulse className="mt-3 h-4 w-full max-w-lg" />
-        <Pulse className="mt-7 h-12 w-full max-w-2xl" rounded="rounded-full" />
+      <section className="dash-hero relative rounded-[1.5rem] p-6 sm:p-9">
+        <Pulse onHero className="h-3 w-32" />
+        <Pulse onHero className="mt-6 h-9 w-64" />
+        <Pulse onHero className="mt-3 h-4 w-full max-w-lg" />
+        <Pulse
+          onHero
+          className="mt-7 h-12 w-full max-w-2xl"
+          rounded="rounded-full"
+        />
       </section>
 
       <section className="flex gap-3 overflow-hidden">
@@ -353,7 +350,7 @@ function Notice({
 function EmptyState({ onReset, hasFilters }) {
   return (
     <div className="flex flex-col items-center rounded-3xl border border-dashed border-[var(--erander-border-strong)] bg-surface-white px-6 py-20 text-center">
-      <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--erander-action-soft)] text-[var(--erander-brand)]">
+      <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--erander-action-soft)] text-[var(--erander-brand-text)]">
         <Compass size={28} aria-hidden="true" />
       </span>
 
@@ -497,7 +494,7 @@ function ErrandImageCollage({ attachments = [], onView }) {
             {media.length} {media.length === 1 ? "photo" : "photos"}
           </span>
 
-          <span className="rounded-full bg-[color-mix(in_srgb,var(--erander-white)_95%,transparent)] px-3 py-1.5 text-[10px] font-extrabold text-[var(--erander-brand)] shadow-sm">
+          <span className="rounded-full bg-white/95 px-3 py-1.5 text-[10px] font-extrabold text-[#0b3d2e] shadow-sm">
             View photos
           </span>
         </div>
@@ -594,7 +591,7 @@ function ErrandPhotoGallery({ attachments = [] }) {
                 type="button"
                 disabled={failed}
                 onClick={() => downloadErrandImage(attachment, index)}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--erander-border)] bg-surface-white px-3 py-2 text-[11px] font-extrabold text-[var(--erander-brand)] transition hover:bg-[var(--erander-action-soft)] disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--erander-border)] bg-surface-white px-3 py-2 text-[11px] font-extrabold text-[var(--erander-brand-text)] transition hover:bg-[var(--erander-action-soft)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Download size={14} />
                 Download
@@ -620,22 +617,121 @@ function BiddersBadge({ count, className = "" }) {
   );
 }
 
-function PosterLine({ poster, className = "" }) {
+function isVerifiedPoster(poster) {
+  return (
+    poster?.kind === "business" &&
+    (poster.verified === true ||
+      poster.is_verified === true ||
+      poster.verification_status === "verified")
+  );
+}
+
+function PosterCard({ poster, variant = "compact", className = "" }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const imageUrl = poster?.avatar_url || poster?.logo_url || "";
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [imageUrl]);
+
   if (!poster?.id) return null;
+
   const isBusiness = poster.kind === "business";
+  const verified = isVerifiedPoster(poster);
+  const full = variant === "full";
+  const name = poster.name || (isBusiness ? "Business" : "Customer");
+
+  const target = isBusiness
+    ? `/businesses/${encodeURIComponent(poster.id)}`
+    : `/profiles/${encodeURIComponent(poster.id)}`;
 
   return (
-    <p className={`flex min-w-0 items-center gap-1.5 text-xs text-[var(--erander-text-muted)] ${className}`}>
-      <span className="shrink-0">{isBusiness ? "Posted by business" : "Posted by"}</span>
-      <ProfileLink
-        businessId={isBusiness ? poster.id : undefined}
-        profileId={isBusiness ? undefined : poster.id}
-        className="min-w-0 truncate text-[var(--erander-brand)]"
-        title="View public profile before you bid"
+    <Link
+      to={target}
+      //target="_blank"
+      rel="noopener noreferrer"
+      onClick={(event) => event.stopPropagation()}
+      title="Open public profile in a new tab"
+      aria-label={`Open ${name}'s public profile in a new tab${
+        verified ? " (verified business)" : ""
+      }`}
+      className={cn(
+        "group/poster flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--erander-border)] bg-[var(--erander-surface)] transition hover:border-[var(--erander-border-strong)] hover:bg-[var(--erander-surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)]",
+        full ? "p-3.5" : "p-2.5",
+        className
+      )}
+    >
+      <span
+        className={cn(
+          "relative flex shrink-0 items-center justify-center overflow-hidden border border-[var(--erander-border)] bg-white",
+          isBusiness ? "rounded-xl" : "rounded-full",
+          full ? "h-12 w-12" : "h-10 w-10"
+        )}
       >
-        {poster.name || (isBusiness ? "Business" : "Customer")}
-      </ProfileLink>
-    </p>
+        {imageUrl && !imageFailed ? (
+          <img
+            src={imageUrl}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onError={() => setImageFailed(true)}
+            className={cn(
+              "h-full w-full",
+              isBusiness ? "object-contain p-0.5" : "object-cover"
+            )}
+          />
+        ) : (
+          <span className="flex h-full w-full items-center justify-center bg-[var(--erander-action-soft)] text-[var(--erander-brand-text)]">
+            {isBusiness ? (
+              <Building2 size={full ? 22 : 18} aria-hidden="true" />
+            ) : (
+              <User size={full ? 22 : 18} aria-hidden="true" />
+            )}
+          </span>
+        )}
+      </span>
+
+      <span className="min-w-0 flex-1">
+        <span className="block text-[10px] font-bold uppercase tracking-wide text-[var(--erander-text-subtle)]">
+          {isBusiness ? "Posted by business" : "Posted by"}
+        </span>
+
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+          <span
+            className={cn(
+              "truncate font-extrabold text-[var(--erander-text)]",
+              full ? "text-base" : "text-sm"
+            )}
+          >
+            {name}
+          </span>
+
+          {verified && (
+            <span
+              title="Verified business"
+              className="inline-flex shrink-0 text-[var(--erander-action)]"
+            >
+              <BadgeCheck size={full ? 16 : 14} aria-hidden="true" />
+              <span className="sr-only">Verified business</span>
+            </span>
+          )}
+        </span>
+
+        {full && (
+          <span className="mt-0.5 block text-xs text-[var(--erander-text-muted)]">
+            {isBusiness
+              ? verified
+                ? "Verified business · view profile before you bid"
+                : "Business account · view profile before you bid"
+              : "Customer · view profile before you bid"}
+          </span>
+        )}
+      </span>
+
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--erander-border)] bg-surface-white text-[var(--erander-text-muted)] transition group-hover/poster:border-[var(--erander-brand)] group-hover/poster:text-[var(--erander-brand-text)]">
+        <CircleArrowOutUpRight size={14} aria-hidden="true" />
+      </span>
+    </Link>
   );
 }
 
@@ -670,7 +766,7 @@ function ErrandCard({ errand, onView, appliedOffer }) {
               </span>
 
               {applied && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--erander-success-dark)] px-2.5 py-1 text-[10px] font-extrabold text-content-inverse">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#0b6e52] px-2.5 py-1 text-[10px] font-extrabold text-white">
                   <CheckCircle2 size={11} />
                   Applied
                 </span>
@@ -682,7 +778,7 @@ function ErrandCard({ errand, onView, appliedOffer }) {
             </span>
           </div>
 
-          <h2 className="mt-4 line-clamp-2 break-words text-lg font-extrabold leading-6 tracking-tight text-[var(--erander-text)] transition-colors group-hover:text-[var(--erander-brand)]">
+          <h2 className="mt-4 line-clamp-2 break-words text-lg font-extrabold leading-6 tracking-tight text-[var(--erander-text)] transition-colors group-hover:text-[var(--erander-brand-text)]">
             {errand.title || "Untitled errand"}
           </h2>
 
@@ -690,8 +786,8 @@ function ErrandCard({ errand, onView, appliedOffer }) {
             {errand.reference_code || "Errand request"}
           </p>
 
-          <PosterLine poster={errand.poster} className="mt-2" />
-          <BiddersBadge count={errand.bidders_count} className="mt-2" />
+          <PosterCard poster={errand.poster} className="mt-3" />
+          <BiddersBadge count={errand.bidders_count} className="mt-3" />
 
           <p className="mt-3 line-clamp-2 min-h-[3rem] break-words text-[13px] leading-6 text-[var(--erander-text-muted)]">
             {errand.description || "No additional description provided."}
@@ -712,7 +808,7 @@ function ErrandCard({ errand, onView, appliedOffer }) {
                 Estimated customer budget
               </p>
 
-              <p className="mt-1 break-words text-2xl font-extrabold tracking-tight tabular-nums text-[var(--erander-brand)]">
+              <p className="mt-1 break-words text-2xl font-extrabold tracking-tight tabular-nums text-[var(--erander-brand-text)]">
                 {formatMoney(
                   errand.estimated_total ?? errand.estimated_budget,
                   errand.currency_code
@@ -769,10 +865,10 @@ function ErrandCard({ errand, onView, appliedOffer }) {
               type="button"
               onClick={() => onView(errand)}
               className={cn(
-                "flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-extrabold text-content-inverse transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] focus-visible:ring-offset-2",
+                "flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-extrabold text-white transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)] focus-visible:ring-offset-2",
                 applied
-                  ? "bg-[var(--erander-success-dark)] hover:bg-[var(--erander-brand)]"
-                  : "bg-[var(--erander-brand)] hover:bg-[var(--erander-success-dark)]"
+                  ? "bg-[#0b6e52] hover:bg-[var(--erander-brand)]"
+                  : "bg-[var(--erander-brand)] hover:bg-[#0b6e52]"
               )}
             >
               {applied ? (
@@ -879,7 +975,7 @@ function ErrandDetailsModal({
         <div className="space-y-6 pb-1">
           {applied && (
             <Notice tone="success" icon={CheckCircle2}>
-              <p className="text-sm font-extrabold text-[var(--erander-brand)]">
+              <p className="text-sm font-extrabold text-[var(--erander-brand-text)]">
                 You've already applied
               </p>
               <p className="mt-1 text-xs leading-5 text-[var(--erander-success-dark)]">
@@ -890,14 +986,17 @@ function ErrandDetailsModal({
             </Notice>
           )}
 
-          <div className="flex flex-wrap items-center gap-3"><PosterLine poster={errand.poster} /><BiddersBadge count={errand.bidders_count} /></div>
+          <div className="space-y-3">
+            <PosterCard poster={errand.poster} variant="full" />
+            <BiddersBadge count={errand.bidders_count} />
+          </div>
 
           <div className="rounded-2xl border border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-action-soft)_60%,transparent)] p-5">
             <p className="text-xs font-semibold text-[var(--erander-success-dark)]">
               Customer's estimated budget
             </p>
 
-            <p className="mt-1 break-words text-3xl font-extrabold tracking-tight tabular-nums text-[var(--erander-brand)] sm:text-4xl">
+            <p className="mt-1 break-words text-3xl font-extrabold tracking-tight tabular-nums text-[var(--erander-brand-text)] sm:text-4xl">
               {formatMoney(
                 errand.estimated_total ?? errand.estimated_budget,
                 errand.currency_code
@@ -914,7 +1013,7 @@ function ErrandDetailsModal({
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h3 className="flex items-center gap-2 text-sm font-extrabold text-[var(--erander-text)]">
-                  <ImageIcon size={16} className="text-[var(--erander-brand)]" />
+                  <ImageIcon size={16} className="text-[var(--erander-brand-text)]" />
                   Errand photos
                 </h3>
 
@@ -1048,7 +1147,7 @@ function ErrandDetailsModal({
           </section>
 
           <Notice tone="success" icon={CheckCircle2}>
-            <p className="text-sm font-extrabold text-[var(--erander-brand)]">
+            <p className="text-sm font-extrabold text-[var(--erander-brand-text)]">
               Before you submit an offer
             </p>
 
@@ -1274,28 +1373,28 @@ export default function AvailableErrandsPage() {
         {/* MARKETPLACE HEADER */}
         <motion.header
           {...sectionReveal(0)}
-          className="relative isolate overflow-hidden rounded-[1.5rem] bg-[var(--erander-brand)] px-5 py-8 shadow-[var(--shadow-erander-card)] sm:px-9 sm:py-10"
+          className="dash-hero relative isolate rounded-[1.5rem] px-5 py-8 sm:px-9 sm:py-10"
         >
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full border border-surface-white/[0.08]"
+            className="dash-hero-ring pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full"
           />
 
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-5 -top-12 h-60 w-60 rounded-full border border-surface-white/[0.08]"
+            className="dash-hero-ring pointer-events-none absolute -right-5 -top-12 h-60 w-60 rounded-full"
           />
 
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-24 right-1/3 h-64 w-64 rounded-full bg-[var(--erander-action)]/[0.07] blur-3xl"
+            className="dash-hero-glow pointer-events-none absolute -bottom-24 right-1/3 h-64 w-64 rounded-full blur-3xl"
           />
 
           <div className="relative">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[color:color-mix(in_srgb,var(--erander-white)_15%,transparent)] bg-surface-white/[0.07] px-3 py-1.5">
-                <span className="h-2 w-2 rounded-full bg-[var(--erander-action)]" />
-                <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[color:color-mix(in_srgb,var(--erander-text-inverse)_80%,transparent)]">
+              <div className="dash-hero-tile inline-flex items-center gap-2 rounded-full px-3 py-1.5">
+                <span className="dash-hero-dot h-2 w-2 rounded-full" />
+                <span className="dash-hero-subtle text-[10px] font-extrabold uppercase tracking-[0.14em]">
                   Erander marketplace
                 </span>
               </div>
@@ -1305,7 +1404,7 @@ export default function AvailableErrandsPage() {
                 onClick={() => loadErrands({ silent: true })}
                 disabled={refreshing}
                 aria-busy={refreshing}
-                className="inline-flex min-h-9 items-center justify-center gap-2 rounded-full border border-[color:color-mix(in_srgb,var(--erander-white)_15%,transparent)] bg-surface-white/[0.07] px-4 py-2 text-xs font-bold text-content-inverse transition hover:bg-surface-white/[0.14] disabled:opacity-50"
+                className="dash-hero-ghost inline-flex min-h-9 items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-bold disabled:opacity-50"
               >
                 {refreshing ? (
                   <Loader2 size={14} className="animate-spin" />
@@ -1322,13 +1421,13 @@ export default function AvailableErrandsPage() {
                 Discover opportunities
               </div>
 
-              <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-content-inverse sm:text-4xl lg:text-[2.75rem]">
+              <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-[2.75rem]">
                 Find errands.
                 <br className="hidden sm:block" />
                 Make things happen.
               </h1>
 
-              <p className="mt-3 max-w-lg text-sm leading-7 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)] sm:text-[15px]">
+              <p className="dash-hero-muted mt-3 max-w-lg text-sm leading-7 sm:text-[15px]">
                 Discover customer requests, explore what needs to be
                 done and submit an offer that gets you noticed.
               </p>
@@ -1406,7 +1505,7 @@ export default function AvailableErrandsPage() {
                   setCategory("");
                   setPage(1);
                 }}
-                className="text-xs font-bold text-[var(--erander-brand)] hover:underline"
+                className="text-xs font-bold text-[var(--erander-brand-text)] hover:underline"
               >
                 Clear category
               </button>
@@ -1433,8 +1532,8 @@ export default function AvailableErrandsPage() {
                   className={cn(
                     "shrink-0 rounded-full border px-4 py-2.5 text-xs font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--erander-action)]",
                     active
-                      ? "border-[var(--erander-brand)] bg-[var(--erander-brand)] text-content-inverse shadow-sm"
-                      : "border-[var(--erander-border)] bg-surface-white text-[var(--erander-text-muted)] hover:border-[var(--erander-brand)] hover:text-[var(--erander-brand)]"
+                      ? "border-[var(--erander-brand)] bg-[var(--erander-brand)] text-white shadow-sm"
+                      : "border-[var(--erander-border)] bg-surface-white text-[var(--erander-text-muted)] hover:border-[var(--erander-brand)] hover:text-[var(--erander-brand-text)]"
                   )}
                 >
                   {item.label}
@@ -1462,9 +1561,6 @@ export default function AvailableErrandsPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="shrink-0 text-xs font-semibold text-[var(--erander-text-muted)]">
-              Sort by
-            </span>
 
             <Select
               value={sort}
@@ -1579,7 +1675,7 @@ export default function AvailableErrandsPage() {
         {/* MARKETPLACE GUIDANCE */}
         <motion.div {...sectionReveal(5)}>
           <Notice tone="success" icon={Wallet}>
-            <p className="text-sm font-extrabold text-[var(--erander-brand)]">
+            <p className="text-sm font-extrabold text-[var(--erander-brand-text)]">
               Stand out with a thoughtful offer
             </p>
 

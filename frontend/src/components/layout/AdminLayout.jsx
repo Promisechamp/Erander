@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity,
   BarChart3,
-  ArrowDownToLine,
+  BanknoteArrowDown,
   AlertTriangle,
   ArrowLeft,
   BadgeCheck,
@@ -23,6 +23,8 @@ import {
   Ticket,
   Search,
   Settings,
+		SatelliteDish,
+		Logs,
   Shield,
   ShieldCheck,
   Users,
@@ -126,7 +128,7 @@ const NAVIGATION = [
       { label: "Finance", path: "/admin/finance", icon: CreditCard, permission: "finance:read" },
       { label: "Wallets", path: "/admin/wallets", icon: Wallet, permission: "wallets:read" },
       { label: "Withdrawal requests", path: "/admin/withdrawals", countKey: "withdrawals", icon: Building2, permission: "withdrawals:read" },
-      { label: "Errand fund releases", path: "/admin/fund-releases", countKey: "fund_releases", icon: ArrowDownToLine, permission: "finance:read" },
+      { label: "Errand fund releases", path: "/admin/fund-releases", countKey: "fund_releases", icon: BanknoteArrowDown, permission: "finance:read" },
       { label: "Security deposits", path: "/admin/security-deposits", countKey: "security_deposits", icon: ShieldCheck, permission: "security_deposits:read" },
       { label: "Reconciliation", path: "/admin/reconciliation", countKey: "reconciliation", icon: Activity, permission: "reconciliation:read" },
       { label: "Supports", path: "/admin/support", countKey: "support", icon: Ticket, permission: "support:read" },
@@ -136,6 +138,8 @@ const NAVIGATION = [
     title: "Administration",
     items: [
       { label: "Audit activity", path: "/admin/audit-logs", icon: Shield, permission: "audit_logs:read" },
+      { label: "Features", path: "/admin/features", icon: Logs, permission: "settings:manage" },
+      { label: "Broadcasts", path: "/admin/broadcasts", icon: SatelliteDish, permission: "settings:manage" },
       { label: "Settings", path: "/admin/settings", icon: Settings, permission: "settings:manage" },
     ],
   },
@@ -1048,7 +1052,7 @@ export default function AdminLayout() {
 
         {/* TOP NAVBAR */}
 
-        <header className="sticky top-0 z-30 h-16 shrink-0 border-b border-line bg-surface-white/85 backdrop-blur print:hidden">
+        <header className="sticky top-0 z-[40] h-16 shrink-0 border-b border-line bg-surface-white/85 backdrop-blur print:hidden">
           <div className="flex h-full items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
 
             {/* LEFT SIDE */}
@@ -1179,7 +1183,7 @@ export default function AdminLayout() {
                 {accountOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 top-full z-50 mt-2 w-[270px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-line bg-surface-white shadow-[0_16px_45px_rgba(9,20,38,0.16)]"
+                    className="absolute right-0 top-full z-50 mt-2 w-[270px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-line bg-surface-white shadow-erander-pop"
                   >
                     <div className="border-b border-line-soft bg-surface-muted/60 p-4">
                       <div className="flex items-center gap-3">

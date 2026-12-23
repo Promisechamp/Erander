@@ -46,6 +46,11 @@ function getMailConfig() {
 
 let mailFrom = null;
 
+export function getSender() {
+  const mailer = getTransporter();
+  return mailer ? { mailer, from: mailFrom } : null;
+}
+
 function getTransporter() {
   const config = getMailConfig();
   if (!config) return null;

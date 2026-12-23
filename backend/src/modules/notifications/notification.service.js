@@ -44,7 +44,9 @@ export async function notifyUser({
     `WITH recipient AS (
        SELECT p.email,
               COALESCE((p.preferences->>'notify_in_app')::boolean, true) AS wants_in_app,
-              COALESCE((p.preferences->>'notify_email')::boolean, true)  AS wants_email
+              (COALESCE((p.preferences->>'notify_email')::boolean, true)
+                AND (NOT COALESCE(p.preferences ? 'priority_types', false)
+                     OR COALESCE((p.preferences->'priority_types') ? $14::text, false))) AS wants_email
          FROM public.profiles p
         WHERE p.id = $1::uuid
         LIMIT 1
@@ -79,7 +81,7 @@ export async function notifyUser({
             (SELECT count(*) FROM queued)::integer AS email_queued`,
     [recipientId, type, title, body, actionUrl, entityType, entityId,
       JSON.stringify(data), dedupeKey, escapeHtml(title), escapeHtml(body),
-      emailActionUrl, email],
+      emailActionUrl, email, type],
   );
 
   return result.rows[0]?.notification || null;

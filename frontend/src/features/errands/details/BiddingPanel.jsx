@@ -1,3 +1,4 @@
+import { formatMoney as formatAmount } from "@/components/ui/utils";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Gavel, Loader2, UserCheck, Users } from "lucide-react";
@@ -16,15 +17,7 @@ const STATUS = {
   superseded: { label: "Not selected", tone: "bg-slate-100 text-slate-600" },
 };
 
-const money = (value, currency) => {
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency: currency || "NGN" }).format(amount);
-  } catch {
-    return `${currency || ""} ${amount.toFixed(2)}`;
-  }
-};
+const money = (value, currency) => formatAmount(value, currency, { empty: null });
 
 /**
  * Customer view of direct assignment: who has been invited, how many eranders

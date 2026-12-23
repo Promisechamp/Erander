@@ -1,3 +1,7 @@
+import { ALL_PRIORITY, PRIORITY_GROUPS } from "@/components/priorityTypes";
+import Checkbox from "@/components/Checkbox";
+import { HelpGuide } from "@/components/OnboardingTour";
+import PasswordForm from "@/components/PasswordForm";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Bell, Mail, Wallet } from "lucide-react";
@@ -86,6 +90,22 @@ export function AccountPreferences() {
           loading={savingKey === "notify_email"}
           onChange={(next) => change("notify_email", next)}
         />
+          <fieldset className="space-y-2 text-sm">
+            <legend className="font-bold">Priority alerts (banner and email)</legend>
+            {PRIORITY_GROUPS.map(([label, types]) => {
+              const selected = prefs.priority_types || ALL_PRIORITY;
+              return (
+                <label key={label} className="flex items-center gap-2">
+                  <Checkbox
+                    checked={types.every((type) => selected.includes(type))}
+                    disabled={savingKey === "priority_types"}
+                    onChange={(event) => change("priority_types", event.target.checked ? [...new Set([...selected, ...types])] : selected.filter((type) => !types.includes(type)))}
+                  />
+                  {label}
+                </label>
+              );
+            })}
+          </fieldset>
         <p className="flex items-start gap-2 rounded-xl bg-surface-muted p-3 text-xs leading-5 text-content-muted">
           <Mail size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
           If you switch both off you'll miss time-sensitive updates such as counter proposals and funding approvals.
@@ -117,6 +137,8 @@ export default function SettingsPage() {
       </header>
       <ThemeSettings />
       <AccountPreferences />
+      <PasswordForm title="Change password" endpoint="change-password" fields={["email", "currentPassword", "newPassword"]} submitLabel="Change password" />
+      <HelpGuide audience="personal" />
     </WorkspacePage>
   );
 }

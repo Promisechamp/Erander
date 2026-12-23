@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getFundReleaseColumnValue } from "./fundReleaseUtils";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	AlertCircle,
 	ArrowDownToLine,
@@ -36,13 +37,14 @@ import useViewPrefs from "@/components/data-table/useViewPrefs";
 import {
 	MAX_CARD_FIELDS,
 	PAGE_SIZES,
-	compareValues,
 	copyText,
 	exportRows,
 	humanize,
 } from "@/components/data-table/recordsUtils";
 
 import FundReleaseDetails from "./FundReleaseDetails";
+import useAdminRecordTableState from "../shared/records/hooks/useAdminRecordTableState";
+import useResponsiveCardColumns from "../shared/records/hooks/useResponsiveCardColumns";
 import {
 	RELEASE_STATUS_VALUES,
 	extractCounts,
@@ -108,54 +110,6 @@ const EXPORT_COLUMNS = [
 	"rejection_reason",
 ];
 
-/* ------------------------ Responsive card columns ------------------------ */
-
-const DEFAULT_CARD_COLUMNS = {
-	phone: 1,
-	tablet: 3,
-	pc: 6,
-	desktop: 8,
-};
-
-const CARD_COLUMN_LIMITS = {
-	phone: { min: 1, max: 8 },
-	tablet: { min: 1, max: 8 },
-	pc: { min: 1, max: 8 },
-	desktop: { min: 1, max: 8 },
-};
-
-function normalizeCardColumns(values = {}) {
-	return Object.fromEntries(
-		Object.entries(DEFAULT_CARD_COLUMNS).map(([screen, defaultValue]) => {
-			const limits = CARD_COLUMN_LIMITS[screen];
-			const value = Number(values[screen] ?? defaultValue);
-			return [
-				screen,
-				Math.min(
-					limits.max,
-					Math.max(
-						limits.min,
-						Number.isFinite(value)
-							? Math.floor(value)
-							: defaultValue,
-					),
-				),
-			];
-		}),
-	);
-}
-
-function getSavedCardColumns(key) {
-	try {
-		const saved = localStorage.getItem(key);
-		return saved
-			? normalizeCardColumns(JSON.parse(saved))
-			: { ...DEFAULT_CARD_COLUMNS };
-	} catch {
-		return { ...DEFAULT_CARD_COLUMNS };
-	}
-}
-
 /* -------------------------------------------------------------------------- */
 /*                                  BADGES                                    */
 /* -------------------------------------------------------------------------- */
@@ -182,38 +136,7 @@ function StatusBadge({ status }) {
 /*                              COLUMN HELPERS                                */
 /* -------------------------------------------------------------------------- */
 
-function getColumnValue(item, column) {
-	const errand = item?.errand ?? item?.errand_details ?? {};
-	const erander = getRequester(item);
-	const customer = getCustomer(item);
 
-	switch (column) {
-		case "errand":
-			return [errand.title, errand.referenceCode, item.errandId, item.id]
-				.filter(Boolean)
-				.join(" ");
-		case "erander":
-			return [erander.name, erander.email, item.eranderId]
-				.filter(Boolean)
-				.join(" ");
-		case "customer":
-			return [customer.name, customer.email]
-				.filter(Boolean)
-				.join(" ");
-		case "amount":
-			return item.errand?.total ?? item.amount ?? "";
-		case "status":
-			return getFundReleaseStatusLabel(item.status);
-		case "requested_at":
-			return formatDate(item.requestedAt ?? item.createdAt, true);
-		case "reference":
-			return item.providerReference ?? "";
-		case "id":
-			return item.id ?? "";
-		default:
-			return item?.[column] ?? "";
-	}
-}
 
 /* -------------------------------------------------------------------------- */
 /*                             FUND RELEASE CELL                              */
@@ -300,7 +223,7 @@ function FundReleaseCell({ item, column, onExpand }) {
 			<span className="whitespace-nowrap text-sm font-extrabold tabular-nums text-content">
 				{formatMoney(
 					errand.total ?? item.amount,
-					errand.currencyCode ?? item.currencyCode ?? "NGN",
+					errand.currencyCode ?? item.currencyCode ?? "USD",
 				)}
 			</span>
 		);
@@ -405,7 +328,6 @@ export default function FundReleasePage() {
 	const [search, setSearch] = useState("");
 	const [status, setStatus] = useState("pending");
 
-	const [columnFilters, setColumnFilters] = useState({});
 
 	const [page, setPage] = useState(1);
 	const [pageSize, setPageSize] = useState(20);
@@ -421,37 +343,20 @@ export default function FundReleasePage() {
 	const [error, setError] = useState("");
 
 	const [selectedId, setSelectedId] = useState(null);
-	const [selectedIds, setSelectedIds] = useState([]);
 	const [lastUpdated, setLastUpdated] = useState(null);
 
 	const prefs = useViewPrefs("finance", "fund-releases");
 	const searchRef = useRef(null);
+	const tableState = useAdminRecordTableState(items, getFundReleaseColumnValue);
+	const {
+		columnFilters, setColumnFilters, sortedRows, selectedIds,
+		setSelectedIds, selectedRows, allSelected, sortKey, sortDir,
+		toggleSort, toggleRow, toggleAll,
+	} = tableState;
 
-	/* ---------------------- Responsive card column state ---------------------- */
-
-	const cardColumnsStorageKey =
-		"erander-admin-card-columns:finance:fund-releases";
-
-	const [cardColumnsPreferences, setCardColumnsPreferences] = useState({});
-	const cardColumnsByBreakpoint =
-		cardColumnsPreferences[cardColumnsStorageKey] ??
-		getSavedCardColumns(cardColumnsStorageKey);
-
-	function updateCardColumnsByBreakpoint(nextColumns) {
-		const normalized = normalizeCardColumns(nextColumns);
-		try {
-			localStorage.setItem(
-				cardColumnsStorageKey,
-				JSON.stringify(normalized),
-			);
-		} catch {
-			/* non-fatal */
-		}
-		setCardColumnsPreferences((previous) => ({
-			...previous,
-			[cardColumnsStorageKey]: normalized,
-		}));
-	}
+	const cardColumnsStorageKey = "erander-admin-card-columns:finance:fund-releases";
+	const { columns: cardColumnsByBreakpoint, updateColumns: updateCardColumnsByBreakpoint } =
+		useResponsiveCardColumns(cardColumnsStorageKey);
 
 	/* ------------------------------- Search debounce ------------------------------- */
 
@@ -570,81 +475,6 @@ export default function FundReleasePage() {
 		prefs.setCardFields(baseColumns.filter((item) => next.includes(item)));
 	}
 
-	/* ------------------------------ Column filtering ------------------------------ */
-
-	const filteredRows = useMemo(() => {
-		const activeFilters = Object.entries(columnFilters).filter(([, value]) =>
-			String(value || "").trim(),
-		);
-		if (!activeFilters.length) return items;
-		return items.filter((item) =>
-			activeFilters.every(([column, value]) =>
-				String(getColumnValue(item, column))
-					.toLowerCase()
-					.includes(String(value).trim().toLowerCase()),
-			),
-		);
-	}, [items, columnFilters]);
-
-	function updateColumnFilter(column, value) {
-		setColumnFilters((previous) => ({ ...previous, [column]: value }));
-	}
-
-	/* --------------------------------- Sorting --------------------------------- */
-
-	const [sortKey, setSortKey] = useState("");
-	const [sortDir, setSortDir] = useState("asc");
-
-	const sortedRows = useMemo(() => {
-		if (!sortKey) return filteredRows;
-		const direction = sortDir === "asc" ? 1 : -1;
-		return [...filteredRows].sort(
-			(first, second) =>
-				direction *
-				compareValues(
-					sortKey,
-					getColumnValue(first, sortKey),
-					getColumnValue(second, sortKey),
-				),
-		);
-	}, [filteredRows, sortKey, sortDir]);
-
-	function toggleSort(column) {
-		if (sortKey !== column) {
-			setSortKey(column);
-			setSortDir("asc");
-		} else if (sortDir === "asc") {
-			setSortDir("desc");
-		} else {
-			setSortKey("");
-			setSortDir("asc");
-		}
-	}
-
-	/* -------------------------------- Selection -------------------------------- */
-
-	const allSelected =
-		filteredRows.length > 0 &&
-		filteredRows.every((item) => selectedIds.includes(item.id));
-
-	const selectedRows = sortedRows.filter((item) =>
-		selectedIds.includes(item.id),
-	);
-
-	function toggleRow(id) {
-		setSelectedIds((previous) =>
-			previous.includes(id)
-				? previous.filter((item) => item !== id)
-				: [...previous, id],
-		);
-	}
-
-	function toggleAll() {
-		setSelectedIds(
-			allSelected ? [] : filteredRows.map((item) => item.id),
-		);
-	}
-
 	/* -------------------------------- Export -------------------------------- */
 
 	const normalizedRows = useCallback(
@@ -663,7 +493,7 @@ export default function FundReleasePage() {
 					customer_email: customer.email ?? null,
 					amount: errand.total ?? item.amount ?? null,
 					currency:
-						errand.currencyCode ?? item.currencyCode ?? "NGN",
+						errand.currencyCode ?? item.currencyCode ?? "USD",
 					status: item.status ?? null,
 					provider_reference: item.providerReference ?? null,
 					requested_at: item.requestedAt ?? null,
@@ -878,7 +708,7 @@ export default function FundReleasePage() {
 					sortKey={sortKey}
 					sortDir={sortDir}
 					onSort={toggleSort}
-					onClearSort={() => setSortKey("")}
+					onClearSort={tableState.clearSort}
 					onResetView={prefs.reset}
 					cardColumnsByBreakpoint={cardColumnsByBreakpoint}
 					onCardColumnsByBreakpointChange={

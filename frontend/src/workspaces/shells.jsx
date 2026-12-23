@@ -54,7 +54,7 @@ export function BusinessShell({ children }) {
 
       <main
         id="business-workspace-main"
-        className="min-w-0 flex-1 pt-16 transition-[margin-left] duration-300"
+        className="min-w-0 flex-1 transition-[margin-left] duration-300"
         style={{
           marginLeft: desktop ? `${width}px` : 0,
         }}

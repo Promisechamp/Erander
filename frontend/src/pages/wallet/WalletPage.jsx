@@ -160,7 +160,7 @@ const INPUT_CLASS =
   "w-full rounded-2xl border border-line bg-surface-white px-4 py-3.5 text-sm font-semibold text-content outline-none transition placeholder:font-medium placeholder:text-content-subtle focus:border-brand focus:ring-2 focus:ring-brand-pale";
 
 const PRIMARY_BUTTON =
-  "inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand-green px-6 py-3.5 text-sm font-extrabold text-brand transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand-green px-6 py-3.5 text-sm font-extrabold text-[#062b21] transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 
 const SECONDARY_BUTTON =
   "inline-flex w-full items-center justify-center gap-2 rounded-full border border-line bg-surface-white px-6 py-3.5 text-sm font-bold text-brand transition hover:bg-surface-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50";
@@ -237,13 +237,12 @@ function QuickAction({ icon: Icon, label, onClick, disabled, primary }) {
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="group flex flex-col items-center gap-2 rounded-2xl px-2 py-1 text-content-inverse focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint disabled:cursor-not-allowed disabled:opacity-40"
+      className="group flex flex-col items-center gap-2 rounded-2xl px-2 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--erander-action)] disabled:cursor-not-allowed disabled:opacity-40"
+      style={{ color: "var(--hero-fg)" }}
     >
       <span
         className={`flex h-14 w-14 items-center justify-center rounded-full transition group-enabled:group-hover:scale-105 group-enabled:group-active:scale-95 ${
-          primary
-            ? "bg-brand-mint text-brand"
-            : "bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] text-content-inverse ring-1 ring-inset ring-[color:color-mix(in_srgb,var(--erander-white)_15%,transparent)]"
+          primary ? "dash-hero-primary" : "dash-hero-tile"
         }`}
       >
         <Icon size={22} aria-hidden="true" />
@@ -825,19 +824,19 @@ export default function WalletPage() {
           {/* BALANCE CARD */}
           <section
             aria-label="Wallet balance"
-            className="relative rounded-[2rem] bg-brand text-content-inverse shadow-xl shadow-[color:color-mix(in_srgb,var(--erander-brand)_20%,transparent)]"
+            className="dash-hero dash-hero--open relative rounded-[2rem]"
           >
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 overflow-hidden rounded-[2rem]"
             >
-              <div className="absolute -right-16 -top-20 h-72 w-72 rounded-full bg-[color-mix(in_srgb,var(--erander-success)_20%,transparent)] blur-3xl" />
-              <div className="absolute -bottom-24 -left-12 h-64 w-64 rounded-full bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] blur-3xl" />
+              <div className="dash-hero-glow absolute -right-16 -top-20 h-72 w-72 rounded-full blur-3xl" />
+              <div className="dash-hero-ring absolute -bottom-24 -left-12 h-64 w-64 rounded-full" />
               <div
-                className="absolute inset-0 opacity-[0.07]"
+                className="absolute inset-0 opacity-[0.06]"
                 style={{
                   backgroundImage:
-                    "radial-gradient(circle at 1px 1px, white 1px, transparent 0)",
+                    "radial-gradient(circle at 1px 1px, var(--hero-fg) 1px, transparent 0)",
                   backgroundSize: "22px 22px",
                 }}
               />
@@ -845,10 +844,10 @@ export default function WalletPage() {
 
             <div className="relative px-6 pb-6 pt-6 sm:px-9 sm:pb-8 sm:pt-8">
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-sm font-semibold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)]">
+                <div className="dash-hero-muted flex items-center gap-2 text-sm font-semibold">
                   <WalletIcon
                     size={16}
-                    className="text-brand-mint"
+                    style={{ color: "var(--erander-action)" }}
                     aria-hidden="true"
                   />
                   Available balance
@@ -867,7 +866,8 @@ export default function WalletPage() {
                 <p className="min-w-0 break-words text-4xl font-extrabold leading-none tracking-tight tabular-nums sm:text-6xl">
                   {loading ? (
                     <Loader2
-                      className="h-9 w-9 animate-spin text-brand-mint sm:h-12 sm:w-12"
+                      className="h-9 w-9 animate-spin sm:h-12 sm:w-12"
+                      style={{ color: "var(--erander-action)" }}
                       aria-label="Loading balance"
                     />
                   ) : (
@@ -881,7 +881,7 @@ export default function WalletPage() {
                   disabled={savingBalancePreference}
                   aria-label={balanceHidden ? "Show balances" : "Hide balances"}
                   aria-pressed={balanceHidden}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] text-[color:color-mix(in_srgb,var(--erander-text-inverse)_80%,transparent)] transition hover:bg-[color-mix(in_srgb,var(--erander-white)_20%,transparent)] hover:text-content-inverse focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint"
+                  className="dash-hero-ghost flex h-9 w-9 shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--erander-action)] disabled:opacity-60"
                 >
                   {balanceHidden ? (
                     <EyeOff size={17} aria-hidden="true" />
@@ -892,8 +892,8 @@ export default function WalletPage() {
               </div>
 
               <div className="mt-6 grid grid-cols-2 gap-3">
-                <div className="rounded-2xl bg-surface-white/[0.07] p-4 ring-1 ring-inset ring-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] backdrop-blur-sm">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_60%,transparent)]">
+                <div className="dash-hero-tile rounded-2xl p-4">
+                  <div className="dash-hero-subtle flex items-center gap-1.5 text-xs font-semibold">
                     <Clock3 size={13} aria-hidden="true" />
                     Pending
                   </div>
@@ -902,8 +902,8 @@ export default function WalletPage() {
                   </p>
                 </div>
 
-                <div className="rounded-2xl bg-surface-white/[0.07] p-4 ring-1 ring-inset ring-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] backdrop-blur-sm">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[color:color-mix(in_srgb,var(--erander-text-inverse)_60%,transparent)]">
+                <div className="dash-hero-tile rounded-2xl p-4">
+                  <div className="dash-hero-subtle flex items-center gap-1.5 text-xs font-semibold">
                     <LockKeyhole size={13} aria-hidden="true" />
                     Reserved
                   </div>
@@ -913,7 +913,7 @@ export default function WalletPage() {
                 </div>
               </div>
 
-              <div className="mt-6 grid grid-cols-3 gap-2 border-t border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] pt-5 sm:mx-auto sm:max-w-md">
+              <div className="dash-hero-divider mt-6 grid grid-cols-3 gap-2 border-t pt-5 sm:mx-auto sm:max-w-md">
                 <QuickAction
                   icon={Plus}
                   label="Add money"
@@ -934,7 +934,7 @@ export default function WalletPage() {
                 />
               </div>
 
-              <p className="mt-4 text-center text-xs text-[color:color-mix(in_srgb,var(--erander-text-inverse)_50%,transparent)]">
+              <p className="dash-hero-subtle mt-4 text-center text-xs">
                 NGN funding and payouts are processed via Paystack
               </p>
             </div>

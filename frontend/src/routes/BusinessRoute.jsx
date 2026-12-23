@@ -1,29 +1,62 @@
-import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { BriefcaseBusiness } from "lucide-react";
+
 import { useBusinessAuth } from "@/contexts/BusinessAuthContext";
 import { WorkspaceProvider } from "@/workspaces/WorkspaceContext";
 import { businessWorkspace } from "@/workspaces/business";
+import * as RouteStatus from "./RouteStatus.jsx";
 
-/**
- * Guards business routes and tells every shared page it is running inside the
- * business workspace (business data source, routes, permissions and plugins).
- */
 export default function BusinessRoute() {
-  const { business, loading } = useBusinessAuth();
+  const { business, loading, maintenance, authError } = useBusinessAuth();
   const location = useLocation();
+  const navigate = useNavigate();
 
-  if (loading) {
+  // Maintenance takes priority over authentication errors.
+  const maintenanceActive = maintenance || authError?.status === 503;
+
+  if (maintenanceActive) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-surface-offwhite">
-        <p className="text-sm font-semibold text-content-muted">Verifying business access…</p>
-      </div>
+      <RouteStatus.RouteError
+        variant="maintenance"
+        image="/images/broadcast-lockout.png"
+        badge="Service interruption"
+        title="Erander is temporarily unavailable"
+        message="Erander is currently undergoing maintenance. We're working to restore access as soon as possible. Please check back shortly."
+        actionLabel="Try again"
+        secondaryLabel="Home"
+        onSecondary={() => navigate("/", { replace: true })}
+      />
     );
   }
 
-  return business ? (
+  if (loading) {
+    return (
+      <RouteStatus.RouteLoader
+        icon={BriefcaseBusiness}
+        badge="Business guard"
+        title="Verifying business access"
+        message="Loading your business workspace."
+      />
+    );
+  }
+
+  if (authError) {
+    return <RouteStatus.RouteError />;
+  }
+
+  if (!business) {
+    return (
+      <Navigate
+        to="/business/login"
+        replace
+        state={{ from: location }}
+      />
+    );
+  }
+
+  return (
     <WorkspaceProvider workspace={businessWorkspace}>
       <Outlet />
     </WorkspaceProvider>
-  ) : (
-    <Navigate to="/business/login" replace state={{ from: location }} />
   );
 }

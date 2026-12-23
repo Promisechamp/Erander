@@ -770,7 +770,7 @@ export function OfferCard({
           <CompareCheck
             offer={offer}
             selected={selected}
-            disabled={compareFull && !selected}
+            //disabled={compareFull && !selected}
             onToggle={onToggleCompare}
           />
         ) : (
@@ -968,9 +968,7 @@ export function OffersTable({
                     <CompareCheck
                       offer={offer}
                       selected={selected}
-                      disabled={
-                        compareFull && !selected
-                      }
+                     // disabled={ compareFull && !selected }
                       onToggle={onToggleCompare}
                     />
                   ) : (

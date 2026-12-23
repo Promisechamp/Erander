@@ -1,3 +1,4 @@
+import { forgotPassword, resetPassword, changePassword } from "./password.controller.js";
 import { Router } from "express";
 
 import {
@@ -18,6 +19,9 @@ import { env } from "../../config/env.js";
 import { issueCsrfToken, requireCsrf, } from "../../middleware/csrfProtection.js";
 
 const router = Router();
+router.post("/forgot-password", loginRateLimit, requireCsrf, forgotPassword);
+router.post("/reset-password", loginRateLimit, requireCsrf, resetPassword);
+router.post("/change-password", loginRateLimit, requireCsrf, changePassword);
 router.get("/csrf", issueCsrfToken);
 
 // Reject browser requests originating from unexpected websites.

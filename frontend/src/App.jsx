@@ -1,3 +1,9 @@
+import AdminNotificationsPage from "@/pages/admin/settings/AdminNotificationsPage";
+import FeaturesPage from "@/pages/admin/features/FeaturesPage";
+import OnboardingTour from "@/components/OnboardingTour";
+import BroadcastBanner from "@/components/BroadcastBanner";
+import BroadcastsPage from "@/pages/admin/broadcast/BroadcastsPage";
+import { ForgotPasswordPage, ResetPasswordPage } from "@/pages/auth/PasswordPages";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Toaster from "@/components/Toaster";
 import LandingPage from "@/LandingPage";
@@ -50,7 +56,7 @@ import SupportTicketDetails from "@/pages/support/SupportTicketDetails";
 //Admin
 import AdminRoute from "@/routes/AdminRoute";
 import AdminLayout from "@/components/layout/AdminLayout";
-import AdminDashboardPage from "@/pages/admin/DashboardPage";
+import AdminDashboardPage from "@/pages/admin/dashboard/DashboardPage";
 import AdminAnalyticsPage from "@/pages/admin/analytics/AdminAnalyticsPage";
 import UsersPage from "@/pages/admin/users/UsersPage";
 import VerificationPage from "@/pages/admin/users/VerificationPage";
@@ -64,7 +70,7 @@ import SecurityDepositsPage from "@/pages/admin/wallet/SecurityDepositsPage";
 import FundReleaseManagementPage from "@/pages/admin/fundRelease/FundReleasePage";
 import ReconciliationPage from "@/pages/admin/wallet/ReconciliationPage";
 import AuditLogsPage from "@/pages/admin/audit-logs/AuditLogsPage";
-import SettingsPage from "@/pages/admin/SettingsPage";
+import SettingsPage from "@/pages/admin/settings/SettingsPage";
 import AdminChatsPage from "@/pages/admin/chat/AdminChatsPage";
 import AdminSupportTickets from "@/pages/admin/support/AdminSupportTickets";
 import AdminSupportTicketDetails from "@/pages/admin/support/AdminSupportTicketDetails";
@@ -78,9 +84,13 @@ return (
 <ChatProvider>
 <Toaster />
 <ThemeSync />
+<BroadcastBanner />
+<OnboardingTour />
 <Routes>
 <Route path="/" element={<LandingPage />} />
 <Route path="/login" element={<LoginPage />} />
+<Route path="/forgot-password" element={<ForgotPasswordPage />} />
+<Route path="/reset-password" element={<ResetPasswordPage />} />
 <Route path="/register" element={<RegisterPage />} />
 
 <Route path="/terms" element={<Terms />} />
@@ -123,6 +133,9 @@ return (
           </Route>
           <Route element={<AdminRoute />}>
             <Route path="/admin" element={<AdminLayout />}>
+<Route path="notifications" element={<AdminNotificationsPage />} />
+<Route path="features" element={<FeaturesPage />} />
+<Route path="broadcasts" element={<BroadcastsPage />} />
               <Route index element={<AdminDashboardPage />} />
               <Route path="analytics" element={<AdminAnalyticsPage />} />
               <Route path="analytics/:section" element={<AdminAnalyticsPage />} />

@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import Modal from "@/components/Modal";
+import ComposeEmail from "./ComposeEmail";
 
 import {
   Avatar,
@@ -275,6 +276,9 @@ export default function UserProfileModal({
               </span>
             ) : null}
           </div>
+
+          {/* Email contact card with a direct compose action */}
+          <ComposeEmail key={profile.id} profileId={profile.id} email={profile.email} />
 
           {/* Quick stats */}
           <div className="grid grid-cols-3 gap-3">
