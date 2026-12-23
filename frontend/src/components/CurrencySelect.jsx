@@ -1,7 +1,9 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
+
 import Select from "@/components/Select";
 
-export const DEFAULT_CURRENCY = "USD";
+export const DEFAULT_CURRENCY = "USD"; 
 
 /**
  * Single source of truth for supported currencies.
@@ -197,5 +199,202 @@ export default function CurrencySelect({
         onChange?.(normalizeCurrency(picked));
       }}
     />
+  );
+}
+
+
+
+
+
+
+
+
+export function WalletCurrencySelect({
+  value,
+  onChange,
+  currencies,
+  label = "Wallet currency",
+  id = "wallet-currency-select",
+  disabled = false,
+  className = "",
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  const selectedCode = normalizeCurrency(value);
+  const selected = CURRENCY_DETAILS[selectedCode] || CURRENCY_DETAILS.USD;
+
+  const list = useMemo(() => {
+    const allowed = currencies?.length
+      ? new Set(currencies.map((code) => normalizeCurrency(code, "")))
+      : null;
+
+    return CURRENCY_CODES.filter((code) => !allowed || allowed.has(code));
+  }, [currencies]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    const handlePointerDown = (event) => {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handlePointerDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={containerRef} className={`relative inline-block ${className}`}>
+      {label && (
+        <label
+          htmlFor={id}
+          className="mb-1.5 block text-[13px] font-bold tracking-tight"
+        >
+          {label}
+        </label>
+      )}
+
+      <button
+        id={id}
+        type="button"
+        aria-label={`${label}: ${selected.code} (${selected.name})`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((current) => !current)}
+        className="
+          flex h-11 min-w-[50px] items-center justify-center
+          rounded-[var(--radius-block)] border px-3
+          text-lg font-extrabold leading-none
+          transition-all duration-200
+          hover:bg-[var(--erander-surface-muted)]
+          focus:outline-none
+          disabled:cursor-not-allowed disabled:opacity-55
+        "
+        style={{
+          backgroundColor: open
+            ? "var(--erander-surface)"
+            : "var(--erander-action",
+          borderColor: open
+            ? "var(--erander-action)"
+            : "var(--erander-action)",
+          color: open
+            ? "var(--erander-brand-text)"
+            : "var(--erander-text)",
+          boxShadow: open
+            ? "0 0 10px var(--erander-action)"
+            : "0 0 4px var(--erander-brand)",
+        }}
+      >
+        {selected.symbol}
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={label}
+          className="
+            absolute -left-40 top-full z-50 mt-2
+            max-h-64 min-w-[210px] overflow-y-auto
+            rounded-[var(--radius-card)] border p-1.5
+          "
+          style={{
+            backgroundColor: "var(--erander-white)",
+            borderColor: "var(--erander-border-strong)",
+            boxShadow: "var(--shadow-erander-pop)",
+          }}
+        >
+          {list.map((code) => {
+            const currency = CURRENCY_DETAILS[code];
+            const active = code === selectedCode;
+
+            return (
+              <button
+                key={code}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => {
+                  onChange?.(code);
+                  setOpen(false);
+                }}
+                className="
+                  flex w-full items-center gap-3
+                  rounded-[var(--radius-block)] px-3 py-2.5
+                  text-left transition-colors duration-150
+                  hover:bg-[var(--erander-surface-muted)]
+                "
+                style={{
+                  backgroundColor: active
+                    ? "var(--erander-action-soft)"
+                    : undefined,
+                }}
+              >
+                <span
+                  className="
+                    flex h-9 w-9 shrink-0 items-center justify-center
+                    rounded-[var(--radius-block)] text-base font-extrabold
+                  "
+                  style={{
+                    backgroundColor: active
+                      ? "var(--erander-white)"
+                      : "var(--erander-surface-muted)",
+                    color: active
+                      ? "var(--erander-action)"
+                      : "var(--erander-text)",
+                    border: active
+                      ? "1px solid var(--erander-action-ring)"
+                      : "1px solid transparent",
+                  }}
+                >
+                  {currency.symbol}
+                </span>
+
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span
+                    className="text-sm font-bold leading-tight"
+                    style={{
+                      color: active
+                        ? "var(--erander-brand-text)"
+                        : "var(--erander-text)",
+                    }}
+                  >
+                    {currency.code}
+                  </span>
+                  <span
+                    className="truncate text-xs leading-tight"
+                    style={{ color: "var(--erander-text-muted)" }}
+                  >
+                    {currency.name}
+                  </span>
+                </span>
+
+                {active && (
+                  <span
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
+                    style={{
+                      backgroundColor: "var(--erander-action)",
+                      color: "#04211a",
+                    }}
+                  >
+                    <Check size={14} strokeWidth={3} />
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }

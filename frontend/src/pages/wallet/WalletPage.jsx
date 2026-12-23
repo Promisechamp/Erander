@@ -18,7 +18,6 @@ import {
   LockKeyhole,
   Package,
   Plus,
-  RefreshCw,
   RotateCcw,
   ShieldCheck,
   Wallet as WalletIcon,
@@ -28,7 +27,7 @@ import WorkspacePage from "@/components/ui/WorkspacePage";
 import { useWorkspace, useWorkspacePlugins } from "@/workspaces/WorkspaceContext";
 import Modal from "@/components/Modal";
 import Select from "@/components/Select";
-import CurrencySelect from "@/components/CurrencySelect";
+import { WalletCurrencySelect } from "@/components/CurrencySelect";
 
 import WalletTransactionModal from "./WalletTransactionModal";
 import { getMyPreferences, updateMyPreferences } from "@/services/profiles/profilesApi";
@@ -853,13 +852,12 @@ export default function WalletPage() {
                   Available balance
                 </div>
 
-                <CurrencySelect
-                  value={currency}
-                  onChange={handleCurrencyChange}
-                  compact
-                  label="Wallet currency"
-                  className="min-w-[8.5rem]"
-                />
+                
+																
+																<WalletCurrencySelect
+                   value={currency}
+                   onChange={setCurrency}
+                 />
               </div>
 
               <div className="mt-4 flex items-center gap-3">
