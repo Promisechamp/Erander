@@ -226,8 +226,8 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen overflow-x-clip bg-[var(--erander-white)] text-[var(--erander-text)] selection:bg-[var(--erander-action-soft)]">
       {/* HEADER */}
-      <header className="sticky top-0 z-50 px-4 pt-3 sm:px-6 lg:px-10">
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between rounded-full bg-[var(--erander-white)]/85 px-5 shadow-[0_10px_36px_-16px_rgba(11,61,46,0.25)] ring-1 ring-[var(--erander-border-soft)] backdrop-blur-xl sm:px-6">
+      <header className="sticky top-0 z-50 px-3 pt-2 sm:px-6 lg:px-10">
+        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between rounded-2xl bg-[var(--erander-white)]/85 px-4 shadow-erander-pop ring-1 ring-[var(--erander-border-soft)] backdrop-blur-xl sm:px-6">
           <Logo />
           <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
             {navigation.map((item) => (
@@ -248,7 +248,7 @@ export default function LandingPage() {
           <button type="button" onClick={() => setMenuOpen((p) => !p)}
             aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={menuOpen} aria-controls="mobile-nav"
-            className="flex h-10 w-10 items-center justify-center rounded-full ring-1 ring-[var(--erander-border)] lg:hidden">
+            className="flex h-10 w-10 items-center justify-center rounded-xl ring-1 ring-[var(--erander-border)] lg:hidden">
             {menuOpen ? <X size={19} aria-hidden="true" /> : <Menu size={19} aria-hidden="true" />}
           </button>
         </div>

@@ -1,7 +1,5 @@
-
 import { forwardRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
-
 
 /* ============================================================
    ARTWORK
@@ -21,7 +19,6 @@ const WORDMARK_PATH =
 
    size controls rendered height.
    Width preserves each artwork's aspect ratio.
-   Inline dimensions override Tailwind sizing classes.
 ============================================================ */
 
 function getSvgSize(size, aspectWidth, aspectHeight) {
@@ -79,11 +76,11 @@ export const EranderIcon = forwardRef(function EranderIcon(
   );
 });
 
-
 export const EranderWordmark = forwardRef(function EranderWordmark(
   {
     size = 24,
     color = "currentColor",
+    dotColor = "var(--erander-action)",
     className,
     title,
     style,
@@ -103,6 +100,7 @@ export const EranderWordmark = forwardRef(function EranderWordmark(
       focusable="false"
       {...props}
       style={{
+        "--erander-dot-color": dotColor,
         ...style,
         ...getSvgSize(size, 804, 160),
       }}
@@ -113,45 +111,46 @@ export const EranderWordmark = forwardRef(function EranderWordmark(
   );
 });
 
+export const EranderLogoHorizontal = forwardRef(
+  function EranderLogoHorizontal(
+    {
+      size = 32,
+      color = "currentColor",
+      dotColor = "var(--erander-action)",
+      className,
+      title,
+      style,
+      ...props
+    },
+    ref
+  ) {
+    return (
+      <svg
+        ref={ref}
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 1180 334"
+        fill="none"
+        className={className}
+        role={title ? "img" : undefined}
+        aria-hidden={title ? undefined : true}
+        focusable="false"
+        {...props}
+        style={{
+          ...style,
+          ...getSvgSize(size, 1180, 334),
+        }}
+      >
+        {title ? <title>{title}</title> : null}
+        <path fill={color} fillRule="evenodd" d={MARK_PATH} />
+        <path fill={dotColor} fillRule="evenodd" d={DOT_PATH} />
 
-export const EranderLogoHorizontal = forwardRef(function EranderLogoHorizontal(
-  {
-    size = 32,
-    color = "currentColor",
-    dotColor = "var(--erander-action)",
-    className,
-    title,
-    style,
-    ...props
-  },
-  ref
-) {
-  return (
-    <svg
-      ref={ref}
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 1180 334"
-      fill="none"
-      className={className}
-      role={title ? "img" : undefined}
-      aria-hidden={title ? undefined : true}
-      focusable="false"
-      {...props}
-      style={{
-        ...style,
-        ...getSvgSize(size, 1180, 334),
-      }}
-    >
-      {title ? <title>{title}</title> : null}
-      <path fill={color} fillRule="evenodd" d={MARK_PATH} />
-      <path fill={dotColor} fillRule="evenodd" d={DOT_PATH} />
-      <g transform="translate(376 92)">
-        <path fill={color} fillRule="evenodd" d={WORDMARK_PATH} />
-      </g>
-    </svg>
-  );
-});
-
+        <g transform="translate(376 92)">
+          <path fill={color} fillRule="evenodd" d={WORDMARK_PATH} />
+        </g>
+      </svg>
+    );
+  }
+);
 
 export const EranderLogoStacked = forwardRef(function EranderLogoStacked(
   {
@@ -195,11 +194,11 @@ export const EranderLogoStacked = forwardRef(function EranderLogoStacked(
   );
 });
 
-
 export const EranderIconMono = forwardRef(function EranderIconMono(
   {
     size = 24,
     color = "currentColor",
+    dotColor = "var(--erander-action)",
     className,
     title,
     style,
@@ -225,11 +224,10 @@ export const EranderIconMono = forwardRef(function EranderIconMono(
     >
       {title ? <title>{title}</title> : null}
       <path fill={color} fillRule="evenodd" d={MARK_PATH} />
-      <path fill={color} fillRule="evenodd" d={DOT_PATH} />
+      <path fill={dotColor} fillRule="evenodd" d={DOT_PATH} />
     </svg>
   );
 });
-
 
 /* ============================================================
    ICONS PAGE
@@ -273,13 +271,12 @@ const ICONS = [
   {
     name: "EranderIconMono",
     label: "Logo mark, mono",
-    description: "353 × 334, single colour, Lucide behaviour",
+    description: "353 × 334, independently coloured dot",
     component: EranderIconMono,
     preview: 40,
     sizes: [16, 20, 24, 32, 48, 64],
   },
 ];
-
 
 /* ============================================================
    PREVIEW SURFACES
@@ -306,7 +303,6 @@ const SURFACES = [
     className: "bg-[var(--erander-action)] text-[#062b21]",
   },
 ];
-
 
 /* ============================================================
    ICON CARD
@@ -402,7 +398,6 @@ function IconCard({
   );
 }
 
-
 /* ============================================================
    ICONS PAGE
 ============================================================ */
@@ -440,7 +435,6 @@ export default function Icons() {
   );
 }
 
-
 /* ============================================================
    USAGE
 
@@ -452,11 +446,34 @@ export default function Icons() {
      EranderIconMono
    } from "@/pages/Icons";
 
-   <EranderLogoHorizontal size={100} title="ERANDER" />
-   <EranderIcon size={48} />
-   <EranderLogoStacked size={120} />
-   <EranderWordmark size={32} />
-   <EranderIconMono size={24} />
+   <EranderIcon
+     size={48}
+     color="#0b3d2e"
+     dotColor="#f5a623"
+   />
+
+   <EranderWordmark
+     size={32}
+     color="#0b3d2e"
+     dotColor="#f5a623"
+   />
+
+   <EranderLogoHorizontal
+     size={100}
+     color="#0b3d2e"
+     dotColor="#f5a623"
+   />
+
+   <EranderLogoStacked
+     size={120}
+     color="#0b3d2e"
+     dotColor="#f5a623"
+   />
+
+   <EranderIconMono
+     size={24}
+     color="#0b3d2e"
+     dotColor="#f5a623"
+   />
 
 ============================================================ */
-
