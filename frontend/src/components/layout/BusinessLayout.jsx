@@ -232,7 +232,7 @@ export default function BusinessLayout({
   }
 
   const sidebar = (compact = false, mobile = false) => (
-    <div className="flex h-full flex-col bg-surface-white">
+    <div className="flex h-full flex-col rounded-xl bg-[var(--erander-white)]">
       <div
         className={`flex h-16 shrink-0 items-center border-b border-line-soft ${
           compact ? "justify-center px-2" : "gap-3 px-5"
@@ -421,7 +421,7 @@ export default function BusinessLayout({
           <aside
             className={`fixed inset-y-0 left-0 z-50 w-[288px] max-w-[86vw] transition-transform md:hidden ${
               mobileOpen
-                ? "translate-x-0 shadow-2xl"
+                ? "h-[99%] my-auto ms-2 rounded-xl translate-x-0 shadow-erander-pop"
                 : "-translate-x-full"
             }`}
           >

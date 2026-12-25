@@ -746,7 +746,7 @@ export default function DashboardLayout({
 	/* ---------------------------------------------------------------------- */
 
 	const sidebar = (compact = false, mobile = false) => (
-		<div className="flex h-full flex-col bg-[var(--erander-white)]">
+		<div className="flex h-full flex-col rounded-xl bg-[var(--erander-white)]">
 			{/* Logo */}
 			<div
 				className={`flex h-[76px] shrink-0 items-center border-b border-[var(--erander-border-soft)] ${
@@ -967,9 +967,9 @@ export default function DashboardLayout({
 					{/* Mobile sidebar */}
 					<aside
 						aria-hidden={!mobileOpen}
-						className={`fixed inset-y-0 left-0 z-50 w-[288px] max-w-[86vw] shadow-[var(--shadow-erander-pop)] transition-transform duration-300 ${
+						className={`fixed inset-y-0 left-0 z-50 w-[288px] max-w-[86vw] transition-transform duration-300 ${
 							mobileOpen
-								? "translate-x-0"
+								? "h-[99%] my-auto ms-2 rounded-xl translate-x-0 shadow-erander-pop"
 								: "-translate-x-full"
 						}`}
 					>

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   AlertCircle,
   AlertTriangle,
-  ArrowLeft,
   Banknote,
+  BookOpen,
   Briefcase,
   CheckCircle2,
   CreditCard,
@@ -26,12 +26,10 @@ import {
 import { toast } from "sonner";
 import { useWorkspace } from "@/workspaces/WorkspaceContext";
 
-
 import WorkspacePage from "@/components/ui/WorkspacePage";
 import Modal from "@/components/Modal";
 import Select from "@/components/Select";
 import { createSupportTicket } from "@/services/support/supportApi";
-import { createBusinessSupportTicket } from "@/services/business/businessErrandsApi";
 
 /* -------------------------------------------------------------------------- */
 /*                                  CONSTANTS                                 */
@@ -111,7 +109,7 @@ function getApiErrorMessage(error) {
 }
 
 function getErrandId(errand) {
-  return errand?.id || errand?.erand_id || errand?.errand_id || null;
+  return errand?.id || errand?.erand_id || null;
 }
 
 function getErrandTitle(errand) {
@@ -151,6 +149,25 @@ function getChatSubject(chatReport) {
   if (!chatReport) return "";
   const target = chatReport.otherDisplayName || "conversation";
   return `Chat report: ${target}`;
+}
+
+function getLessonSubject(lessonQuestion) {
+  if (!lessonQuestion?.title) return "";
+  const prefix = lessonQuestion.track ? `[${lessonQuestion.track}] ` : "";
+  return `${prefix}Question about: ${lessonQuestion.title}`.slice(0, 160);
+}
+
+function getLessonDescription(lessonQuestion) {
+  if (!lessonQuestion?.title) return "";
+  return [
+    "HOW IT WORKS QUESTION",
+    lessonQuestion.track ? `Track: ${lessonQuestion.track}` : "",
+    lessonQuestion.section ? `Section: ${lessonQuestion.section}` : "",
+    `Lesson: ${lessonQuestion.title}`,
+    "",
+    "My confusion:",
+    "",
+  ].filter(Boolean).join("\n");
 }
 
 /* -------------------------------------------------------------------------- */
@@ -218,8 +235,33 @@ function RequestTypeTile({ active, onClick, icon: Icon, title, description }) {
 /*                            REPORTING CONTEXT                               */
 /* -------------------------------------------------------------------------- */
 
-function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
-  /* ── Wallet transaction ─────────────────────────────────── */
+function ReportingAboutCard({ reportingAbout, errand, chatReport, lessonQuestion }) {
+  if (lessonQuestion?.title) {
+    return (
+      <div className="overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-action-soft)_60%,transparent)]">
+        <div className="flex items-start gap-3.5 p-4 sm:p-5">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--erander-brand)] text-[var(--erander-action)] shadow-sm">
+            <BookOpen size={20} aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[var(--erander-text-muted)]">
+              Asking about lesson
+            </p>
+            <h3 className="mt-1 break-words text-sm font-extrabold text-[var(--erander-text)]">
+              {lessonQuestion.title}
+            </h3>
+            <p className="mt-0.5 text-xs font-medium text-[var(--erander-text-muted)]">
+              {[lessonQuestion.track, lessonQuestion.section].filter(Boolean).join(" · ") || "How It Works"}
+            </p>
+          </div>
+        </div>
+        <p className="border-t border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-white)_55%,transparent)] px-4 py-3 text-[11px] leading-5 text-[var(--erander-text-muted)] sm:px-5">
+          The question template is pre-filled below—just add your confusion and submit.
+        </p>
+      </div>
+    );
+  }
+
   if (reportingAbout) {
     return (
       <div className="overflow-hidden rounded-2xl border border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-action-soft)_60%,transparent)]">
@@ -265,14 +307,10 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
               </div>
             ))}
         </dl>
-        <p className="border-t border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-white)_50%,transparent)] px-4 py-3 text-[11px] leading-5 text-[var(--erander-text-muted)] sm:px-5">
-          These transaction details will be included with your request so the support team can investigate the correct record.
-        </p>
       </div>
     );
   }
 
-  /* ── Chat conversation ──────────────────────────────────── */
   if (chatReport) {
     const reason = getChatReason(chatReport.reasonCode);
     const chatIdShort = chatReport.chatId ? `${String(chatReport.chatId).slice(0, 8)}…` : null;
@@ -296,18 +334,7 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
             </p>
           </div>
         </div>
-
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-white)_70%,transparent)] p-4 sm:p-5">
-          {chatReport.errand?.title ? (
-            <div className="col-span-2 min-w-0">
-              <dt className="text-[10px] font-bold uppercase tracking-wide text-[var(--erander-text-muted)]">
-                Errand
-              </dt>
-              <dd className="mt-1 break-words text-xs font-bold text-[var(--erander-text)]">
-                {chatReport.errand.title}
-              </dd>
-            </div>
-          ) : null}
           {[
             ["Errand reference", chatReport.errand?.reference_code],
             ["Chat", chatIdShort],
@@ -326,15 +353,10 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
               </div>
             ))}
         </dl>
-
-        <p className="border-t border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-white)_50%,transparent)] px-4 py-3 text-[11px] leading-5 text-[var(--erander-text-muted)] sm:px-5">
-          This conversation is retained by ERANDER and may be reviewed by our trust &amp; safety team.
-        </p>
       </div>
     );
   }
 
-  /* ── Errand ─────────────────────────────────────────────── */
   if (!errand) return null;
 
   return (
@@ -355,19 +377,9 @@ function ReportingAboutCard({ reportingAbout, errand, chatReport }) {
           </p>
         </div>
       </div>
-      <div className="flex items-center justify-between gap-2 border-t border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-white)_70%,transparent)] px-4 py-3 sm:px-5">
-        <span className="text-xs font-semibold text-[var(--erander-text-muted)]">
-          Errand status
-        </span>
-        <span className="rounded-full bg-[var(--erander-action-soft)] px-3 py-1 text-[11px] font-extrabold capitalize text-[var(--erander-success-dark)]">
-          {String(errand.status || "Not available").replaceAll("_", " ")}
-        </span>
-      </div>
     </div>
   );
 }
-
-
 
 /* -------------------------------------------------------------------------- */
 /*                                    PAGE                                    */
@@ -381,6 +393,7 @@ export default function CreateSupportTicket({
   errand,
   reportingAbout,
   chatReport,
+  lessonQuestion,
 }) {
   const navigate = useNavigate();
   const ws = useWorkspace();
@@ -391,20 +404,18 @@ export default function CreateSupportTicket({
 
   const isChatReport = Boolean(chatReport);
   const isWalletReport = Boolean(reportingAbout);
+  const isLessonQuestion = Boolean(lessonQuestion?.title) && !isChatReport && !isWalletReport;
 
   const initialErrand = useMemo(() => {
-    if (reportingAbout) return null;
-    if (chatReport) return null;
+    if (reportingAbout || chatReport || isLessonQuestion) return null;
     if (errand) return errand;
     const id = errandId || queryErrandId;
     if (!id) return null;
     return { id, reference_code: id, title: "Errand details unavailable", status: null };
-  }, [reportingAbout, chatReport, errand, errandId, queryErrandId]);
+  }, [reportingAbout, chatReport, isLessonQuestion, errand, errandId, queryErrandId]);
 
-  const isErrandReport = Boolean(initialErrand) && !isWalletReport && !isChatReport;
+  const isErrandReport = Boolean(initialErrand) && !isWalletReport && !isChatReport && !isLessonQuestion;
   const linkedErrandId = isErrandReport ? getErrandId(initialErrand) : null;
-
-  /* ------------------------------ Form state ------------------------------ */
 
   const defaultChatReason = getChatReason(chatReport?.reasonCode);
 
@@ -430,25 +441,46 @@ export default function CreateSupportTicket({
         ? `Issue with ${getErrandTitle(initialErrand)}`
         : isChatReport
           ? getChatSubject(chatReport)
-          : ""
+          : isLessonQuestion
+            ? getLessonSubject(lessonQuestion)
+            : ""
   );
   const [description, setDescription] = useState(
-    isWalletReport ? getTransactionDescription(reportingAbout) : ""
+    isWalletReport
+      ? getTransactionDescription(reportingAbout)
+      : isLessonQuestion
+        ? getLessonDescription(lessonQuestion)
+        : ""
   );
-  const [chatReasonCode, setChatReasonCode] = useState(
-    chatReport?.reasonCode || "other"
-  );
+  const [chatReasonCode, setChatReasonCode] = useState(chatReport?.reasonCode || "other");
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
-    if (isWalletReport) {
+    if (isControlledModal && !open) return;
+
+    setErrors({});
+    if (isLessonQuestion) {
+      setTicketType("support");
+      setCategory("other");
+      setPriority("normal");
+      setSubject(getLessonSubject(lessonQuestion));
+      setDescription(getLessonDescription(lessonQuestion));
+    } else if (isWalletReport) {
       setTicketType("support");
       setCategory(reportingAbout.category || "wallet");
       setSubject(reportingAbout.subject || "Wallet transaction: Transaction");
       setDescription(getTransactionDescription(reportingAbout));
+    } else if (isChatReport) {
+      const reason = getChatReason(chatReport?.reasonCode);
+      setTicketType("issue");
+      setChatReasonCode(chatReport?.reasonCode || "other");
+      setCategory(reason.category || "chat");
+      setPriority(reason.priority || "normal");
+      setSubject(getChatSubject(chatReport));
+      setDescription("");
     }
-  }, [isWalletReport, reportingAbout]);
+  }, [open, isControlledModal, isLessonQuestion, isWalletReport, isChatReport, lessonQuestion, reportingAbout, chatReport]);
 
   useEffect(() => {
     if (!isChatReport) return;
@@ -471,41 +503,45 @@ export default function CreateSupportTicket({
     return CATEGORIES;
   }, [isWalletReport, isChatReport]);
 
-  /* ------------------------------- Metadata ------------------------------- */
+  const pageIcon = isLessonQuestion
+    ? BookOpen
+    : isWalletReport
+      ? Wallet
+      : isErrandReport
+        ? Flag
+        : isChatReport
+          ? MessageSquare
+          : LifeBuoy;
 
-  const pageIcon = isWalletReport
-    ? Wallet
-    : isErrandReport
-      ? Flag
-      : isChatReport
-        ? MessageSquare
-        : LifeBuoy;
+  const pageTitle = isLessonQuestion
+    ? "Ask about this lesson"
+    : isWalletReport
+      ? "Report a wallet transaction"
+      : isErrandReport
+        ? "Report an errand issue"
+        : isChatReport
+          ? "Report a chat or message"
+          : "Contact support";
 
-  const pageTitle = isWalletReport
-    ? "Report a wallet transaction"
-    : isErrandReport
-      ? "Report an errand issue"
-      : isChatReport
-        ? "Report a chat or message"
-        : "Contact support";
+  const pageDescription = isLessonQuestion
+    ? "The lesson question is already filled in. Add your confusion below and send it to support."
+    : isWalletReport
+      ? "Tell us what went wrong with this wallet transaction."
+      : isErrandReport
+        ? "Describe the problem with this errand so our team can investigate."
+        : isChatReport
+          ? "Tell us what happened in this conversation so our team can review it."
+          : "Send a message to the ERANDER support team.";
 
-  const pageDescription = isWalletReport
-    ? "Tell us what went wrong with this wallet transaction."
-    : isErrandReport
-      ? "Describe the problem with this errand so our team can investigate."
-      : isChatReport
-        ? "Tell us what happened in this conversation so our team can review it."
-        : "Send a message to the ERANDER support team.";
-
-  const pageSubtitle = isWalletReport
-    ? "Wallet transaction"
-    : isErrandReport
-      ? `Errand ${getReference(initialErrand) || ""}`.trim()
-      : isChatReport
-        ? "Chat report"
-        : "Support";
-
-  /* ------------------------------ Validation ------------------------------ */
+  const pageSubtitle = isLessonQuestion
+    ? lessonQuestion.track || "How It Works"
+    : isWalletReport
+      ? "Wallet transaction"
+      : isErrandReport
+        ? `Errand ${getReference(initialErrand) || ""}`.trim()
+        : isChatReport
+          ? "Chat report"
+          : "Support";
 
   const validate = () => {
     const nextErrors = {};
@@ -528,21 +564,19 @@ export default function CreateSupportTicket({
     return Object.keys(nextErrors).length === 0;
   };
 
-  /* -------------------------------- Submit -------------------------------- */
-
   const handleSubmit = async (event) => {
     event?.preventDefault();
     if (submitting || !validate()) return;
     setSubmitting(true);
     try {
       const payload = {
-        ticket_type: isWalletReport ? "support" : isChatReport ? "issue" : ticketType,
+        ticket_type: isWalletReport || isLessonQuestion ? "support" : isChatReport ? "issue" : ticketType,
         category,
         priority,
         subject: subject.trim(),
         description: description.trim(),
       };
-      if (!isWalletReport && !isChatReport && ticketType === "issue" && linkedErrandId) {
+      if (!isWalletReport && !isChatReport && !isLessonQuestion && ticketType === "issue" && linkedErrandId) {
         payload.errand_id = linkedErrandId;
       }
       if (isChatReport) {
@@ -551,6 +585,10 @@ export default function CreateSupportTicket({
         if (chatReasonCode) payload.reason_code = chatReasonCode;
         if (chatReport.errand?.id) payload.errand_id = chatReport.errand.id;
       }
+      if (isLessonQuestion) {
+        payload.source = "how_it_works";
+      }
+
       const response = await createSupportTicket(payload);
       const ticket = getTicketFromResponse(response);
       toast.success(
@@ -559,6 +597,7 @@ export default function CreateSupportTicket({
           : "Your support request has been submitted."
       );
       onCreated?.(ticket);
+
       if (!isControlledModal) {
         const ticketId = ticket?.id || ticket?.ticket?.id || ticket?.ticket_id;
         navigate(ticketId ? ws.routes.supportTicket(ticketId) : ws.routes.support);
@@ -571,8 +610,6 @@ export default function CreateSupportTicket({
       setSubmitting(false);
     }
   };
-
-  /* -------------------------------- Footer -------------------------------- */
 
   const footer = (
     <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
@@ -588,10 +625,7 @@ export default function CreateSupportTicket({
         type="submit"
         form={FORM_ID}
         disabled={submitting}
-        className={cn(
-          "w-full sm:w-auto",
-          isChatReport ? "btn-primary" : "btn-green"
-        )}
+        className={cn("w-full sm:w-auto", isChatReport ? "btn-primary" : "btn-green")}
       >
         {submitting ? (
           <>
@@ -613,17 +647,16 @@ export default function CreateSupportTicket({
     </div>
   );
 
-  /* -------------------------------- Fields -------------------------------- */
-
   const fields = (
     <div className="space-y-5">
       <ReportingAboutCard
         reportingAbout={reportingAbout}
         errand={initialErrand}
         chatReport={chatReport}
+        lessonQuestion={lessonQuestion}
       />
 
-      {!isWalletReport && !isErrandReport && !isChatReport ? (
+      {!isWalletReport && !isErrandReport && !isChatReport && !isLessonQuestion ? (
         <div>
           <p className="mb-2 text-sm font-extrabold text-[var(--erander-text)]">Request type</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -658,9 +691,6 @@ export default function CreateSupportTicket({
             labelKey="label"
             valueKey="value"
           />
-          <p className="mt-2 text-xs leading-5 text-[var(--erander-text-muted)]">
-            Pick the option that best matches what happened. Every report is reviewed by our team.
-          </p>
         </div>
       ) : null}
 
@@ -707,9 +737,6 @@ export default function CreateSupportTicket({
               </div>
             )}
           />
-          <p className="mt-2 text-xs leading-5 text-[var(--erander-text-muted)]">
-            Use urgent only for safety concerns or suspected fraud.
-          </p>
         </div>
       </div>
 
@@ -733,7 +760,7 @@ export default function CreateSupportTicket({
 
       <div>
         <FieldLabel htmlFor="support-description" required>
-          {isChatReport ? "What happened?" : "Description"}
+          {isChatReport ? "What happened?" : isLessonQuestion ? "Question & your confusion" : "Description"}
         </FieldLabel>
         <textarea
           id="support-description"
@@ -764,28 +791,8 @@ export default function CreateSupportTicket({
           <span>{errors.errand}</span>
         </div>
       ) : null}
-
-      {isWalletReport ? (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-action-soft)_60%,transparent)] p-3.5 text-xs leading-5 text-[var(--erander-text-muted)]">
-          <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[var(--erander-success-dark)]" aria-hidden="true" />
-          <span>
-            Transaction details are included above. Add your explanation after the transaction info so the support team understands exactly what happened.
-          </span>
-        </div>
-      ) : null}
-
-      {isChatReport ? (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--erander-border)] bg-[color-mix(in_srgb,var(--erander-action-soft)_60%,transparent)] p-3.5 text-xs leading-5 text-[var(--erander-text-muted)]">
-          <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[var(--erander-success-dark)]" aria-hidden="true" />
-          <span>
-            Submitting this report will not close the conversation. Our trust &amp; safety team will review it and may contact you for more details.
-          </span>
-        </div>
-      ) : null}
     </div>
   );
-
-  /* -------------------------------- Modal -------------------------------- */
 
   if (isControlledModal) {
     return (
@@ -810,47 +817,35 @@ export default function CreateSupportTicket({
     );
   }
 
-  /* ------------------------------ Standalone ------------------------------ */
-
   return (
-						<WorkspacePage size="content">
-        <div className="space-y-5">
-								
+    <WorkspacePage size="content">
+      <div className="space-y-5">
         <motion.header
           {...sectionReveal(0)}
           className="page-hero relative isolate border border-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] shadow-[var(--shadow-erander-card)]"
         >
-          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full border border-surface-white/[0.08]" />
-          <div aria-hidden="true" className="pointer-events-none absolute -right-4 -top-12 h-52 w-52 rounded-full border border-surface-white/[0.08]" />
-          <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-1/4 h-64 w-64 rounded-full bg-[var(--erander-action)]/[0.06] blur-3xl" />
-
-          <div className="relative">
-            <div className="flex items-start gap-4">
-              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--erander-white)_10%,transparent)] text-[var(--erander-action)] shadow-sm">
-                {(() => {
-                  const Icon = pageIcon;
-                  return <Icon size={24} aria-hidden="true" />;
-                })()}
-              </span>
-              <div className="min-w-0">
-                <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[color:color-mix(in_srgb,var(--erander-text-inverse)_65%,transparent)]">
-                  ERANDER support
-                </p>
-                <h1 className="mt-1 text-3xl font-extrabold leading-tight tracking-tight text-content-inverse sm:text-4xl">
-                  {pageTitle}
-                </h1>
-                <p className="mt-2 max-w-xl text-sm leading-6 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)] sm:text-[15px]">
-                  {pageDescription}
-                </p>
-              </div>
+          <div className="relative flex items-start gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[color:color-mix(in_srgb,var(--erander-white)_10%,transparent)] text-[var(--erander-action)] shadow-sm">
+              {(() => {
+                const Icon = pageIcon;
+                return <Icon size={24} aria-hidden="true" />;
+              })()}
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[color:color-mix(in_srgb,var(--erander-text-inverse)_65%,transparent)]">
+                ERANDER support
+              </p>
+              <h1 className="mt-1 text-3xl font-extrabold leading-tight tracking-tight text-content-inverse sm:text-4xl">
+                {pageTitle}
+              </h1>
+              <p className="mt-2 max-w-xl text-sm leading-6 text-[color:color-mix(in_srgb,var(--erander-text-inverse)_70%,transparent)] sm:text-[15px]">
+                {pageDescription}
+              </p>
             </div>
           </div>
         </motion.header>
 
-        <motion.section
-          {...sectionReveal(1)}
-          className="erander-card overflow-hidden"
-        >
+        <motion.section {...sectionReveal(1)} className="erander-card overflow-hidden">
           <form id={FORM_ID} onSubmit={handleSubmit}>
             <div className="p-5 sm:p-8">{fields}</div>
             <div className="border-t border-[var(--erander-border-soft)] bg-[var(--erander-surface)] px-5 py-4 sm:px-8">
@@ -858,7 +853,7 @@ export default function CreateSupportTicket({
             </div>
           </form>
         </motion.section>
-            </div>
+      </div>
     </WorkspacePage>
   );
 }

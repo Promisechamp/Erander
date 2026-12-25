@@ -6,9 +6,11 @@ import BroadcastsPage from "@/pages/admin/broadcast/BroadcastsPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "@/pages/auth/PasswordPages";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Toaster from "@/components/Toaster";
-import LandingPage from "@/LandingPage";
-import Terms from "@/pages/legal/Terms";
-import Privacy from "@/pages/legal/Privacy";
+import LandingPage from "@/pages/public/LandingPage";
+import HowItWorksPage from "@/pages/public/HowItWorksPage";
+import CookieConsent from "@/components/CookieConsent";
+import Terms from "@/pages/public/legal/Terms";
+import Privacy from "@/pages/public/legal/Privacy";
 import { LoginPage, RegisterPage } from "@/pages/auth/AuthPages";
 import AdminLoginPage from "@/pages/admin/auth/AdminLoginPage";
 import { BusinessLoginPage, BusinessRegisterPage } from "@/pages/business/auth/BusinessAuthPages";
@@ -86,6 +88,7 @@ return (
 <ThemeSync />
 <BroadcastBanner />
 <OnboardingTour />
+<CookieConsent />
 <Routes>
 <Route path="/" element={<LandingPage />} />
 <Route path="/login" element={<LoginPage />} />
@@ -93,6 +96,9 @@ return (
 <Route path="/reset-password" element={<ResetPasswordPage />} />
 <Route path="/register" element={<RegisterPage />} />
 
+<Route path="/how-it-works" element={<HowItWorksPage />} />
+<Route path="/how-it-works/:track" element={<HowItWorksPage />} />
+<Route path="/how-it-works/:track/:lesson" element={<HowItWorksPage />} />
 <Route path="/terms" element={<Terms />} />
 <Route path="/privacy" element={<Privacy />} />
 

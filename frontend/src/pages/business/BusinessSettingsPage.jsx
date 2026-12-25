@@ -1,5 +1,5 @@
 import { HelpGuide } from "@/components/OnboardingTour";
-import PasswordForm from "@/components/PasswordForm";
+import PasswordForm from "@/pages/auth/PasswordForm";
 import { useEffect, useMemo, useState } from "react";
 import { Building2, ImagePlus, Save, X } from "lucide-react";
 import { toast } from "sonner";

@@ -47,6 +47,7 @@ import Toggle from "@/components/Toggle";
 import FundErrandModal from "@/components/FundErrandModal";
 import { getErrandFundingSummary, initializePayment } from "@/services/payments/paymentsApi";
 import Modal from "@/components/Modal";
+import AcceptedCountersModal, { AcceptedChip } from "./AcceptedCountersModal";
 import Select from "@/components/Select";
 import CreateSupportTicket from "@/pages/support/CreateSupportTicket";
 import { ENDED_STATUSES, getEditLockReason } from "@/features/errands/shared/errandEditRules";
@@ -839,7 +840,7 @@ function EmptyState({ hasFilters, onClear, onCreate }) {
 / ERRAND CARD /
 / -------------------------------------------------------------------------- */
 
-function ErrandCard({ errand, onView, onViewOffers, onFund, getMenuItems }) {
+function ErrandCard({ errand, onView, onViewOffers, onAccepted, onFund, getMenuItems }) {
   const id = getId(errand);
   const status = getStatus(errand);
   const lockReason = getEditLockReason(errand);
@@ -921,6 +922,8 @@ function ErrandCard({ errand, onView, onViewOffers, onFund, getMenuItems }) {
               </span>
             )}
           </div>
+
+          <AcceptedChip errand={errand} onClick={onAccepted} />
 
           {showOffers && !approved && (
             <div className="mt-3.5">
@@ -1009,9 +1012,9 @@ function ErrandCard({ errand, onView, onViewOffers, onFund, getMenuItems }) {
 / ERRAND LIST /
 / -------------------------------------------------------------------------- */
 
-function ErrandList({ errands = [], getMenuItems, onView, onFund }) {
+function ErrandList({ errands = [], getMenuItems, onView, onFund, onAccepted }) {
   return (
-    <ul className={cn(CARD, "divide-y divide-[var(--erander-border-soft)]")}>
+    <ul className={cn(CARD, "mx-auto w-full divide-y divide-[var(--erander-border-soft)]")}>
       {errands.map((errand, index) => {
         const id = getId(errand);
         const title = getTitle(errand);
@@ -1021,9 +1024,10 @@ function ErrandList({ errands = [], getMenuItems, onView, onFund }) {
         return (
           <li
             key={`${id || errand.reference_code || "errand"}-${index}`}
-            className="flex flex-col gap-3 px-4 py-4 transition-colors first:rounded-t-2xl last:rounded-b-2xl hover:bg-[var(--erander-surface)] sm:flex-row sm:items-center sm:gap-4 sm:px-5"
+            className="flex w-full flex-col gap-3 px-4 py-4 transition-colors first:rounded-t-2xl last:rounded-b-2xl hover:bg-[var(--erander-surface)] sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5"
           >
             <div className="min-w-0 flex-1">
+              <AcceptedChip errand={errand} onClick={onAccepted} />
               <button
                 type="button"
                 onClick={() => onView(id)}
@@ -1054,8 +1058,8 @@ function ErrandList({ errands = [], getMenuItems, onView, onFund }) {
               </p>
             </div>
 
-            <div className="flex items-center justify-between gap-3 sm:justify-end sm:gap-5">
-              <span className="text-sm font-extrabold text-[var(--erander-text)]">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 sm:justify-end sm:gap-4">
+              <span className="text-sm font-extrabold tabular-nums text-[var(--erander-text)]">
                 <BudgetValue errand={errand} />
               </span>
               <Chip config={meta} />
@@ -1076,7 +1080,6 @@ function ErrandList({ errands = [], getMenuItems, onView, onFund }) {
                 placement="top"
                 align="top-right"
               />
-														
             </div>
           </li>
         );
@@ -1084,6 +1087,7 @@ function ErrandList({ errands = [], getMenuItems, onView, onFund }) {
     </ul>
   );
 }
+
 
 /* -------------------------------------------------------------------------- /
 / PAGE /
@@ -1093,6 +1097,7 @@ export default function ErrandsListPage() {
   const navigate = useNavigate();
   const ws = useWorkspace();
   const permissions = ws.usePermissions();
+  const [acceptedTarget, setAcceptedTarget] = useState(null);
   const plugins = useWorkspacePlugins("errandsList", {});
   const [fundTarget, setFundTarget] = useState(null);
   const [negotiationOffer, setNegotiationOffer] = useState(null);
@@ -1780,20 +1785,23 @@ export default function ErrandsListPage() {
                     {...sectionReveal(0)}
                   >
                     {recordView === "cards" ? (
-                      <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                        {shownErrands.map((errand, index) => (
-                          <ErrandCard
-                            key={getId(errand) || errand.reference_code || index}
-                            errand={errand}
-                            onView={handleView}
-                            onViewOffers={handleViewOffers}
-                            onFund={setFundTarget}
-                            getMenuItems={getMenuItems}
-                          />
-                        ))}
-                      </ul>
+                      <ul className="mx-auto grid w-full grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+  {shownErrands.map((errand, index) => (
+    <ErrandCard
+      key={getId(errand) || errand.reference_code || index}
+      errand={errand}
+      onView={handleView}
+      onViewOffers={handleViewOffers}
+      onFund={setFundTarget}
+      onAccepted={setAcceptedTarget}
+      getMenuItems={getMenuItems}
+    />
+  ))}
+</ul>
+
                     ) : (
                       <ErrandList
+                        onAccepted={setAcceptedTarget}
                         errands={shownErrands}
                         getMenuItems={getMenuItems}
                         onView={handleView}
@@ -1940,6 +1948,12 @@ export default function ErrandsListPage() {
         onGetFundingSummary={getErrandFundingSummary}
         onInitializePayment={initializePayment}
         onFunded={() => fetchErrands({ silent: true })}
+      />
+      <AcceptedCountersModal
+        errand={acceptedTarget}
+        api={ws.api}
+        onClose={() => setAcceptedTarget(null)}
+        onAssigned={() => fetchErrands({ silent: true })}
       />
       <NegotiationHistoryModal
         offer={negotiationOffer?.offer || null}

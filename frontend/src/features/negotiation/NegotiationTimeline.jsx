@@ -37,7 +37,12 @@ function Delta({ current, previous, currency }) {
 function Entry({ entry, index, previous, isAccepted, isLatest, currency, offer, viewerRole, counterpartName }) {
   const terms = entry?.terms || {};
   const total = entry?.proposed_total;
-  const items = Array.isArray(terms.items) ? terms.items : [];
+  // Counter snapshots store item IDs only, so take names from the offer.
+  const names = new Map((offer?.items || []).map((item) => [item.erand_item_id, item.item_name]));
+  const items = (Array.isArray(terms.items) ? terms.items : []).map((item) => ({
+    ...item,
+    item_name: item.item_name || names.get(item.erand_item_id),
+  }));
   const role = getProposerRole(entry, offer);
   const mine = role === viewerRole;
   const breakdown = [
@@ -67,10 +72,13 @@ function Entry({ entry, index, previous, isAccepted, isLatest, currency, offer, 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-extrabold text-content">
-                {index === 0 ? "Original offer" : `Counter-proposal ${index}`}
+                {index === 0 ? "Original offer" : `Counter-proposal ${index}${mine ? " (yours)" : ""}`}
               </h3>
               {isAccepted ? <Badge tone="success" icon={CheckCircle2}>Accepted agreement</Badge> : null}
               {!isAccepted && isLatest ? <Badge tone="info">Latest</Badge> : null}
+              {!isAccepted && isLatest && role === "customer" && offer?.erander_accepted_at ? (
+                <Badge tone="success" icon={CheckCircle2}>Accepted by erander</Badge>
+              ) : null}
             </div>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-content-muted">
               <span className="font-bold text-brand">{roleLabel(role, viewerRole, counterpartName)}</span>

@@ -131,7 +131,7 @@ function ThemeDropdown({ compact = false }) {
         role="menu"
         aria-label="Appearance options"
         aria-hidden={!open}
-        className={`absolute right-0 top-full z-50 mt-2 w-60 origin-top-right overflow-hidden rounded-2xl border border-line bg-surface-white p-1.5 shadow-xl ring-1 ring-black/5 transition-all duration-200 ease-out ${
+        className={`absolute right-0 top-full z-50 mt-2 w-60 origin-top-right overflow-hidden rounded-2xl border border-line bg-surface-white p-1.5 shadow-erander-pop ring-1 ring-black/5 transition-all duration-200 ease-out ${
           open
             ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
             : "pointer-events-none -translate-y-1.5 scale-95 opacity-0"
@@ -196,7 +196,7 @@ function ThemeDropdown({ compact = false }) {
         </div>
 
         {/* Footer status inside dropdown */}
-        <div className="mt-1.5 flex items-center justify-between border-t border-line/70 px-2.5 pt-2 pb-1 text-[11px] text-content-muted">
+        <div className="mt-1.5 flex items-center justify-between border-t border-line px-2.5 pt-2 pb-1 text-[11px] text-content-muted">
           <span>Active now</span>
           <span className="inline-flex items-center gap-1.5 font-semibold capitalize text-content">
             <span className="h-1.5 w-1.5 rounded-full bg-action" />

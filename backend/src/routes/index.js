@@ -33,12 +33,15 @@ import adminFeaturesRoutes from "../modules/admin/actions/adminFeatures.routes.j
 
 import adminSettingsExtraRoutes from "../modules/admin/actions/adminSettingsExtra.routes.js";
 
+import platformInfoRoutes from "../modules/platform/platformInfo.routes.js";
+
 const router = Router();
 
 router.get("/", (req, res) => {
   res.status(200).json({ success: true, message: "Welcome to the ERANDER API.", version: "1.0.0" });
 });
 
+router.use("/platform-info", platformInfoRoutes);
 router.use(maintenanceGuard);
 router.use(broadcastRoutes);
 router.use("/auth", authRoutes);

@@ -5,7 +5,7 @@ import { Gavel, Loader2, UserCheck, Users } from "lucide-react";
 
 import { useWorkspace } from "@/workspaces/WorkspaceContext";
 import ProfileLink from "@/components/ProfileLink";
-import ToggleSwitch from "@/components/ToggleSwitch";
+import Toggle from "@/components/Toggle";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 const STATUS = {
@@ -119,14 +119,14 @@ export default function BiddingPanel({ errand, refreshKey = 0, onChanged, onView
         </p>
 
         <div className="mt-4 space-y-4 border-t border-line pt-4">
-          <ToggleSwitch
+          <Toggle
             label="List in Available Errands"
             description="Turn this off to stop public offers. Eranders you invited can still bid."
             checked={settings.listed_publicly !== false}
             loading={savingKey === "listed_publicly"}
             onChange={(next) => saveSetting("listed_publicly", next)}
           />
-          <ToggleSwitch
+          <Toggle
             label="Accept new proposals"
             description="Turn this off to stop all further bidding, including from invited eranders."
             checked={settings.offers_enabled !== false}

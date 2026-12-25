@@ -859,7 +859,7 @@ export default function Modal({
                         disabled={!dismissible}
                         aria-label="Close dialog"
                         title="Close"
-                        className="flex h-9 w-9 items-center justify-center rounded-xl box-shadow-md border border-gray bg-surface-muted text-content-muted transition hover:bg-line hover:text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50"
+                        className="flex h-9 w-9 items-center justify-center rounded-xl box-shadow-md border-2 border-line bg-surface-muted text-content-muted transition hover:bg-line hover:text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <X size={17} strokeWidth={2.2} aria-hidden="true" />
                       </button>

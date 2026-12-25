@@ -267,6 +267,7 @@ async function writeTerms(client, offer, terms, proposerId, proposerRole) {
             negotiation_current_proposer=$9,
             customer_counter_terms=CASE WHEN $10='customer' THEN $11::jsonb ELSE customer_counter_terms END,
             customer_countered_at=CASE WHEN $10='customer' THEN NOW() ELSE customer_countered_at END,
+            erander_accepted_at=NULL,
             updated_at=NOW()
       WHERE id=$1`,
     [
@@ -614,6 +615,7 @@ async function rewriteLatestTerms(client, offer, terms, proposerId) {
             negotiation_history=$7::jsonb,
             customer_counter_terms=CASE WHEN $8='customer' THEN $9::jsonb ELSE customer_counter_terms END,
             customer_countered_at=CASE WHEN $8='customer' THEN NOW() ELSE customer_countered_at END,
+            erander_accepted_at=NULL,
             updated_at=NOW()
       WHERE id=$1`,
     [
@@ -848,7 +850,7 @@ export async function respondToNegotiation(req, res) {
         type: "offer_updated",
         title: "Your counter was accepted",
         body: "The erander agreed to your terms. You can now assign the errand.",
-        actionUrl: "/dashboard/erands",
+        actionUrl: `/dashboard/erands?accepted=${errand.id}`,
         entityType: "erand",
         entityId: errand.id,
         data: { offerId },

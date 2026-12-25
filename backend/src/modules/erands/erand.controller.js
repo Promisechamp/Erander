@@ -2069,6 +2069,7 @@ export async function listBusinessErrands(req, res) {
       pool.query(
         `SELECT
            e.*,
+           (SELECT COUNT(*)::integer FROM public.erand_offers ac WHERE ac.erand_id = e.id AND ac.status = 'pending' AND ac.erander_accepted_at IS NOT NULL) AS accepted_counters_count,
            (SELECT COUNT(*)::integer FROM public.erand_offers o WHERE o.erand_id = e.id) AS offers_count,
            (SELECT COUNT(*)::integer FROM public.erand_offers o WHERE o.erand_id = e.id AND o.status = 'pending') AS pending_offers_count,
            CASE WHEN e.accepted_offer_id IS NOT NULL THEN (
@@ -2172,6 +2173,7 @@ const result = await client.query(
   `
     SELECT
       e.*,
+           (SELECT COUNT(*)::integer FROM public.erand_offers ac WHERE ac.erand_id = e.id AND ac.status = 'pending' AND ac.erander_accepted_at IS NOT NULL) AS accepted_counters_count,
 						
 						      -- The accepted offer contains the customer's approved agreement amount.
       CASE

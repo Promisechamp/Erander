@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import NotificationSettings from "./NotificationSettings";
 import { HelpGuide } from "@/components/OnboardingTour";
-import PasswordForm from "@/components/PasswordForm";
+import PasswordForm from "@/pages/auth/PasswordForm";
 import Modal from "@/components/Modal";
 import ThemeSettings from "@/components/ThemeSettings";
 import {

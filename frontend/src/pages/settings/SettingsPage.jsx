@@ -1,14 +1,14 @@
 import { ALL_PRIORITY, PRIORITY_GROUPS } from "@/components/priorityTypes";
 import Checkbox from "@/components/Checkbox";
 import { HelpGuide } from "@/components/OnboardingTour";
-import PasswordForm from "@/components/PasswordForm";
+import PasswordForm from "@/pages/auth/PasswordForm";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Bell, Mail, Wallet } from "lucide-react";
 
 import WorkspacePage from "@/components/ui/WorkspacePage";
 import { SectionCard } from "@/components/ui";
-import ToggleSwitch from "@/components/ToggleSwitch";
+import Toggle from "@/components/Toggle";
 import ThemeSettings from "@/components/ThemeSettings";
 import { getMyPreferences, updateMyPreferences } from "@/services/profiles/profilesApi";
 
@@ -73,7 +73,7 @@ export function AccountPreferences() {
         description="You only receive what you switch on. Urgent actions also show as a banner on your dashboard."
         bodyClassName="space-y-5 p-5"
       >
-        <ToggleSwitch
+        <Toggle
           label="In-app notifications"
           description="Show updates in your activity centre and the bell, such as new offers, counter proposals and approvals."
           checked={prefs.notify_in_app !== false}
@@ -82,7 +82,7 @@ export function AccountPreferences() {
           onChange={(next) => change("notify_in_app", next)}
         />
         <div className="border-t border-line" />
-        <ToggleSwitch
+        <Toggle
           label="Email notifications"
           description="Send the same updates to the email address on your account."
           checked={prefs.notify_email !== false}
@@ -113,7 +113,7 @@ export function AccountPreferences() {
       </SectionCard>
 
       <SectionCard icon={Wallet} title="Privacy" bodyClassName="p-5">
-        <ToggleSwitch
+        <Toggle
           label="Hide wallet balance"
           description="Mask your balance on the wallet page until you choose to reveal it."
           checked={Boolean(prefs.hide_wallet_balance)}

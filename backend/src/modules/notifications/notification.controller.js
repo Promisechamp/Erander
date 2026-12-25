@@ -18,16 +18,19 @@ function validUuid(value) {
  * therefore stay identical between the two scopes.
  */
 function scopeSql(req, alias = "n") {
+  // Admins are also ordinary users (same recipient_id), so split by destination.
+  const isAdminItem = `(COALESCE(${alias}.action_url, '') LIKE '/admin%' OR ${alias}.notification_type LIKE 'admin\\_%')`;
+  if (req.admin) return isAdminItem;
   const businessId = req.business?.business_id;
   if (businessId) {
     if (!validUuid(businessId)) throw new Error("Invalid business scope.");
-    return `(${alias}.data->>'business_id' = '${businessId}'
+    return `NOT ${isAdminItem} AND (${alias}.data->>'business_id' = '${businessId}'
       OR EXISTS (SELECT 1 FROM public.erands e WHERE e.id = ${alias}.entity_id AND e.business_id = '${businessId}'::uuid))
       AND EXISTS (SELECT 1 FROM public.business_members bm
                    WHERE bm.user_id = ${alias}.recipient_id AND bm.business_id = '${businessId}'::uuid
                      AND bm.membership_status = 'active')`;
   }
-  return `COALESCE(${alias}.data->>'business_id', '') = ''
+  return `NOT ${isAdminItem} AND COALESCE(${alias}.data->>'business_id', '') = ''
     AND NOT EXISTS (SELECT 1 FROM public.erands e WHERE e.id = ${alias}.entity_id AND e.business_id IS NOT NULL)`;
 }
 
